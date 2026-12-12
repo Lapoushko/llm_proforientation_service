@@ -16,6 +16,18 @@ CHAT = "/api/v1/chat"
 CARD = "/api/v1/catalog/{item_id}"
 
 
+def test_swagger_matches_contract_and_registered_public_routes():
+    app = create_app(model=Model(), catalog=demo)
+    with TestClient(app) as client:
+        published = client.get("/openapi.json").json()
+    assert published["paths"] == CONTRACT["paths"]
+    assert published["components"] == CONTRACT["components"]
+    assert published["servers"] == [{"url": "/"}]
+    routes = {(r.path, method.lower()) for r in app.routes if r.path.startswith("/api/")
+              for method in r.methods}
+    assert routes == {(path, method) for path, methods in CONTRACT["paths"].items() for method in methods}
+
+
 def check(response, status, path=CHAT):
     assert response.status_code == status
     operation = CONTRACT["paths"][path][response.request.method.lower()]

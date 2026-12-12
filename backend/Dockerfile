@@ -7,8 +7,8 @@ RUN python -m pip install --no-cache-dir -r backend/requirements.txt -r catalog_
 COPY backend/*.py backend/
 COPY catalog_rag/*.py catalog_rag/
 
-FROM base AS checks
 COPY API-CONTRACT.json ./
+FROM base AS checks
 COPY backend/requirements-test.txt backend/
 RUN python -m pip install --no-cache-dir -r backend/requirements-test.txt
 COPY backend/tests/ backend/tests/

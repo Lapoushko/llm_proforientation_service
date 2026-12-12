@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import os
 import re
@@ -80,6 +81,11 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
                 await app.state.model.close()
 
     app = FastAPI(title="Пульс для студентов", lifespan=lifespan)
+    contract = Path(__file__).resolve().parents[1] / "API-CONTRACT.json"
+    schema = json.loads(contract.read_text(encoding="utf-8"))
+    # Swagger requests should follow the host and port serving this instance.
+    schema["servers"] = [{"url": "/"}]
+    app.openapi = lambda **kwargs: schema
     sessions: dict[str, Session] = {}
     active_turns = asyncio.Semaphore(MAX_ACTIVE_TURNS)
     origins = os.getenv("CAREER_UI_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
