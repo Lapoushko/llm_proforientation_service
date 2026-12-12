@@ -1,4 +1,5 @@
 **
+!API-CONTRACT.json
 !backend/
 backend/**
 !backend/*.py
