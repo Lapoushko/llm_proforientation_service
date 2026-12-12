@@ -1,0 +1,138 @@
+import asyncio
+import os
+import time
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from importlib import import_module
+from uuid import uuid4
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+from . import demo
+from .catalog import CatalogRecord
+from .dialog import answer, redact
+from .gigachat import GigaChat, ProviderUnavailable
+
+SESSION_TTL = 3600
+SESSION_LIMIT = 1024
+
+
+class ChatRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    session_id: str | None = Field(default=None, min_length=1, max_length=128)
+    message: str = Field(min_length=1, max_length=4000)
+    demo_profile_id: str | None = None
+
+
+@dataclass
+class Session:
+    profile: dict
+    history: list = field(default_factory=list)
+    updated: float = field(default_factory=time.monotonic)
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+
+def error(status, code, message):
+    return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
+
+
+def unavailable():
+    return error(503, "provider_unavailable", "Сервис временно недоступен. Попробуйте ещё раз.")
+
+
+def create_app(*, model=None, catalog=None, demo_enabled=None):
+    if demo_enabled is None:
+        demo_enabled = os.getenv("CAREER_DEMO_MODE") == "1"
+    if catalog is None:
+        catalog_module = os.getenv("CAREER_CATALOG_MODULE")
+        if catalog_module:
+            catalog = import_module(catalog_module)
+        elif demo_enabled:
+            catalog = demo
+
+    @asynccontextmanager
+    async def lifespan(app):
+        app.state.model = model if model is not None else GigaChat()
+        try:
+            yield
+        finally:
+            if model is None:
+                await app.state.model.close()
+
+    app = FastAPI(title="Пульс для студентов", lifespan=lifespan)
+    sessions: dict[str, Session] = {}
+    origins = os.getenv("CAREER_UI_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+    app.add_middleware(
+        CORSMiddleware, allow_origins=[origin.strip() for origin in origins.split(",") if origin.strip()],
+        allow_methods=["POST", "GET"], allow_headers=["Content-Type"],
+    )
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_request: Request, _exc: RequestValidationError):
+        return error(400, "invalid_request", "Проверьте поля запроса и длину сообщения.")
+
+    @app.get("/api/v1/catalog/{item_id}", response_model=CatalogRecord)
+    def catalog_item(item_id: str):
+        if catalog is None:
+            return unavailable()
+        try:
+            record = catalog.get_catalog_item(item_id)
+            if record is not None:
+                return CatalogRecord.model_validate(record)
+        except Exception:
+            return unavailable()
+        return error(404, "catalog_item_not_found", "Запись каталога не найдена.")
+
+    @app.post("/api/v1/chat")
+    async def chat(request: ChatRequest):
+        if request.demo_profile_id is not None and (
+            request.session_id is not None or not demo_enabled or request.demo_profile_id != "partial-data-profile"
+        ):
+            return error(400, "invalid_request", "Демо-профиль недоступен для этого запроса.")
+
+        now = time.monotonic()
+        for session_id, entry in list(sessions.items()):
+            if not entry.lock.locked() and now - entry.updated >= SESSION_TTL:
+                del sessions[session_id]
+
+        first_turn = request.session_id is None
+        if first_turn:
+            if len(sessions) >= SESSION_LIMIT:
+                return unavailable()
+            session_id = str(uuid4())
+            session = Session(profile=demo.PROFILE if request.demo_profile_id else {})
+            sessions[session_id] = session
+        else:
+            session_id = request.session_id
+            session = sessions.get(session_id)
+            if session is None:
+                return error(404, "session_not_found", "Начните новую сессию.")
+
+        message = redact(request.message)
+        try:
+            async with session.lock:
+                if catalog is None:
+                    raise ProviderUnavailable("Catalog not configured")
+                try:
+                    status, reply, hypotheses = await answer(
+                        app.state.model, catalog, session.history, message, session.profile
+                    )
+                except ProviderUnavailable:
+                    if first_turn:
+                        sessions.pop(session_id, None)
+                    raise
+                session.history = [*session.history[-11:], {"user": message, "assistant": reply}]
+                session.updated = time.monotonic()
+        except ProviderUnavailable:
+            return unavailable()
+
+        return {"session_id": session_id, "status": status, "message": reply, "hypotheses": hypotheses}
+
+    return app
+
+
+app = create_app()

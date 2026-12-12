@@ -5,3 +5,6 @@
 
 Полное описание
 Кейс построен по
+## Backend
+
+[Локальный запуск FastAPI и подключение GigaChat](backend/README.md)
