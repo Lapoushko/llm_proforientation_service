@@ -8,6 +8,7 @@ from starlette.concurrency import run_in_threadpool
 from time import perf_counter
 
 from .metrics import count
+from .quick_replies import OPENING
 from .context import compact, search_text
 from .search_cache import normalized
 from .catalog import CatalogRecord, STEP_TYPES
@@ -54,10 +55,6 @@ REVIEW = """Проверь JSON ответа карьерного ассисте
 
 INSUFFICIENT = "В доступном каталоге пока недостаточно подходящих записей для полной карты."
 SAFE_QUESTION = "Вспомните занятие, за которым вы забывали о времени. Что вас в нём увлекло?"
-OPENING = (
-    "Можно пока не знать, кем хочется стать. Давайте начнём с того, что уже интересно. "
-    "Какое занятие в учёбе или вне её вы бы с удовольствием повторили?"
-)
 FOLLOWUPS = (
     "А что в этом занятии вам хотелось бы делать чаще, даже без оценки или дедлайна?",
     "Представьте, что у вас есть свободный вечер для небольшого проекта. Что бы вы попробовали?",
@@ -233,13 +230,6 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
     refining = bool(history and history[-1].get("status") == "insufficient_catalog")
     if refining and no_new_detail(history, message):
         return missing(history, "Пока нет новых деталей для поиска.")
-    if not history and re.fullmatch(
-        r"(?:привет[!,]?\s*)?(?:помоги выбрать направление[. ]+)?"
-        r"(?:с чего начать|помоги определиться|как выбрать профессию|"
-        r"(?:я )?не знаю,? кем (?:хочу )?(?:стать|работать|быть))[?!. ]*", message, re.I
-    ):
-        return "clarify", OPENING, []
-
     explore = bool(
         ((history and history[-1]["assistant"] == OPENING)
          or (not history and re.search(r"\b(мне нравится|увлекаюсь|не уверен[а]?|боюсь|теряюсь)\b", message, re.I)))

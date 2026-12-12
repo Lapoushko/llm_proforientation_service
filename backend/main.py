@@ -20,6 +20,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import demo, metrics, next_step, observability
 from .observability import event
+from .quick_replies import choose
 from .analytics import SQLiteStorage, Snapshot, persist
 from .context import update_profile
 from .search_cache import SearchCache, Searches
@@ -58,6 +59,7 @@ class Session:
     mapped: bool = False
     history: list = field(default_factory=list)
     last_map: list = field(default_factory=list)
+    approved_map: list = field(default_factory=list)
     updated: float = field(default_factory=time.monotonic)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -184,37 +186,55 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
         message = redact(request.message)
         searches = Searches()
         issued = False
+        local = None
         phase = "queue"
         outcome = "cancelled"
         try:
             async with asyncio.timeout(TURN_TIMEOUT), session.lock:
                 async with active_turns:
                     phase = "dialog"
-                    if catalog is None:
-                        raise ProviderUnavailable("Catalog not configured")
-                    changing = CHANGE_TOPIC.search(message)
-                    profile, revised = update_profile(session.profile, message, bool(changing))
-                    history = [] if revised else session.history
-                    scope = uuid4().hex if profile != session.profile or revised else session.scope
-                    status, reply, hypotheses = await answer(
-                        app.state.model, catalog, history, message, profile,
-                        [] if revised else session.last_map,
-                        cache=cache, scope=scope, searches=searches,
-                    )
+                    local = choose(message, previous=session.history[-1]["assistant"] if session.history else None,
+                                   has_map=bool(session.approved_map))
+                    if local:
+                        # The client replaces the displayed map on every response.
+                        # Only replay the already moderated payload, never issue it again.
+                        _, reply = local
+                        hypotheses = session.approved_map
+                        status = "ready" if hypotheses else "clarify"
+                        history = session.history
+                    else:
+                        if catalog is None:
+                            raise ProviderUnavailable("Catalog not configured")
+                        changing = CHANGE_TOPIC.search(message)
+                        profile, revised = update_profile(session.profile, message, bool(changing))
+                        history = [] if revised else session.history
+                        scope = uuid4().hex if profile != session.profile or revised else session.scope
+                        status, reply, hypotheses = await answer(
+                            app.state.model, catalog, history, message, profile,
+                            [] if revised else session.last_map,
+                            cache=cache, scope=scope, searches=searches,
+                        )
                 if not session.turns:
                     metrics.count("sessions", at=session.cohort)
                     if session.profile:
                         metrics.count("demo_sessions", at=session.cohort)
                 session.turns += 1
-                metrics.count("chat." + status)
-                if changing:
-                    metrics.count("topic_changes")
-                if revised:
-                    session.last_map = []
-                session.profile = profile
-                session.scope = scope
-                issued = status == "ready" and bool(hypotheses)
-                if status == "ready":
+                if local:
+                    metrics.count("chat.quick_replies")
+                    if status == "clarify":
+                        metrics.count("chat.clarify")
+                else:
+                    metrics.count("chat." + status)
+                    if changing:
+                        metrics.count("topic_changes")
+                    if revised:
+                        session.last_map = []
+                        session.approved_map = []
+                    session.profile = profile
+                    session.scope = scope
+                    issued = status == "ready" and bool(hypotheses)
+                if issued:
+                    session.approved_map = hypotheses
                     if not session.mapped:
                         session.mapped = True
                         metrics.count("first_map", at=session.cohort)
@@ -245,7 +265,8 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
         finally:
             event("chat.turn", outcome=outcome, duration_ms=round(1000 * (time.monotonic() - now)))
             # No await between increment and copy. Late writes cannot roll back counters.
-            session.analytics.record(outcome, session.profile, searches, issued)
+            session.analytics.record(outcome, session.profile, searches, issued,
+                                     quick=bool(local) and outcome in ("ready", "clarify"))
             if first_turn and not session.history:
                 sessions.pop(session_id, None)
             await run_in_threadpool(persist, store, replace(session.analytics))
