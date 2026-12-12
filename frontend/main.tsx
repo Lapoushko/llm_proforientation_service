@@ -71,7 +71,6 @@ function NextStep({tasks,open}:{tasks:Tasks;open:(id:string)=>void}) {
   const [done,setDone] = useState<string[]>([])
   return <section className="next-step" aria-label="Следующий шаг">
     <div>
-      <h3>Следующий шаг</h3>
       <p className="progress" aria-live="polite">Выполнено {done.length} из {tasks.length}</p>
       <ul>{tasks.map(({key,action,title,item,role})=>
         <li key={key}>
