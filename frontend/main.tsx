@@ -39,7 +39,6 @@ function Card({cardId, close}: {cardId:string; close:()=>void}) {
     <article aria-live="polite">{item ? <>
       <h3>{item.title}</h3>
       <Description text={item.description}/>
-      <small>Источник <em>{item.source}</em></small>
     </> : failure || 'Загружаем карточку…'}</article>
   </dialog>
 }

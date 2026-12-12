@@ -61,7 +61,8 @@ try:
             with page.expect_response("**/api/v1/catalog/" + item_id) as response:
                 page.locator(selector).first.click()
             assert response.value.status == 200
-            page.wait_for_selector("text=Синтетическая фикстура")
+            page.wait_for_selector("dialog .description")
+            assert response.value.json()["source"] not in page.inner_text("dialog")
             page.click("#close")
         # Synthetic role in the format emitted by catalog_rag.importers.read_roles.
         role = example(200, "ready")["hypotheses"][0]["role"]
@@ -80,7 +81,7 @@ try:
         page.wait_for_selector("dialog h4")
         assert page.locator("dialog h4").count() == 5
         assert page.locator("dialog li").count() == 3
-        assert "Синтетический пример" in page.inner_text("dialog em")
+        assert "Источник" not in page.inner_text("dialog")
         for width, height in [(1280,850),(375,812)]:
             page.set_viewport_size({"width":width,"height":height})
             assert page.locator("dialog").evaluate("d => d.scrollWidth <= d.clientWidth")

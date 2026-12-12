@@ -54,8 +54,6 @@ dialog h3{display:block;font-size:clamp(25px,4vw,32px);line-height:1.15;letter-s
 .description ul{margin:4px 0 0;padding-left:21px}
 .description li{padding-left:3px;margin-top:5px}
 .description li::marker{color:var(--blue)}
-dialog small{display:block;margin-top:24px;padding-top:16px;border-top:1px solid var(--line);color:#586172}
-dialog small em{margin-left:5px}
 .jump{display:none}
 .orbit{display:grid;place-items:center;position:relative;aspect-ratio:1;margin:8px auto;width:98%}
 .rings,.rings:before,.rings:after{position:absolute;inset:0;border:2px solid #edf2ff;border-radius:50%}
