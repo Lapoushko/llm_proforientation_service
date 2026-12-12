@@ -172,11 +172,30 @@ try:
         page.wait_for_selector("#map article")
         assert posts[1] == posts[2] and "demo_profile_id" not in posts[2]
         assert page.locator("#map article").count() == 2
+        page.fill("textarea", "Черновик")
+        page.click(".reward")
+        page.wait_for_selector(".winter .apply")
+        assert "Морозное утро" in page.inner_text(".winter")
+        page.locator(".reveal").evaluate("el => Promise.all(el.getAnimations().map(a => a.finished))")
+        page.screenshot(path="gift.png")
+        page.click(".apply")
+        assert page.input_value("textarea") == "Черновик"
+        assert page.evaluate("localStorage.getItem('pulse-theme')") == "2"
+        assert page.locator("#map article").count() == 2
+        page.fill("textarea", "")
         page.screenshot(path="map.png", full_page=True)
         page.set_viewport_size({"width":375,"height":812})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.wait_for_function("document.querySelector('#log').scrollTop > 0 && document.querySelector('#log').scrollTop + document.querySelector('#log').clientHeight >= document.querySelector('#log').scrollHeight - 1")
         page.screenshot(path="mobile.png", full_page=True)
+        page.emulate_media(reduced_motion="reduce")
+        page.click(".reward")
+        page.wait_for_selector(".winter .apply")
+        assert not page.locator(".parcel").count()
+        assert page.locator(".gift-dialog").evaluate("e => e.scrollWidth <= e.clientWidth")
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".gift-dialog", state="detached")
+        page.emulate_media(reduced_motion="no-preference")
         page.set_viewport_size({"width":1280,"height":850})
         assert "Закрепить навык на практике" in page.inner_text("#map")
         for selector, item_id in [("#map button", "role-1"), (".step button", "item-1")]:
