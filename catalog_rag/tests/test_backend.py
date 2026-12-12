@@ -41,4 +41,4 @@ def test_chat_resolves_only_retrieved_items(tmp_path, monkeypatch):
 
         # Карточки Android и Kotlin существуют, но не попадут в выдачу по SQL.
         narrow = client.post("/api/v1/chat", json={"message": "SQL"}).json()
-        assert narrow["status"] == "insufficient_catalog"
+        assert narrow["status"] == "clarify"

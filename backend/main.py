@@ -25,7 +25,7 @@ from .analytics import SQLiteStorage, Snapshot, persist
 from .context import update_profile
 from .search_cache import SearchCache, Searches
 from .catalog import CatalogRecord
-from .dialog import answer, redact
+from .dialog import Refinement, answer, redact
 from .gigachat import GigaChat, ProviderUnavailable
 
 load_dotenv(Path(__file__).with_name('.env'), interpolate=False, encoding='utf-8-sig')
@@ -59,6 +59,7 @@ class Session:
     mapped: bool = False
     history: list = field(default_factory=list)
     last_map: list = field(default_factory=list)
+    refinement: Refinement = field(default_factory=Refinement)
     approved_map: list = field(default_factory=list)
     updated: float = field(default_factory=time.monotonic)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -209,11 +210,16 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                         profile, revised = update_profile(session.profile, message, bool(changing))
                         history = [] if revised else session.history
                         scope = uuid4().hex if profile != session.profile or revised else session.scope
+                        refinement = Refinement() if revised else session.refinement
                         status, reply, hypotheses = await answer(
                             app.state.model, catalog, history, message, profile,
                             [] if revised else session.last_map,
-                            cache=cache, scope=scope, searches=searches,
+                            cache=cache, scope=scope, searches=searches, refinement=refinement,
                         )
+                        if status == "insufficient_catalog":
+                            session.refinement, status, reply = refinement.ask(message, reply, profile)
+                        else:
+                            session.refinement = Refinement()
                 if not session.turns:
                     metrics.count("sessions", at=session.cohort)
                     if session.profile:
@@ -267,6 +273,8 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
             # No await between increment and copy. Late writes cannot roll back counters.
             session.analytics.record(outcome, session.profile, searches, issued,
                                      quick=bool(local) and outcome in ("ready", "clarify"))
+            if not local and outcome == "clarify" and session.refinement.messages:
+                session.analytics.stage = "refine"
             if first_turn and not session.history:
                 sessions.pop(session_id, None)
             await run_in_threadpool(persist, store, replace(session.analytics))

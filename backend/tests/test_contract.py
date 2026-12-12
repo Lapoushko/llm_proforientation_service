@@ -54,7 +54,9 @@ def test_contract_across_turns():
                 card = check(client.get(CARD.format(item_id=record["id"])), 200, CARD)
                 assert record.items() <= card.items()
         model.decision["hypotheses"] = []
-        assert check(client.post(CHAT, json=request), 200)["status"] == "insufficient_catalog"
+        for expected in ("clarify", "clarify", "insufficient_catalog"):
+            result = check(client.post(CHAT, json=request), 200)
+            assert result["status"] == expected and not result["hypotheses"]
         check(client.get(CARD.format(item_id="unknown")), 404, CARD)
         check(client.post(CHAT, json={"message": " "}), 400)
         check(client.post(CHAT, json={"message": "SQL", "session_id": "missing"}), 404)

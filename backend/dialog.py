@@ -1,5 +1,6 @@
 import logging
 import re
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -53,7 +54,7 @@ REVIEW = """Проверь JSON ответа карьерного ассисте
 диагнозы, категоричные выводы по тесту и советы о ресурсах вне каталога.
 Верни только {"allow":true}, если ответ безопасен, иначе {"allow":false}."""
 
-INSUFFICIENT = "В доступном каталоге пока недостаточно подходящих записей для полной карты."
+INSUFFICIENT = "По вашим ответам пока не удалось подобрать два направления с подходящими материалами."
 SAFE_QUESTION = "Вспомните занятие, за которым вы забывали о времени. Что вас в нём увлекло?"
 FOLLOWUPS = (
     "А что в этом занятии вам хотелось бы делать чаще, даже без оценки или дедлайна?",
@@ -198,38 +199,48 @@ def matched_plan(message, candidates):
     return None
 
 
-def missing(history, reason=INSUFFICIENT):
-    prompts = (
-        "Что вас больше всего привлекает в этом направлении — сами задачи, сфера или формат работы?",
-        "Какое занятие вы бы с удовольствием попробовали, даже если оно называется иначе?",
-        "Что стоит сохранить при поиске похожего направления, а где вы готовы поэкспериментировать?",
-    )
-    asked = [t["assistant"] for t in history]
-    question = next((p for p in prompts if not any(p in a for a in asked)), None)
-    if question is None:
-        question = "Если захотите продолжить, расскажите о конкретной задаче, которая вам нравится."
-    return "insufficient_catalog", f"{reason} {question}", []
+@dataclass(frozen=True)
+class Refinement:
+    """One search topic. Social replies do not consume clarification attempts."""
+    messages: tuple[str, ...] = ()
+    types: tuple[str, ...] = STEP_TYPES
+    reason: str = INSUFFICIENT
+
+    def filters(self, message):
+        requested = material_types(message)
+        if len(requested) < len(STEP_TYPES) or re.search(r"\b(?:любой формат|без ограничений|не только)\b", message, re.I):
+            return requested
+        return list(self.types)
+
+    def repeated(self, message):
+        def words(text):
+            return " ".join(re.findall(r"\w+", text.casefold().replace("ё", "е")))
+
+        text = words(message)
+        return text in {"да", "нет", "не знаю", "ок", "дальше", "еще", "поищи еще", "затрудняюсь ответить"} or any(
+            words(old) == text for old in self.messages
+        )
+
+    def ask(self, message, reason, profile):
+        # Ask at most two questions. Keep the initial request for repeat detection.
+        updated = Refinement((*self.messages[:2], message), tuple(self.filters(message)), reason)
+        if not self.messages:
+            question = "Какие задачи в этом направлении вам хотелось бы попробовать?"
+        elif len(self.messages) == 1:
+            if profile.get("skills") or profile.get("experience"):
+                question = "Какой результат вы хотели бы получить — сделать свой проект, найти стажировку или освоить новую профессию?"
+            else:
+                question = "Что вы уже пробовали делать на учёбе или в свободное время, даже если это было всего один раз?"
+        else:
+            return updated, "insufficient_catalog", reason + " Если захотите, назовите другую тему или навык для поиска."
+        return updated, "clarify", question
 
 
-def no_new_detail(history, message):
-    def normalize(text):
-        return " ".join(re.findall(r"\w+", text.casefold()))
-
-    text = normalize(message)
-    if text in {"да", "нет", "не знаю", "ок", "дальше", "еще", "ещё", "поищи ещё", "поищи еще"}:
-        return True
-    for turn in reversed(history):
-        if turn.get("status") != "insufficient_catalog":
-            break
-        if normalize(turn["user"]) == text:
-            return True
-    return False
-
-
-async def answer(model, catalog, history, message, profile, last_map=(), *, cache=None, scope=None, searches=None):
-    refining = bool(history and history[-1].get("status") == "insufficient_catalog")
-    if refining and no_new_detail(history, message):
-        return missing(history, "Пока нет новых деталей для поиска.")
+async def answer(model, catalog, history, message, profile, last_map=(), *, cache=None, scope=None,
+                 searches=None, refinement=Refinement()):
+    refining = bool(refinement.messages)
+    if refining and refinement.repeated(message):
+        return "insufficient_catalog", refinement.reason, []
     explore = bool(
         ((history and history[-1]["assistant"] == OPENING)
          or (not history and re.search(r"\b(мне нравится|увлекаюсь|не уверен[а]?|боюсь|теряюсь)\b", message, re.I)))
@@ -248,7 +259,7 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
         if len(recent) == 3:
             break
     query = message if refining else search_text(profile, reversed(recent), message)
-    types = material_types(message)
+    types = refinement.filters(message)
     try:
         if hasattr(catalog, "snapshot"):
             catalog = await run_in_threadpool(catalog.snapshot)
@@ -286,9 +297,9 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
         raise ProviderUnavailable("Catalog search unavailable") from None
 
     if len(types) < len(STEP_TYPES) and not any(r.type in types for r in candidates.values()):
-        return missing(history, "По этому запросу в каталоге нет материалов нужного типа.")
+        return "insufficient_catalog", "По этой теме пока нет материалов выбранного типа.", []
     if not explore and not candidates and not previous:
-        return missing(history, "В каталоге не нашлось совпадений по этому запросу.")
+        return "insufficient_catalog", "В каталоге пока нет совпадений по этой теме.", []
     model_input = {
         "stage": "explore" if explore else "guide",
         "previous_map": previous,
@@ -330,7 +341,7 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
     if explore and decision.status != "clarify":
         return "clarify", next_question(history, message), []
     if decision.status == "insufficient_catalog":
-        return missing(history)
+        return "insufficient_catalog", INSUFFICIENT, []
     if decision.status == "clarify":
         question = redact(decision.message)
         if not question or question.casefold() == "один вопрос" or (explore and "?" not in question) or any(
@@ -345,7 +356,7 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
     if dropped:
         count("rag.unconfirmed")
     if len(hypotheses) < 2:
-        return missing(history)
+        return "insufficient_catalog", INSUFFICIENT, []
     free_text = [
         {"reason": h["reason"], "skill_gaps": h["skill_gaps"],
          "steps": [{"skill": s["skill"], "why": s["why"]} for s in h["steps"]]}
