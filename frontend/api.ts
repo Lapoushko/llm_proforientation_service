@@ -1,46 +1,71 @@
 export const mock = import.meta.env.DEV && import.meta.env.MODE === 'mock'
-const base = mock ? location.origin :
-  (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '')
+const base = mock ? location.origin : import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 
-export type Step = { title: string; link_kind?: string; url?: string }
-export type Role = { title: string; reason: string; skill_gaps: string[]; steps: Step[] }
-type Card = { title: string; description: string; source?: string }
+export type Entry = {id:string; title:string; url:string; link_kind:'prototype'|'platform'}
+type Step = {item:Entry & {type:string}; skill:string; why:string}
+export type Hypothesis = {role:Entry; reason:string; skill_gaps:string[]; steps:Step[]}
+type Card = Entry & {type:string; description:string; source:string}
 export const labels = {
   clarify: 'Уточнение',
   ready: 'Карта готова',
   insufficient_catalog: 'В каталоге нет подходящего элемента'
 }
-type Reply = { session_id: string; message: string; status: keyof typeof labels; roles?: Role[] }
-const str = (v: unknown): v is string => typeof v === 'string' && !!v.trim()
-
-async function request(path: string, options: RequestInit = {}) {
-  const url = new URL(path, base + '/')
-  if (url.origin !== new URL(base).origin) throw Error()
-  const response = await fetch(url, {redirect:'error', signal:AbortSignal.timeout(30000), ...options})
-  if (!response.ok) throw Error()
-  return response.json()
+type Reply = {session_id:string; message:string; status:keyof typeof labels; hypotheses:Hypothesis[]}
+export class ApiError extends Error {
+  code: string
+  constructor(code:string, message:string) {
+    super(message)
+    this.code = code
+  }
 }
 
-export async function chat(message: string, session: string, demo: boolean) {
-  const context = session ? {session_id: session} :
-    demo ? {demo_profile_id: import.meta.env.VITE_DEMO_PROFILE_ID || 'student-partial'} : {}
-  const reply: Reply = await request('chat', {
-    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message, ...context})
-  })
-  if (!str(reply.session_id) || !str(reply.message) || !Object.hasOwn(labels, reply.status)) throw Error()
-  if (reply.status === 'ready') {
-    const roles = reply.roles
-    if (!Array.isArray(roles) || roles.length < 2 || roles.length > 3 ||
-        !roles.every(r => str(r.title) && str(r.reason) && Array.isArray(r.skill_gaps)
-          && r.skill_gaps.every(str) && Array.isArray(r.steps) && r.steps.length
-          && r.steps.every((s: Step) => str(s.title) && (s.url == null || str(s.url))))) throw Error()
+const str = (v:unknown): v is string => typeof v === 'string' && !!v.trim()
+const validId = (id:string) => str(id) && /^(?!\.{1,2}$)[a-zA-Z0-9_.-]{1,160}$/.test(id)
+function validEntry(entry:Entry) {
+  if (!validId(entry.id) || !str(entry.title) || !str(entry.url)) return false
+  if (entry.link_kind === 'prototype') return entry.url === '/catalog/' + entry.id
+  if (entry.link_kind !== 'platform' || !/^https:\/\/[^/\s]+/.test(entry.url)) return false
+  const url = new URL(entry.url)
+  return !url.username && !url.password
+}
+
+async function request(path:string, options:RequestInit = {}) {
+  const url = new URL('/api/v1/' + path, base)
+  const response = await fetch(url, {redirect:'error', signal:AbortSignal.timeout(30000), ...options})
+  const data = await response.json()
+  if (!response.ok) {
+    if (str(data.error?.code) && str(data.error.message)) {
+      throw new ApiError(data.error.code, data.error.message)
+    }
+    throw Error()
   }
+  return data
+}
+
+function validHypothesis(h:Hypothesis) {
+  return validEntry(h.role) && str(h.reason) &&
+    Array.isArray(h.skill_gaps) && h.skill_gaps.length <= 8 && h.skill_gaps.every(str) &&
+    Array.isArray(h.steps) && h.steps.length > 0 && h.steps.length <= 8 &&
+    h.steps.every(s => validEntry(s.item) && str(s.item.type) && str(s.skill) && str(s.why))
+}
+
+export async function chat(message:string, session:string, demo:boolean) {
+  const context = session ? {session_id:session} : demo ? {demo_profile_id:'partial-data-profile'} : {}
+  const reply:Reply = await request('chat', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message:message.trim(), ...context})
+  })
+  const list = reply.hypotheses
+  if (!str(reply.session_id) || !str(reply.message) || !Object.hasOwn(labels, reply.status)
+      || !Array.isArray(list)) throw Error()
+  if (reply.status === 'ready') {
+    if (list.length < 2 || list.length > 3 || !list.every(validHypothesis)) throw Error()
+  } else if (list.length) throw Error()
   return reply
 }
 
-export async function details(path: string): Promise<Card> {
-  if (!/^\/(?!\/)/.test(path)) throw Error()
-  const item = await request(path)
-  if (!str(item.title) || !str(item.description)) throw Error()
-  return {...item, source: str(item.source) ? item.source : 'Источник не указан'}
+export async function details(id:string):Promise<Card> {
+  if (!validId(id)) throw Error()
+  const item:Card = await request('catalog/' + encodeURIComponent(id))
+  if (item.id !== id || !validEntry(item) || !str(item.description) || !str(item.source)) throw Error()
+  return item
 }

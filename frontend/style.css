@@ -1,34 +1,78 @@
+:root{--blue:#06f;--ink:#141519;--fog:#f4f7fc;--line:#e2e7f0}
 *{box-sizing:border-box}
-body{margin:0;background:#f2f5f4;color:#123831;font:16px/1.5 system-ui}
-header,footer,main{display:flex;align-items:center;gap:16px}
-header,main{max-width:1250px;margin:auto;padding:24px 4%}
-strong{font-size:26px;letter-spacing:-1px}
-header span{flex:1;font-size:14px;color:#49635e}
-main{align-items:stretch;padding-top:0;gap:24px}
-section,dialog{background:white;border:1px solid #dfe8e4;border-radius:24px;padding:26px;min-width:0}
-section:first-child{flex:4;display:flex;flex-direction:column}
-section+section{flex:5;background:#e0eee9}
-h1,h2,h3,p{margin:0 0 14px;overflow-wrap:anywhere;white-space:pre-line}
-h1,h2{font-size:24px;letter-spacing:-.7px}
-h3{font-size:20px}
-button,a{color:#00634e;font:600 14px system-ui;cursor:pointer}
-button{border:none;background:#eef6f2;border-radius:14px;padding:12px 16px}
-button:hover{background:#cdf1dd}
-.primary,.mine{background:#00674f;color:white}
-.primary:hover{background:#004734}
-button:disabled{opacity:.55;cursor:wait}
-#log{height:42vh;min-height:260px;overflow:auto;flex:auto;padding-right:6px}
-#log p{width:fit-content;max-width:92%;padding:14px 18px;border-radius:16px 16px 16px 2px;background:#f2f5f4}
-#log .mine{margin-left:auto;background:#00674f;border-radius:16px 16px 2px}
-form{padding:10px;border:1px solid #bad3c9;border-radius:18px;margin-top:20px}
-textarea{width:100%;resize:vertical;min-height:78px;border:none;padding:8px;font:inherit}
-footer{justify-content:space-between}
-#status{margin:8px 0 0;color:#884422}
-article{background:white;border-radius:18px;padding:20px;margin-top:14px;overflow-wrap:anywhere}
-article b{display:block;color:#50716a;font-size:14px;margin:12px 0 4px}
-article button,article a{display:block;margin-top:6px}
-dialog{width:min(94%,500px);color:inherit}
-dialog::backdrop{background:#092a2380}
-#close{float:right}
-#map>p{padding:22px 0;color:#40675d}
-@media(max-width:800px){main{display:block}section{margin-bottom:14px;padding:16px}header{flex-wrap:wrap;gap:8px}header span{order:3;flex-basis:100%}header button{margin-left:auto}button{padding:11px}#log{height:33vh}}
+body{margin:0;color:var(--ink);font:16px/1.45 "SB Sans Text",Arial,sans-serif}
+header,main{width:min(1180px,90%);margin:auto;display:flex}
+header{height:92px;align-items:center;gap:32px;border-bottom:1px solid #d5d7db}
+.brand{font:bold 32px/.9 Arial;letter-spacing:-2px;color:var(--blue);transform:scaleX(1.25);transform-origin:left}
+.brand small{display:block;text-align:right;font:8px/1.4 Arial;letter-spacing:0;color:#555}
+header span{margin-left:auto;color:#626875;font-size:14px}
+button,a{color:var(--blue);font:600 16px Arial;cursor:pointer;text-decoration:none}
+button{border:none;background:none;padding:14px 0;border-radius:8px;transition:background .2s,color .2s}
+button:hover,a:hover{color:#0043bd}
+.primary,header button{background:var(--blue);color:white;padding:16px 26px}
+.primary:hover,header button:hover{background:#0053ce;color:white}
+button:disabled{opacity:.52;cursor:default}
+main{align-items:flex-start;gap:7%;padding:48px 0}
+section{min-width:0}
+.chat{width:42%}
+.trajectory{width:51%}
+h1,h2,h3,p{margin:0;overflow-wrap:anywhere}
+h1,h2,h3{font-family:"SB Sans Display",Arial,sans-serif;line-height:1.04;letter-spacing:-.045em}
+h1{font-size:clamp(46px,5vw,68px);font-weight:800;margin-bottom:28px}
+h2{font-size:36px}
+h3{font-size:25px;display:flex;gap:14px;margin-bottom:12px}
+h3 span{flex:none}
+h3 span,strong{color:var(--blue)}
+#log{max-height:clamp(220px,38vh,510px);overflow:auto;padding-right:6px;scrollbar-width:thin}
+#log p{max-width:92%;width:fit-content;padding:16px 20px;margin-bottom:12px;border-radius:16px 16px 16px 3px;background:var(--fog);white-space:pre-line}
+#log .mine{margin-left:auto;background:#e4eeff;border-radius:16px 16px 3px 16px}
+strong,article b{display:block;font-size:14px;margin-bottom:5px}
+form{margin-top:14px;border:1px solid #ccd3e0;border-radius:16px;padding:14px 16px}
+form:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px #edf5ff}
+textarea{width:100%;border:0;outline:none;resize:vertical;min-height:74px;font:inherit;color:inherit}
+footer{display:flex;align-items:center;justify-content:space-between}
+#status{margin-top:10px;color:#a34124}
+#map article,dialog{padding:24px;border-radius:20px;background:var(--fog);margin-top:18px;overflow-wrap:anywhere}
+article b{margin-top:14px;color:#565e70}
+article button,article a{display:block;padding:14px 0 0}
+article button:after{content:" →"}
+dialog{margin:auto;width:min(92%,480px);background:white;border:none;color:inherit}
+dialog::backdrop{background:#10193969}
+dialog h3{margin:14px 0}
+dialog small{display:block;margin-top:22px;color:#586172}
+#close{display:block;margin-left:auto;padding:0}
+.jump{display:none}
+.orbit{display:grid;place-items:center;position:relative;aspect-ratio:1;margin:8px auto;width:98%}
+.rings,.rings:before,.rings:after{position:absolute;inset:0;border:2px solid #edf2ff;border-radius:50%}
+.rings:before,.rings:after{content:"";inset:10%}
+.rings:after{inset:21%}
+.rings span{position:absolute;display:grid;place-items:center;width:15%;aspect-ratio:1;z-index:1;border-radius:50%;background:linear-gradient(130deg,#06f 20%,#963aff);box-shadow:0 6px 20px #1642de19}
+.rings span:before{content:"";position:absolute;inset:6%;border-radius:50%;background:white}
+.rings span:nth-child(1){top:19%;left:4%}
+.rings span:nth-child(2){top:6%;right:21%;width:12%}
+.rings span:nth-child(3){bottom:22%;right:1%}
+.rings span:nth-child(4){bottom:7%;left:24%;width:11%}
+svg{width:44%;stroke:var(--blue);stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;position:relative}
+.intro{position:relative;width:61%;background:white;border-radius:16px;padding:8% 6%;box-shadow:0 4px 24px #151c391a}
+.intro h2{font-size:clamp(23px,2.4vw,34px)}
+.intro p{color:#626875;margin-top:14px;font-size:18px}
+@media(max-width:850px){
+  header,main{width:90%}
+  header{height:auto;flex-wrap:wrap;padding:16px 0;gap:12px}
+  header span{order:3;flex-basis:100%;font-size:13px}
+  header button{margin-left:auto}
+  main{display:block;padding:26px 0}
+  .chat,.trajectory{width:100%}
+  .trajectory{margin-top:32px;scroll-margin:20px}
+  h1{font-size:44px;margin-bottom:18px}
+  h2{font-size:30px}
+  #log{max-height:46vh}
+  .jump{display:inline-block;margin-bottom:16px}
+  .primary,header button{padding:14px 16px}
+  button{font-size:15px}
+  .orbit{max-width:490px}
+  .intro{padding:6% 4%;width:65%}
+  .intro p{font-size:15px;margin-top:10px}
+  .intro h2{font-size:21px}
+  #map article{padding:20px}
+}
