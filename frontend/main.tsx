@@ -63,15 +63,17 @@ function Trajectory({roles,minor,busy}: {
     select(roles.map(h=>h.role.id))
     setNotice('')
   },[roles])
-  async function save() {
+  const picker = useRef<HTMLDialogElement>(null)
+  async function save(format:'PDF'|'PPTX') {
+    picker.current?.close()
     setSaving(true)
-    setNotice('Готовим PDF…')
+    setNotice('Готовим '+format+'…')
     try {
-      const {downloadMap} = await import('./pdf')
+      const {downloadMap} = format === 'PDF' ? await import('./pdf') : await import('./pptx')
       await downloadMap(roles.filter(h=>selected.includes(h.role.id)))
-      setNotice('PDF готов. Проверьте загрузки браузера.')
+      setNotice(format+' готов. Проверьте загрузки браузера.')
     } catch {
-      setNotice('Не удалось скачать PDF. Попробуйте ещё раз.')
+      setNotice('Не удалось скачать '+format+'. Попробуйте ещё раз.')
     } finally {
       setSaving(false)
     }
@@ -81,25 +83,32 @@ function Trajectory({roles,minor,busy}: {
     {!!roles.length && <>
       <div className="export-bar">
         <h2>Карта развития</h2>
-        <button type="button" className="download" aria-label="Скачать выбранные траектории в PDF"
-          title="Скачать PDF" disabled={!selected.length || saving || busy} onClick={save}>
+        <button type="button" className="download" aria-label="Скачать выбранные траектории" aria-haspopup="dialog"
+          title="Скачать PDF или PPTX" disabled={!selected.length || saving || busy} onClick={()=>picker.current?.showModal()}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
         </button>
       </div>
-      <p role="status">{notice || ('Выбрано для PDF: ' + selected.length + ' из ' + roles.length)}</p>
+      <dialog ref={picker} className="formats" aria-labelledby="format-title">
+        <h3 id="format-title">Скачать карту развития</h3>
+        <p>Выберите формат файла</p>
+        <button type="button" onClick={()=>save('PDF')}><strong>PDF</strong>Документ для чтения и печати</button>
+        <button type="button" onClick={()=>save('PPTX')}><strong>PPTX</strong>Презентация PowerPoint</button>
+        <button type="button" onClick={()=>picker.current?.close()}>Отмена</button>
+      </dialog>
+      <p role="status">{notice || ('Выбрано для экспорта: ' + selected.length + ' из ' + roles.length)}</p>
     </>}
     <div id="map" aria-live="polite">
       {!roles.length && <Orbit minor={minor}/>}
       {roles.map((hypothesis,i) => <article key={i}>
         <h3><span>0{i+1}</span>{hypothesis.role.title}</h3>
-        <label className="pdf-choice"><input type="checkbox" disabled={saving}
+        <label className="export-choice"><input type="checkbox" disabled={saving}
           checked={selected.includes(hypothesis.role.id)}
-          aria-label={'Включить в PDF: ' + hypothesis.role.title}
+          aria-label={'Включить в экспорт: ' + hypothesis.role.title}
           onChange={e=>{
             setNotice('')
             const id = hypothesis.role.id
             select(e.target.checked ? [...selected,id] : selected.filter(value=>value!==id))
-          }}/>Включить в PDF</label>
+          }}/>Включить в экспорт</label>
         <p>{hypothesis.reason}</p>
         <CatalogLink entry={hypothesis.role} open={setCardId}/>
         <b>Что подтянуть</b><p>{hypothesis.skill_gaps.join(' · ') || 'Пробелы не указаны'}</p>

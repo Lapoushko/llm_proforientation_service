@@ -173,16 +173,31 @@ try:
         assert posts[1] == posts[2] and "demo_profile_id" not in posts[2]
         assert page.locator("#map article").count() == 2
         page.screenshot(path="map.png", full_page=True)
-        choices = page.locator(".pdf-choice input")
+        choices = page.locator(".export-choice input")
         assert choices.first.is_checked() and choices.last.is_checked()
         choices.last.uncheck()
         choices.first.uncheck()
         assert page.is_disabled(".download")
         choices.first.check()
-        with page.expect_download(timeout=15000) as download:
+        page.locator(".download").press("Enter")
+        page.keyboard.press("Escape")
+        assert not page.locator(".formats").is_visible()
+        for fmt in ("PDF", "PPTX"):
             page.locator(".download").press("Enter")
-        assert download.value.suggested_filename == "trajectories.pdf"
-        assert download.value.path().read_bytes().startswith(b"%PDF-")
+            with page.expect_download(timeout=15000) as download:
+                page.locator(".formats button").filter(has_text=fmt).press("Enter")
+            assert download.value.suggested_filename == "trajectories." + fmt.lower()
+            if fmt == "PDF":
+                assert download.value.path().read_bytes().startswith(b"%PDF-")
+            else:
+                from zipfile import ZipFile
+                from xml.etree import ElementTree
+                with ZipFile(download.value.path()) as archive:
+                    slides = [n for n in archive.namelist() if n.startswith("ppt/slides/slide") and n.endswith(".xml")]
+                    texts = ["".join(ElementTree.fromstring(archive.read(n)).itertext()) for n in slides]
+                    assert "Data Analyst" in texts[0] and "VBA" not in "".join(texts)
+                    assert "Карточка прототипа" in texts[-1]
+                    assert b"slide3.xml" in archive.read("ppt/slides/_rels/slide1.xml.rels")
         choices.last.check()
         page.set_viewport_size({"width":375,"height":812})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -195,7 +210,7 @@ try:
                 page.locator(selector).first.click()
             assert response.value.status == 200
             page.wait_for_selector("dialog .description")
-            assert response.value.json()["source"] not in page.inner_text("dialog")
+            assert response.value.json()["source"] not in page.inner_text("dialog[open]")
             page.click("#close")
         # Synthetic role in the format emitted by catalog_rag.importers.read_roles.
         role = example(200, "ready")["hypotheses"][0]["role"]
@@ -214,10 +229,10 @@ try:
         page.wait_for_selector("dialog h4")
         assert page.locator("dialog h4").count() == 5
         assert page.locator("dialog li").count() == 3
-        assert "Источник" not in page.inner_text("dialog")
+        assert "Источник" not in page.inner_text("dialog[open]")
         for width, height in [(1280,850),(375,812)]:
             page.set_viewport_size({"width":width,"height":height})
-            assert page.locator("dialog").evaluate("d => d.scrollWidth <= d.clientWidth")
+            assert page.locator("dialog[open]").evaluate("d => d.scrollWidth <= d.clientWidth")
             if os.getenv("CARD_PREVIEW"):
                 page.screenshot(path=f"card-{width}.png")
         page.keyboard.press("Escape")
