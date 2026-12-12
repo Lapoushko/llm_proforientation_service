@@ -93,6 +93,10 @@ python -m venv .venv
 
 Заполните `backend/.env` по образцу `backend/.env.example`. В `GIGACHAT_CREDENTIALS` укажите ключ авторизации без префикса Basic. Переменные процесса имеют приоритет. Не добавляйте ключ в историю команд, Git или чат. По умолчанию используются GIGACHAT_SCOPE=GIGACHAT_API_PERS и GIGACHAT_MODEL=GigaChat-3-Lightning. При необходимости задайте GIGACHAT_CA_BUNDLE с путём к доверенному CA bundle. Проверка TLS включена.
 
+В шаблоне настроек для диалога выбрана Ultra, для модерации — Lightning.
+Укажите доступные вашему аккаунту модели. Без `GIGACHAT_REVIEW_MODEL` проверку
+выполняет основная модель. После изменения файла пересоздайте контейнер.
+
 Команда `python -m backend.live_check` проверяет диалог с реальным GigaChat на синтетических данных и расходует токены. Она не запускается в CI.
 
 ```powershell

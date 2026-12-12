@@ -29,6 +29,7 @@ class GigaChat:
         self.auth_key = os.getenv("GIGACHAT_CREDENTIALS")
         self.scope = os.getenv("GIGACHAT_SCOPE", "GIGACHAT_API_PERS")
         self.model = os.getenv("GIGACHAT_MODEL", "GigaChat-3-Lightning")
+        self.review_model = os.getenv("GIGACHAT_REVIEW_MODEL") or self.model
         self.token = ""
         self.expires = 0.0
         self.lock = asyncio.Lock()
@@ -77,7 +78,7 @@ class GigaChat:
                     "https://api.giga.chat/v1/chat/completions",
                     headers={"Authorization": f"Bearer {token}"},
                     json={
-                        "model": self.model,
+                        "model": self.review_model if stage == "review" else self.model,
                         "messages": messages,
                         "temperature": 0.1,
                         "max_tokens": 520 if isinstance(data, dict) and "history" in data else 32,

@@ -1,9 +1,33 @@
 import asyncio
+import json
 
 import httpx
 import pytest
 
 from backend.gigachat import GigaChat, ProviderUnavailable
+
+
+def test_dialog_and_review_models(monkeypatch, provider):
+    seen = []
+
+    def respond(request):
+        if request.url.path.endswith("/oauth"):
+            return httpx.Response(200, json={"access_token": "fake", "expires_at": 4102444800000})
+        seen.append(json.loads(request.content)["model"])
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
+
+    async def run():
+        await provider.close()
+        monkeypatch.setenv("GIGACHAT_MODEL", "GigaChat-3-Ultra")
+        monkeypatch.setenv("GIGACHAT_REVIEW_MODEL", "GigaChat-3-Lightning")
+        model = GigaChat()
+        await model.close()
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as model.client:
+            await model.complete("ask", {"history": []})
+            await model.complete("review", {"question": "test"})
+
+    asyncio.run(run())
+    assert seen == ["GigaChat-3-Ultra", "GigaChat-3-Lightning"]
 
 
 @pytest.fixture
