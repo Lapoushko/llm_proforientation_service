@@ -1,11 +1,14 @@
 import asyncio
 import json
+import logging
 import os
 import ssl
 import time
 from uuid import uuid4
 
 import httpx
+
+log = logging.getLogger("uvicorn.error")
 
 
 class ProviderUnavailable(Exception):
@@ -67,7 +70,9 @@ class GigaChat:
         ]
         try:
             for attempt in range(2):
+                stage = "oauth"
                 token = await self._authorize()
+                stage = "decision" if isinstance(data, dict) and "history" in data else "review"
                 response = await self.client.post(
                     "https://api.giga.chat/v1/chat/completions",
                     headers={"Authorization": f"Bearer {token}"},
@@ -79,6 +84,7 @@ class GigaChat:
                     },
                 )
                 if response.status_code == 401 and attempt == 0:
+                    log.warning("gigachat retry=refresh_token")
                     async with self.lock:
                         if self.token == token:
                             self.expires = 0
@@ -96,5 +102,7 @@ class GigaChat:
                             and content.count("?") == 1 and not content.startswith(("{", "["))):
                         return {"status": "clarify", "message": content, "hypotheses": []}
                     raise InvalidModelOutput("Invalid model JSON") from None
-        except (httpx.HTTPError, ValueError, KeyError, IndexError, AttributeError, TypeError):
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, AttributeError, TypeError) as exc:
+            code = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else 0
+            log.warning("gigachat stage=%s error=%s http=%d", stage, type(exc).__name__, code)
             raise ProviderUnavailable("GigaChat request or response failed") from None

@@ -14,6 +14,17 @@ def test_dialog_scenarios():
     smoke()
 
 
+def test_safe_turn_logging(caplog):
+    caplog.set_level("INFO", logger="uvicorn.error")
+    model = Model()
+    with TestClient(main.create_app(model=model, catalog=demo)) as client:
+        sid = client.post(CHAT, json={"message": "PRIVATE-SQL"}).json()["session_id"]
+        model.fail = True
+        client.post(CHAT, json={"message": "PRIVATE-VBA", "session_id": sid})
+    assert "failure=unavailable" in caplog.text and "duration_ms=" in caplog.text
+    assert "PRIVATE" not in caplog.text and sid not in caplog.text
+
+
 def test_catalog_mismatch_is_not_a_success(monkeypatch):
     monkeypatch.setattr(demo, "get_catalog_item", lambda key: demo.ITEMS["item-2"])
     with TestClient(main.create_app(model=Model(), catalog=demo)) as client:

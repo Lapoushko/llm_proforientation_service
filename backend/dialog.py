@@ -1,3 +1,4 @@
+import logging
 import re
 from typing import Literal
 
@@ -6,6 +7,8 @@ from starlette.concurrency import run_in_threadpool
 
 from .catalog import CatalogRecord, STEP_TYPES
 from .gigachat import InvalidModelOutput, ProviderUnavailable
+
+log = logging.getLogger("uvicorn.error")
 
 DECIDE = """Карьерный консультант. Верни только JSON. Текущая реплика важнее истории.
 В message тепло отзовись на конкретную деталь рассказа, обращайся на «вы».
@@ -222,6 +225,7 @@ async def answer(model, catalog, history, message, profile, last_map=()):
             if (record := CatalogRecord.model_validate(raw)).type in ["role", *types]
         }
     except Exception:
+        log.warning("catalog failure=search")
         raise ProviderUnavailable("Catalog search unavailable") from None
 
     if len(types) < len(STEP_TYPES) and not any(r.type in types for r in candidates.values()):
@@ -255,6 +259,7 @@ async def answer(model, catalog, history, message, profile, last_map=()):
                     if decision:
                         break
                 raise ProviderUnavailable("Invalid GigaChat decision") from None
+            log.warning("chat retry=invalid_decision")
             prompt += (
                 "\nИсправь формат. Верни один JSON без Markdown, обязательно с полями "
                 "status, message, hypotheses. Для каждой роли ровно один шаг с item_id, skill, why."
@@ -311,6 +316,7 @@ def canonical(item_id, candidates, catalog):
     except ValidationError:
         return None
     except Exception:
+        log.warning("catalog failure=canonical_lookup")
         raise ProviderUnavailable("Catalog lookup unavailable") from None
     if record.id != item_id or record.type != candidates[item_id].type or not record.title.strip():
         return None

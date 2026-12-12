@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import os
 import re
 import time
@@ -22,6 +23,7 @@ from .dialog import answer, redact
 from .gigachat import GigaChat, ProviderUnavailable
 
 load_dotenv(Path(__file__).with_name('.env'), interpolate=False, encoding='utf-8-sig')
+log = logging.getLogger("uvicorn.error")
 
 SESSION_TTL = 3600
 SESSION_LIMIT = 1024
@@ -99,9 +101,11 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
             if record is not None:
                 card = CatalogRecord.model_validate(record)
                 if card.id != item_id:
+                    log.warning("catalog failure=id_mismatch")
                     return unavailable()
                 return card
         except Exception:
+            log.warning("catalog failure=lookup")
             return unavailable()
         return error(404, "catalog_item_not_found", "Запись каталога не найдена.")
 
@@ -120,6 +124,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
         first_turn = request.session_id is None
         if first_turn:
             if len(sessions) >= SESSION_LIMIT:
+                log.warning("chat failure=session_limit")
                 return unavailable()
             session_id = str(uuid4())
             session = Session(profile=demo.PROFILE if request.demo_profile_id else {})
@@ -131,9 +136,12 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
                 return error(404, "session_not_found", "Начните новую сессию.")
 
         message = redact(request.message)
+        phase = "queue"
+        outcome = "cancelled"
         try:
             async with asyncio.timeout(TURN_TIMEOUT), session.lock:
                 async with active_turns:
+                    phase = "dialog"
                     if catalog is None:
                         raise ProviderUnavailable("Catalog not configured")
                     changing = CHANGE_TOPIC.search(message)
@@ -155,9 +163,13 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
                     ]
                 session.history = [*history[-11:], {"user": message, "assistant": reply}]
                 session.updated = time.monotonic()
-        except (TimeoutError, ProviderUnavailable):
+                outcome = status
+        except (TimeoutError, ProviderUnavailable) as exc:
+            outcome = "timeout" if isinstance(exc, TimeoutError) else "unavailable"
+            log.warning("chat failure=%s phase=%s", outcome, phase)
             return unavailable()
         finally:
+            log.info("chat outcome=%s duration_ms=%d", outcome, 1000 * (time.monotonic() - now))
             if first_turn and not session.history:
                 sessions.pop(session_id, None)
 
