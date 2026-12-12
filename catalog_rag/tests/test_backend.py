@@ -20,6 +20,7 @@ def test_chat_resolves_only_retrieved_items(tmp_path, monkeypatch):
     save(db, roles_and_steps)
     monkeypatch.setenv("CAREER_CATALOG_MODULE", "catalog_rag")
     monkeypatch.setenv("CAREER_CATALOG_DB", str(db))
+    monkeypatch.setenv("CAREER_CATALOG_STORAGE", "sqlite")
     monkeypatch.setenv("CAREER_EMBEDDINGS_PROVIDER", "local")
     monkeypatch.delenv("CAREER_CATALOG_MODEL", raising=False)
     monkeypatch.setattr(catalog_rag, "_catalog", None)

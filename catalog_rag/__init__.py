@@ -16,6 +16,14 @@ def _current() -> Catalog:
     global _catalog
     with _lock:
         if _catalog is None:
+            storage = os.getenv("CAREER_CATALOG_STORAGE", "sqlite")
+            if storage == "pangolin":
+                from .pangolin import open_catalog
+
+                _catalog = open_catalog()
+                return _catalog
+            if storage != "sqlite":
+                raise ValueError("CAREER_CATALOG_STORAGE ожидает sqlite или pangolin")
             db = Path(os.getenv("CAREER_CATALOG_DB", DEFAULT_DB))
             items = load(db)
             ranker = None

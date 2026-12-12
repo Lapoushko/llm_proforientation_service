@@ -55,6 +55,7 @@ def test_backend_contract(tmp_path, monkeypatch):
     path = tmp_path / "catalog.sqlite3"
     save(path, demo_items())
     monkeypatch.setenv("CAREER_CATALOG_DB", str(path))
+    monkeypatch.setenv("CAREER_CATALOG_STORAGE", "sqlite")
     monkeypatch.setenv("CAREER_EMBEDDINGS_PROVIDER", "local")
     monkeypatch.delenv("CAREER_CATALOG_MODEL", raising=False)
     monkeypatch.setattr(catalog_rag, "_catalog", None)
