@@ -84,6 +84,22 @@ def recall_map(catalog, last_map):
     return previous
 
 
+TYPE_WORDS = {
+    "event": r"мероприяти\w*", "vacancy": r"ваканси\w*", "internship": r"стажиров\w*",
+    "course": r"курс(?:ы|а|ов|ах|ам|ами|е|ом|у)?",
+    "article": r"стат(?:ья|ью|ьи|ей|ье|ьям|ьях|ьями|ьёй)",
+    "test": r"тест(?:ы|а|ов|ах|ам|ами|е|ом|у)?",
+}
+
+
+def material_types(message):
+    match = re.search(r"(?<!не )\bтолько\s+([^.!?;]+)", message.casefold())
+    if not match:
+        return list(STEP_TYPES)
+    return [kind for kind, word in TYPE_WORDS.items()
+            if re.search(rf"\b{word}\b", match[1])] or list(STEP_TYPES)
+
+
 async def answer(model, catalog, history, message, profile, last_map=()):
     if not history and len(message.split()) <= 8 and re.search(
         r"\b(с чего начать|помоги определиться|как выбрать профессию)\b", message, re.I
@@ -93,30 +109,21 @@ async def answer(model, catalog, history, message, profile, last_map=()):
     query = " ".join(
         [*profile.get("interests", []), *(turn["user"] for turn in history[-3:]), message]
     )[-8000:]
+    types = material_types(message)
     try:
         previous = await run_in_threadpool(recall_map, catalog, last_map)
         roles = await run_in_threadpool(catalog.search_catalog, query, ["role"], 8)
-        steps = await run_in_threadpool(catalog.search_catalog, query, list(STEP_TYPES), 18)
+        steps = await run_in_threadpool(catalog.search_catalog, query, types, 18)
         records = [*roles, *steps]
         candidates = {
             record.id: record for raw in records
-            if (record := CatalogRecord.model_validate(raw))
+            if (record := CatalogRecord.model_validate(raw)).type in ["role", *types]
         }
     except Exception:
         raise ProviderUnavailable("Catalog search unavailable") from None
 
-    requested_types = {
-        "мероприяти": "event", "ваканси": "vacancy", "стажиров": "internship",
-        "курс": "course", "стать": "article", "тест": "test",
-    }
-    restriction = re.search(r"\bтолько\s+([^.!?;,]+)", message.casefold())
-    if restriction:
-        words = restriction.group(1).split()
-        requested = {kind for prefix, kind in requested_types.items()
-                     if any(word.startswith(prefix) for word in words)}
-        available = {record.type for record in candidates.values()}
-        if requested and requested.isdisjoint(available):
-            return "insufficient_catalog", "В результатах поиска нет материалов запрошенного типа.", []
+    if len(types) < len(STEP_TYPES) and not any(r.type in types for r in candidates.values()):
+        return "insufficient_catalog", "В результатах поиска нет материалов запрошенного типа.", []
     model_input = {
         "previous_map": previous,
         "history": history,

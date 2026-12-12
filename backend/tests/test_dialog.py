@@ -47,3 +47,24 @@ def test_topic_change_replaces_old_interests_but_keeps_test_results(monkeypatch)
             assert "interests" not in model.inputs[-1]["profile"]
             assert model.inputs[-1]["profile"]["test_results"]
             assert not model.inputs[-1]["previous_map"]
+
+
+def test_only_courses_restricts_search_and_rejects_stray_model_choice(monkeypatch):
+    model = ready_model()
+    calls = []
+
+    def unfiltered(query, types, limit):
+        calls.append(types)
+        return list(demo.ITEMS.values())
+
+    monkeypatch.setattr(demo, "search_catalog", unfiltered)
+    with TestClient(create_app(model=model, catalog=demo)) as client:
+        result = client.post(CHAT, json={"message": "Только курсы"}).json()
+        assert calls[-1] == ["course"]
+        assert [x["type"] for x in model.inputs[-1]["materials"]] == ["course"]
+        assert result["status"] == "insufficient_catalog"
+        assert client.post(CHAT, json={"message": "Только статьи и курсы"}).json()["status"] == "ready"
+        assert set(calls[-1]) == {"course", "article"}
+        client.post(CHAT, json={"message": "Хочу только стать аналитиком"})
+        assert "course" in calls[-1]
+        assert client.post(CHAT, json={"message": "Только вакансии"}).json()["status"] == "insufficient_catalog"
