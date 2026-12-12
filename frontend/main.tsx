@@ -177,7 +177,6 @@ function Conversation({minor,leave,sample}:{minor:boolean;leave:()=>void;sample:
   return <>
     <main>
       <section className="chat">
-        <button id="reset" disabled={busy} onClick={() => {reset(); leave()}}>Новая беседа</button>
         <h1>Карьерный помощник</h1>
         {roles.length > 0 && <a className="jump" href="#trajectory">К карте развития ↓</a>}
         <div id="log" ref={log} role="log" tabIndex={0} aria-label="История беседы">{messages.map((m,i) =>
@@ -195,8 +194,9 @@ function Conversation({minor,leave,sample}:{minor:boolean;leave:()=>void;sample:
                 send()
               }
             }}/>
-          <footer>
             <span className="voice-status" role="status">{voice.listening ? 'Слушаю…' : voice.notice}</span>
+          <footer>
+            <button type="button" id="reset" disabled={busy} onClick={() => {reset(); leave()}}>Новая беседа</button>
             {!minor && <button type="button" className="mic" disabled={busy || expired}
               aria-pressed={voice.listening} aria-label={voice.listening ? 'Остановить запись' : 'Голосовой ввод'}
               onClick={voice.toggle}>

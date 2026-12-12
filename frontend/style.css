@@ -134,7 +134,12 @@ header button[aria-pressed=true]::before{content:"✓ "}
 button,a{min-height:44px;overflow-wrap:anywhere}
 a{text-decoration:underline;text-underline-offset:3px}
 .jump{display:inline-block}
-#reset{display:block;margin-bottom:12px;padding:8px 0}
+#reset{width:auto;height:auto;flex:0 1 auto;margin-right:auto;padding:8px 4px;border-radius:8px;text-align:left}
+#reset:hover{background:var(--fog)}
+.voice-status:not(:empty){display:block;margin-bottom:8px}
+.rings{isolation:isolate}
+[data-paused=true] .intro{background:white}
+@media(prefers-reduced-motion:reduce){.intro{background:white}}
 .hint{color:#394459;font-size:1rem;margin:16px 0}
 form{border-color:#69768b}
 textarea::placeholder{color:#566177}
