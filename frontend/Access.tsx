@@ -9,7 +9,7 @@ export function Access({start}:{start:(minor:boolean)=>void}) {
     {!minor ? <>
       <p>Поможем выбрать профессию по интересам и навыкам. Дата рождения не нужна.</p>
       <div className="choices">
-        <button id="adult" className="primary" onClick={()=>start(false)}>Мне 18 или больше</button>
+        <button id="adult" className="primary" onClick={()=>start(false)}>Мне есть 18</button>
         <button id="minor" onClick={()=>choose(true)}>Мне нет 18</button>
       </div>
     </> : <>
