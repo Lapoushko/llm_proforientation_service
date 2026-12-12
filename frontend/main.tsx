@@ -97,6 +97,7 @@ function Conversation({minor}:{minor:boolean}) {
   const [text,setText] = useState('')
   const voice = useVoice(words => setText(prev => [prev.trimEnd(), words].filter(Boolean).join(' ').slice(0,4000)))
   const [session,setSession] = useState('')
+  const server = voice.server
   const [demo,setDemo] = useState(!minor && useSample)
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState<ApiError>()
@@ -140,7 +141,7 @@ function Conversation({minor}:{minor:boolean}) {
 
   async function send() {
     const message = text.trim()
-    if (!message || lock.current || voice.listening || expired) return
+    if (!message || lock.current || voice.blocked || expired) return
     voice.clear()
     if (healthReference(message)) {
       setError(new ApiError('private','Сообщение не отправлено. Убери сведения о здоровье. Напиши об интересах и навыках.'))
@@ -194,8 +195,30 @@ function Conversation({minor}:{minor:boolean}) {
               }
             }}/>
             <span className="voice-status" role="status">{voice.listening ? 'Слушаю…' : voice.notice}</span>
+          {!minor && voice.offer && <div className="dictation">
+            {server.state === 'idle' ? <>
+              <button type="button" disabled={busy || expired || server.wait > 0} onClick={server.ask}>
+                Продиктовать через сервер
+              </button>
+              {server.wait > 0 && <p>Повтор через {server.wait} с.</p>}
+            </> : <>
+              {server.state === 'consent' && <>
+                <p id="voice-consent">Записать до 30 секунд и отправить звук через Cloudflare на сервер проекта для распознавания?
+                  Сервис не сохраняет запись. Вы сможете исправить текст до отправки в чат.</p>
+                <button type="button" aria-describedby="voice-consent" onClick={server.start}>Согласен, начать запись</button>
+              </>}
+              <span role="status">{server.state === 'opening' ? 'Ожидаем доступ к микрофону…' :
+                server.state === 'processing' ? 'Распознаём речь…' : server.state === 'recording' ? 'Идёт запись' : ''}</span>
+              {server.state === 'recording' && <>
+                <strong role="timer">00:{String(server.seconds).padStart(2,'0')} / 00:30</strong>
+                <button type="button" onClick={server.stop}>Остановить и распознать</button>
+              </>}
+              <button type="button" onClick={voice.clear}>Отменить</button>
+            </>}
+          </div>}
           <footer>
-            {!minor && <button type="button" className="mic" disabled={busy || expired}
+            {!minor && voice.listening && <button type="button" className="cancel-voice" onClick={voice.clear}>Отменить</button>}
+            {!minor && server.state === 'idle' && <button type="button" className="mic" disabled={busy || expired}
               aria-pressed={voice.listening} aria-label={voice.listening ? 'Остановить запись' : 'Голосовой ввод'}
               onClick={voice.toggle}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -203,7 +226,7 @@ function Conversation({minor}:{minor:boolean}) {
                   <><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></>}
               </svg>
             </button>}
-            <button disabled={busy || expired || voice.listening || !text.trim()} className="primary"
+            <button disabled={busy || expired || voice.blocked || !text.trim()} className="primary"
               aria-busy={busy} aria-label={busy ? 'Ждём ответ' : 'Отправить'}>
               {!busy && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>}
             </button>

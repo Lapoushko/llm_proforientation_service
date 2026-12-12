@@ -1,5 +1,8 @@
 import {useEffect, useRef, useState} from 'react'
 
+import {useServerVoice} from './useServerVoice'
+import {permission} from './serverVoice'
+
 type Recognition = {
   lang:string
   start():void
@@ -17,6 +20,8 @@ export function useVoice(append:(words:string)=>void) {
   const active = useRef<Recognition | undefined>(undefined)
   const [listening,setListening] = useState(false)
   const [notice,setNotice] = useState('')
+  const [offer,setOffer] = useState(false)
+  const server = useServerVoice(append,setNotice)
   function cancel() {
     const current = active.current
     active.current = undefined
@@ -25,12 +30,15 @@ export function useVoice(append:(words:string)=>void) {
   useEffect(() => cancel, [])
   function clear() {
     cancel()
+    server.cancel()
+    setOffer(false)
     setListening(false)
     setNotice('')
   }
   function toggle() {
     if (!Recognizer) {
-      setNotice('Этот браузер не поддерживает голосовой ввод.')
+      setOffer(true)
+      setNotice('Браузер не поддерживает распознавание речи.')
       return
     }
     try {
@@ -45,7 +53,11 @@ export function useVoice(append:(words:string)=>void) {
       }
       mic.onerror = e => {
         if (active.current !== mic) return
-        setNotice(e.error === 'not-allowed' ? 'Разрешите доступ к микрофону в браузере.' :
+        active.current = undefined
+        setListening(false)
+        setOffer(e.error === 'network')
+        setNotice(e.error === 'network' ? 'Сетевая ошибка браузерной диктовки.' :
+          ['not-allowed','service-not-allowed'].includes(e.error) ? permission :
           'Не удалось распознать речь. Попробуйте ещё раз или введите текст.')
       }
       mic.onend = () => {
@@ -53,6 +65,7 @@ export function useVoice(append:(words:string)=>void) {
         active.current = undefined
         setListening(false)
       }
+      setOffer(false)
       active.current = mic
       setNotice('')
       mic.start()
@@ -62,5 +75,5 @@ export function useVoice(append:(words:string)=>void) {
       setNotice('Не удалось включить микрофон.')
     }
   }
-  return {listening, notice, toggle, clear}
+  return {listening, notice, toggle, clear, offer, server, blocked:listening || server.state !== 'idle'}
 }

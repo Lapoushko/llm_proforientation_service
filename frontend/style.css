@@ -168,3 +168,9 @@ main>.orbit{width:49%}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 button:disabled,.access button:disabled{opacity:1;color:#3d5069;background:#dce4ef;cursor:default}
+
+.dictation{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;padding:12px;background:#eff5ff;border-radius:12px;color:#213659}
+.dictation button,footer .cancel-voice{color:#0043a8;min-height:44px;width:auto;padding:8px;max-width:100%;height:auto;border-radius:8px}
+.dictation strong{font-variant-numeric:tabular-nums;color:#a01935}
+.dictation span:empty{display:none}
+footer .cancel-voice{margin-right:auto;flex-shrink:1}
