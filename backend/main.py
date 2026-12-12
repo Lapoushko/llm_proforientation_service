@@ -18,13 +18,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import demo, metrics, next_step
+from . import demo, metrics, next_step, observability
+from .observability import event
 from .catalog import CatalogRecord
 from .dialog import answer, redact
 from .gigachat import GigaChat, ProviderUnavailable
 
 load_dotenv(Path(__file__).with_name('.env'), interpolate=False, encoding='utf-8-sig')
-log = logging.getLogger("uvicorn.error")
 
 SESSION_TTL = 3600
 SESSION_LIMIT = 1024
@@ -78,14 +78,17 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
     @asynccontextmanager
     async def lifespan(app):
         app.state.model = model if model is not None else GigaChat()
+        event("service.started")
         try:
             yield
         finally:
+            event("service.stopping")
             app.state.metrics.db.close()
             if model is None:
                 await app.state.model.close()
 
     app = FastAPI(title="Пульс для студентов", lifespan=lifespan)
+    observability.configure()
     metrics.install(app)
     next_step.install(app, demo_enabled)
     contract = Path(__file__).resolve().parents[1] / "API-CONTRACT.json"
@@ -100,7 +103,9 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
     app.add_middleware(
         CORSMiddleware, allow_origins=[origin.strip() for origin in origins.split(",") if origin.strip()],
         allow_methods=["POST", "GET"], allow_headers=["Content-Type", "X-Metrics-Key"],
+        expose_headers=["X-Request-ID"],
     )
+    app.add_middleware(observability.RequestLog)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(_request: Request, _exc: RequestValidationError):
@@ -134,12 +139,12 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
             if record is not None:
                 card = CatalogRecord.model_validate(record)
                 if card.id != item_id:
-                    log.warning("catalog failure=id_mismatch")
+                    event("catalog.failure", logging.WARNING, failure="id_mismatch")
                     return unavailable()
                 metrics.count("catalog.type." + card.type)
                 return card
         except Exception:
-            log.warning("catalog failure=lookup")
+            event("catalog.failure", logging.WARNING, failure="lookup")
             return unavailable()
         return error(404, "catalog_item_not_found", "Запись каталога не найдена.")
 
@@ -158,7 +163,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
         first_turn = request.session_id is None
         if first_turn:
             if len(sessions) >= SESSION_LIMIT:
-                log.warning("chat failure=session_limit")
+                event("chat.failure", logging.WARNING, failure="session_limit")
                 return unavailable()
             session_id = str(uuid4())
             session = Session(profile=demo.PROFILE if request.demo_profile_id else {})
@@ -220,10 +225,13 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
         except (TimeoutError, ProviderUnavailable) as exc:
             outcome = "timeout" if isinstance(exc, TimeoutError) else "unavailable"
             metrics.count("chat." + outcome)
-            log.warning("chat failure=%s phase=%s", outcome, phase)
+            event("chat.failure", logging.WARNING, failure=outcome, stage=phase)
             return unavailable()
+        except Exception:
+            outcome = "error"
+            raise
         finally:
-            log.info("chat outcome=%s duration_ms=%d", outcome, 1000 * (time.monotonic() - now))
+            event("chat.turn", outcome=outcome, duration_ms=round(1000 * (time.monotonic() - now)))
             if first_turn and not session.history:
                 sessions.pop(session_id, None)
 

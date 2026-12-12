@@ -44,6 +44,7 @@ def main():
     app.state.probe_ids = (role, material)
     uvicorn.run(
         app,
+        access_log=False,
         host="0.0.0.0" if args.container else "127.0.0.1",
         port=8000 if args.container else args.port,
     )

@@ -10,7 +10,7 @@ import httpx
 
 from .metrics import count, usage
 
-log = logging.getLogger("uvicorn.error")
+from .observability import event
 
 
 class ProviderUnavailable(Exception):
@@ -88,10 +88,13 @@ class GigaChat:
                         "max_tokens": 520 if isinstance(data, dict) and "history" in data else 32,
                     },
                 )
-                count("llm." + stage + ".ms", round((time.perf_counter() - started) * 1000))
+                elapsed = round((time.perf_counter() - started) * 1000)
+                count("llm." + stage + ".ms", elapsed)
+                event("gigachat.response", stage=stage, attempt=attempt + 1,
+                      status=response.status_code, duration_ms=elapsed)
                 count(f"llm.{stage}.http.{response.status_code}")
                 if response.status_code == 401 and attempt == 0:
-                    log.warning("gigachat retry=refresh_token")
+                    event("gigachat.retry", logging.WARNING, retry="refresh_token")
                     async with self.lock:
                         if self.token == token:
                             self.expires = 0
@@ -114,5 +117,5 @@ class GigaChat:
         except (httpx.HTTPError, ValueError, KeyError, IndexError, AttributeError, TypeError) as exc:
             code = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else 0
             count("llm." + stage + ".errors")
-            log.warning("gigachat stage=%s error=%s http=%d", stage, type(exc).__name__, code)
+            event("gigachat.failure", logging.WARNING, stage=stage, error_type=type(exc).__name__, status=code)
             raise ProviderUnavailable("GigaChat request or response failed") from None

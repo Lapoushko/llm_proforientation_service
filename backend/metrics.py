@@ -10,6 +10,7 @@ from contextvars import ContextVar
 from datetime import datetime, timezone
 from typing import Literal
 
+from .observability import event as log_event
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -139,7 +140,7 @@ def install(app):
                 try:
                     await run_in_threadpool(store.add, data)
                 except sqlite3.Error:
-                    logging.getLogger("uvicorn.error").warning("metrics write failed")
+                    log_event("metrics.write_failed", logging.WARNING)
 
     @app.post("/api/v1/metrics/events")
     async def events(batch: Batch):
