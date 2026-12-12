@@ -196,7 +196,7 @@ def canonical(item_id, candidates, catalog):
         return None
     except Exception:
         raise ProviderUnavailable("Catalog lookup unavailable") from None
-    if record.id != item_id or record.type != candidates[item_id].type:
+    if record.id != item_id or record.type != candidates[item_id].type or not record.title.strip():
         return None
     return record
 
@@ -217,11 +217,15 @@ def resolve_hypotheses(decision, candidates, catalog):
             if item is None or item.type == "role" or item.id in used_items:
                 dropped = True
                 continue
+            skill, why = redact(step.skill), redact(step.why)
+            if not skill or not why:
+                dropped = True
+                continue
             used_items.add(item.id)
             steps.append({
                 "item": item.model_dump(include={"id", "title", "type", "url", "link_kind"}),
-                "skill": redact(step.skill),
-                "why": redact(step.why),
+                "skill": skill,
+                "why": why,
             })
         if not steps:
             dropped = True
@@ -234,7 +238,7 @@ def resolve_hypotheses(decision, candidates, catalog):
         hypotheses.append({
             "role": role.model_dump(include={"id", "title", "url", "link_kind"}),
             "reason": reason,
-            "skill_gaps": [redact(gap) for gap in proposal.skill_gaps] or skills,
+            "skill_gaps": [clean for gap in proposal.skill_gaps if (clean := redact(gap))] or skills,
             "steps": steps,
         })
     return hypotheses, dropped

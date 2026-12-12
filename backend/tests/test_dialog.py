@@ -68,3 +68,19 @@ def test_only_courses_restricts_search_and_rejects_stray_model_choice(monkeypatc
         client.post(CHAT, json={"message": "Хочу только стать аналитиком"})
         assert "course" in calls[-1]
         assert client.post(CHAT, json={"message": "Только вакансии"}).json()["status"] == "insufficient_catalog"
+
+
+def test_blank_steps_are_removed_before_ready():
+    model = ready_model()
+    role = model.decision["hypotheses"][0]
+    role.update(reason=" ", skill_gaps=[" "])
+    step = role["steps"][0]
+    role["steps"].insert(0, dict(step, why=" "))
+    with TestClient(create_app(model=model, catalog=demo)) as client:
+        result = client.post(CHAT, json={"message": "SQL"}).json()
+        h = result["hypotheses"][0]
+        assert h["reason"].strip() and h["skill_gaps"] == ["SQL"]
+        assert len(h["steps"]) == 1 and h["steps"][0]["why"].strip()
+        step["skill"] = " "
+        result = client.post(CHAT, json={"message": "SQL"}).json()
+        assert result["status"] == "insufficient_catalog" and not result["hypotheses"]
