@@ -12,7 +12,7 @@ function Orbit() {
   ]
   return <div className="orbit">
     <div className="rings" aria-hidden="true">
-      {paths.map((d,i) => <span key={i}><svg viewBox="0 0 24 24"><path d={d}/></svg></span>)}
+      {paths.map((d,i) => <div className="track" key={i}><span><svg viewBox="0 0 24 24"><path d={d}/></svg></span></div>)}
     </div>
     <div className="intro"><h2>Карта развития</h2>
       <p>Расскажите о себе в чате, чтобы увидеть подходящие роли и первые шаги.</p></div>
@@ -20,7 +20,7 @@ function Orbit() {
 }
 
 const greeting = {text:'Какие задачи вам нравятся? Расскажите, что уже пробовали и чему хотите научиться.', mine:false}
-const example = 'С чего начать?'
+const useSample = new URLSearchParams(location.search).get('profile') === 'partial-data-profile'
 
 function Card({cardId, close}: {cardId:string; close:()=>void}) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -73,7 +73,7 @@ function App() {
   const [messages,setMessages] = useState([greeting])
   const [text,setText] = useState('')
   const [session,setSession] = useState('')
-  const [demo,setDemo] = useState(false)
+  const [demo,setDemo] = useState(useSample)
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState<ApiError>()
   const expired = error?.code === 'session_not_found'
@@ -93,24 +93,23 @@ function App() {
     if (!busy) input.current?.focus({preventScroll:true})
   }, [busy])
 
-  function reset(isDemo = false) {
+  function reset() {
     setSession('')
     setMessages([greeting])
     setRoles([])
     setError(undefined)
-    setDemo(isDemo)
-    setText(isDemo ? example : '')
+    setDemo(false)
+    setText('')
   }
 
-  async function send(startDemo = false) {
-    const message = startDemo ? example : text.trim()
-    if (!message || lock.current || (expired && !startDemo)) return
+  async function send() {
+    const message = text.trim()
+    if (!message || lock.current || expired) return
     lock.current = true
-    if (startDemo) reset(true)
     setBusy(true)
     setError(undefined)
     try {
-      const reply = await chat(message, startDemo ? '' : session, startDemo || demo)
+      const reply = await chat(message, session, demo)
       setSession(reply.session_id)
       setMessages(prev => [...prev, {text:message,mine:true},
         {text:labels[reply.status] + '\n' + reply.message,mine:false}])
@@ -127,12 +126,12 @@ function App() {
   return <>
     <header>
       <div className="brand">пульс<small>для студентов</small></div>
-      <span>{mock ? 'Демо · синтетические данные' : demo ? 'Синтетический профиль' : 'Работа с API'}</span>
+      <span>{mock ? 'Синтетические данные' : demo ? 'Синтетический профиль' : 'Работа с API'}</span>
       <button id="reset" disabled={busy} onClick={() => reset()}>Новая беседа</button>
     </header>
     <main>
       <section className="chat">
-        <h1>Карьерный<br/>помощник</h1>
+        <h1>Карьерный помощник</h1>
         {roles.length > 0 && <a className="jump" href="#trajectory">К карте развития ↓</a>}
         <div id="log" ref={log} role="log">{messages.map((m,i) =>
           <p key={i} className={m.mine ? 'mine' : ''}>
@@ -148,7 +147,6 @@ function App() {
               }
             }}/>
           <footer>
-            <button type="button" disabled={busy} id="demo" onClick={() => send(true)}>начать демо</button>
             <button disabled={busy || expired || !text.trim()} className="primary">отправить →</button>
           </footer>
         </form>

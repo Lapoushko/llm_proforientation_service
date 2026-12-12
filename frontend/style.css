@@ -18,7 +18,7 @@ section{min-width:0}
 .trajectory{width:51%}
 h1,h2,h3,p{margin:0;overflow-wrap:anywhere}
 h1,h2,h3{font-family:"SB Sans Display",Arial,sans-serif;line-height:1.04;letter-spacing:-.045em}
-h1{font-size:clamp(46px,5vw,68px);font-weight:800;margin-bottom:28px}
+h1{font-size:clamp(23px,2.5vw,34px);font-weight:800;margin-bottom:28px}
 h2{font-size:36px}
 h3{font-size:25px;display:flex;gap:14px;margin-bottom:12px}
 h3 span{flex:none}
@@ -30,7 +30,7 @@ strong,article b{display:block;font-size:14px;margin-bottom:5px}
 form{margin-top:14px;border:1px solid #ccd3e0;border-radius:16px;padding:14px 16px}
 form:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px #edf5ff}
 textarea{width:100%;border:0;outline:none;resize:vertical;min-height:74px;font:inherit;color:inherit}
-footer{display:flex;align-items:center;justify-content:space-between}
+footer{display:flex;align-items:center;justify-content:flex-end}
 #status{margin-top:10px;color:#a34124}
 #map article,dialog{padding:24px;border-radius:20px;background:var(--fog);margin-top:18px;overflow-wrap:anywhere}
 article b{margin-top:14px;color:#565e70}
@@ -42,16 +42,28 @@ dialog h3{margin:14px 0}
 dialog small{display:block;margin-top:22px;color:#586172}
 #close{display:block;margin-left:auto;padding:0}
 .jump{display:none}
-.orbit{display:grid;place-items:center;position:relative;aspect-ratio:1;margin:8px auto;width:98%}
+.orbit{overflow:clip;overflow-clip-margin:48px;display:grid;place-items:center;position:relative;aspect-ratio:1;margin:8px auto;width:98%}
 .rings,.rings:before,.rings:after{position:absolute;inset:0;border:2px solid #edf2ff;border-radius:50%}
 .rings:before,.rings:after{content:"";inset:10%}
 .rings:after{inset:21%}
-.rings span{position:absolute;display:grid;place-items:center;width:15%;aspect-ratio:1;z-index:1;border-radius:50%;background:linear-gradient(130deg,#06f 20%,#963aff);box-shadow:0 6px 20px #1642de19}
+.rings span{position:absolute;display:grid;place-items:center;aspect-ratio:1;z-index:1;border-radius:50%;background:linear-gradient(130deg,#06f 20%,#963aff);box-shadow:0 6px 20px #1642de19}
 .rings span:before{content:"";position:absolute;inset:6%;border-radius:50%;background:white}
-.rings span:nth-child(1){top:19%;left:4%}
-.rings span:nth-child(2){top:6%;right:21%;width:12%}
-.rings span:nth-child(3){bottom:22%;right:1%}
-.rings span:nth-child(4){bottom:7%;left:24%;width:11%}
+.track{position:absolute;inset:0;pointer-events:none}
+.track:nth-child(1){--period:260s;--phase:-224s}
+.track:nth-child(2){--period:180s;--phase:-17s;inset:10%}
+.track:nth-child(3){--period:260s;--phase:-93s}
+.track:nth-child(4){--period:100s;--phase:-60s;inset:21%}
+.track span{top:0;left:50%;translate:-50% -50%;width:13%}
+.track:nth-child(2) span{width:14%}
+.track:nth-child(4) span{width:17%}
+.track,.track span{animation:orbit-turn var(--period) linear var(--phase) infinite paused}
+.track span{animation-direction:reverse}
+@keyframes orbit-turn{to{transform:rotate(1turn)}}
+@keyframes orbit-enter{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:no-preference){
+  .track,.track span{animation-play-state:running}
+  .rings{animation:orbit-enter .85s cubic-bezier(.22,1,.36,1) both}
+}
 svg{width:44%;stroke:var(--blue);stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;position:relative}
 .intro{position:relative;width:61%;background:white;border-radius:16px;padding:8% 6%;box-shadow:0 4px 24px #151c391a}
 .intro h2{font-size:clamp(23px,2.4vw,34px)}
@@ -64,13 +76,13 @@ svg{width:44%;stroke:var(--blue);stroke-width:1.8;fill:none;stroke-linecap:round
   main{display:block;padding:26px 0}
   .chat,.trajectory{width:100%}
   .trajectory{margin-top:32px;scroll-margin:20px}
-  h1{font-size:44px;margin-bottom:18px}
+  h1{font-size:22px;margin-bottom:18px}
   h2{font-size:30px}
   #log{max-height:46vh}
   .jump{display:inline-block;margin-bottom:16px}
   .primary,header button{padding:14px 16px}
   button{font-size:15px}
-  .orbit{max-width:490px}
+  .orbit{max-width:490px;width:94%;overflow-clip-margin:6vw}
   .intro{padding:6% 4%;width:65%}
   .intro p{font-size:15px;margin-top:10px}
   .intro h2{font-size:21px}

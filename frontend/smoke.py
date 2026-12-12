@@ -35,9 +35,20 @@ try:
                 break
             except Exception:
                 time.sleep(0.1)
-        page.goto("http://127.0.0.1:5187/")
+        page.goto("http://127.0.0.1:5187/?profile=partial-data-profile")
+        assert page.locator("button").filter(has_text="демо").count() == 0
+        assert page.locator("h1").evaluate("e => getComputedStyle(e).fontSize") == "32px"
+        tracks = page.locator(".track")
+        assert tracks.count() == 4
+        page.wait_for_function("getComputedStyle(document.querySelector('.rings')).opacity === '1'")
+        assert tracks.first.evaluate("e => getComputedStyle(e).animationPlayState") == "running"
+        page.emulate_media(reduced_motion="reduce")
+        assert tracks.first.evaluate("e => getComputedStyle(e).animationPlayState") == "paused"
+        page.emulate_media(reduced_motion="no-preference")
+        page.wait_for_function("getComputedStyle(document.querySelector('.rings')).opacity === '1'")
         page.screenshot(path="start.png", full_page=True)
-        page.click("#demo")
+        page.fill("textarea", "С чего начать?")
+        page.click(".primary")
         page.wait_for_selector("text=Уточнение")
         assert posts[0] == {"message":"С чего начать?", "demo_profile_id":"partial-data-profile"}
         message = "В Excel я анализировал опрос студентов о выборе курсов."
@@ -82,6 +93,13 @@ try:
         assert posts[6] == {"message":"Привет"}
         page.set_viewport_size({"width":375,"height":800})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.locator("h1").evaluate("e => getComputedStyle(e).fontSize") == "22px"
+        for seconds in (0, 15, 50, 90, 130):
+            page.evaluate("""seconds => {
+                for (const a of document.querySelector('.rings').getAnimations({subtree:true}))
+                    a.currentTime = 1000 * (1 + seconds)
+            }""", seconds)
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         browser.close()
         print("OK")
 finally:
