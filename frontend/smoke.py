@@ -46,6 +46,15 @@ try:
         assert tracks.first.evaluate("e => getComputedStyle(e).animationPlayState") == "paused"
         page.emulate_media(reduced_motion="no-preference")
         page.wait_for_function("getComputedStyle(document.querySelector('.rings')).opacity === '1'")
+        field = page.locator("textarea")
+        initial = field.bounding_box()["height"]
+        assert field.evaluate("e => getComputedStyle(e).resize") == "none"
+        field.fill("Строка\n" * 6)
+        assert field.bounding_box()["height"] > initial
+        field.fill("Текст " * 400)
+        assert field.evaluate("e => e.scrollHeight > e.clientHeight && e.clientHeight <= 240")
+        field.fill("")
+        assert field.bounding_box()["height"] == initial
         page.screenshot(path="start.png", full_page=True)
         page.add_init_script("""window.SpeechRecognition = class {
             start(){window.testMic=this}

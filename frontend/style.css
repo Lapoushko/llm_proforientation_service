@@ -30,11 +30,23 @@ h3 span,strong{color:var(--blue)}
 strong,article b{display:block;font-size:14px;margin-bottom:5px}
 form{margin-top:14px;border:1px solid #ccd3e0;border-radius:16px;padding:14px 16px}
 form:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px #edf5ff}
-textarea{width:100%;border:0;outline:none;resize:vertical;min-height:74px;font:inherit;color:inherit}
+textarea{width:100%;border:0;outline:none;resize:none;field-sizing:content;min-height:74px;max-height:min(32dvh,240px);overflow-y:auto;font:inherit;color:inherit}
 footer button{display:grid;place-items:center;flex:none;width:46px;height:46px;border-radius:50%}
 footer button.primary,footer button.mic{padding:0}
 footer button svg{width:24px;stroke:currentColor}
-footer .primary svg{stroke:none;fill:currentColor;margin-right:2px}
+footer .primary svg{stroke-width:2.4}
+footer .primary:disabled:not([aria-busy=true]){background:#dce4ef;color:#61718b;opacity:1}
+footer .primary[aria-busy=true]{opacity:1;cursor:progress}
+.primary[aria-busy=true]::before{content:"";width:20px;height:20px;border:2px solid #ffffff66;
+  border-top-color:white;border-radius:50%}
+@keyframes arrow-in{from{opacity:0;transform:translateY(6px) scale(.7)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:no-preference){
+  footer .primary{transition:background .22s,color .22s,transform .15s}
+  footer .primary:enabled svg{animation:arrow-in .22s ease-out}
+  footer .primary:enabled:hover{transform:scale(1.06)}
+  footer .primary:enabled:active{transform:scale(.92)}
+  .primary[aria-busy=true]::before{animation:orbit-turn .75s linear infinite}
+}
 .mic{background:#edf4ff}
 .mic[aria-pressed=true]{color:#bd2746;background:#ffedf1}
 .voice-status{font-size:14px;color:#516077;margin-right:auto}
@@ -64,7 +76,7 @@ dialog small{display:block;margin-top:22px;color:#586172}
 .track span{top:0;left:50%;translate:-50% -50%;width:13%}
 .track:nth-child(2) span{width:14%}
 .track:nth-child(4) span{width:14%}
-.track,.track span{animation:orbit-turn var(--period) linear var(--phase) infinite paused}
+.track,.track span{animation:orbit-turn calc(var(--period) / 3) linear calc(var(--phase) / 3) infinite paused}
 .track span{animation-direction:reverse}
 @keyframes orbit-turn{to{transform:rotate(1turn)}}
 @keyframes orbit-enter{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:scale(1)}}
@@ -73,7 +85,7 @@ dialog small{display:block;margin-top:22px;color:#586172}
   .rings{animation:orbit-enter .85s cubic-bezier(.22,1,.36,1) both}
 }
 svg{width:44%;stroke:var(--blue);stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;position:relative}
-.intro{position:relative;width:61%;background:rgb(255 255 255 / 68%);backdrop-filter:blur(3px);border-radius:16px;padding:8% 6%;box-shadow:0 4px 24px #151c391a}
+.intro{position:relative;width:61%;background:rgb(255 255 255 / 36%);backdrop-filter:blur(2px);border-radius:16px;padding:8% 6%;box-shadow:0 4px 24px #151c391a}
 .intro h2{font-size:clamp(23px,2.4vw,34px)}
 .intro p{color:#626875;margin-top:14px;font-size:18px}
 @media(max-width:850px){

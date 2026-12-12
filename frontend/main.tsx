@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react'
+import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {chat, details, labels, ApiError, type Entry, type Hypothesis} from './api'
 import './style.css'
@@ -83,6 +83,17 @@ function App() {
   const log = useRef<HTMLDivElement>(null)
   const lock = useRef(false)
   const input = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    const field = input.current
+    if (!field || CSS.supports('field-sizing', 'content')) return
+    const resize = () => {
+      field.style.height = 'auto'
+      field.style.height = field.scrollHeight + 'px'
+    }
+    resize()
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [text])
   useEffect(() => {
     const node = log.current
     if (!node) return
@@ -160,8 +171,9 @@ function App() {
                   <><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></>}
               </svg>
             </button>
-            <button disabled={busy || expired || voice.listening || !text.trim()} className="primary" aria-label="Отправить">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10.4 21 2.8c.8-.3 1.4.2 1.2 1.1L18.6 21c-.2 1-1 1.2-1.8.6l-7-5.2 8-8.3c.4-.5.1-.7-.4-.4L7.3 14.3 2 12.4c-1.2-.4-1.2-1.5 0-2Z"/></svg>
+            <button disabled={busy || expired || voice.listening || !text.trim()} className="primary"
+              aria-busy={busy} aria-label={busy ? 'Ждём ответ' : 'Отправить'}>
+              {!busy && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>}
             </button>
           </footer>
         </form>
