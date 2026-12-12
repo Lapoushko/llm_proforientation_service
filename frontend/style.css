@@ -1,4 +1,4 @@
-﻿*{box-sizing:border-box}
+*{box-sizing:border-box}
 body{margin:0;background:#f2f5f4;color:#123831;font:16px/1.5 system-ui}
 header,footer,main{display:flex;align-items:center;gap:16px}
 header,main{max-width:1250px;margin:auto;padding:24px 4%}

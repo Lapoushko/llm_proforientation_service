@@ -1,25 +1,8 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Пульс · Карьерная траектория</title>
-<link rel="stylesheet" href="style.css">
-<header><strong>∿ Пульс</strong><span id="mode"></span><button id="reset">＋ Новая беседа</button></header>
-<main>
-<section>
-<h1>Карьерный помощник</h1>
-<div id="log" role="log"></div>
-<form>
-<textarea aria-label="Сообщение" placeholder="Что вам интересно?" required maxlength="4000"></textarea>
-<footer><button id="demo" type="button">Начать демо</button><button class="primary">Отправить ↑</button></footer>
-</form>
-<p id="status" role="status"></p>
-</section>
-<section>
-<h2>Карта развития</h2>
-<div id="map" aria-live="polite"></div>
-</section>
-</main>
-<dialog><button id="close">Закрыть ×</button><article aria-live="polite"></article></dialog>
-<script type="module" src="app.js"></script>
+<div id="root"></div>
+<script type="module" src="/main.tsx"></script>
 </html>

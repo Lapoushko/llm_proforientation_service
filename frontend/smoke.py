@@ -1,10 +1,10 @@
-﻿import subprocess
-import sys
+import subprocess
+import time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).parent
-server = subprocess.Popen([sys.executable, str(root / "server.py"), "--mock", "--port", "5187"])
+server = subprocess.Popen(["node", "node_modules/vite/bin/vite.js", "--mode", "mock", "--host", "127.0.0.1", "--port", "5187", "--strictPort"], cwd=root)
 try:
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="msedge")
@@ -18,6 +18,14 @@ try:
             else:
                 route.continue_()
         page.route("**/chat", intercept)
+        for _ in range(100):
+            if server.poll() is not None:
+                raise RuntimeError("Vite failed")
+            try:
+                page.request.get("http://127.0.0.1:5187/")
+                break
+            except Exception:
+                time.sleep(0.1)
         page.goto("http://127.0.0.1:5187/")
         page.click("#demo")
         page.wait_for_selector("text=Уточнение")
