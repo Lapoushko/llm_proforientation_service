@@ -127,6 +127,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
         message = redact(request.message)
         try:
             async with session.lock:
+                completed = False
                 try:
                     if catalog is None:
                         raise ProviderUnavailable("Catalog not configured")
@@ -139,10 +140,10 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
                         app.state.model, catalog, history, message, profile,
                         [] if changing else session.last_map,
                     )
-                except ProviderUnavailable:
-                    if first_turn:
+                    completed = True
+                finally:
+                    if first_turn and not completed:
                         sessions.pop(session_id, None)
-                    raise
                 if changing:
                     session.last_map = []
                     session.profile = profile

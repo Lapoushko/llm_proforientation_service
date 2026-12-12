@@ -1,3 +1,6 @@
+import asyncio
+
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -48,3 +51,28 @@ def test_failed_first_turn_releases_session(monkeypatch):
         model.fail = False
         assert client.post(CHAT, json={"message": "Python"}).status_code == 200
         assert model.inputs[-1]["history"] == []
+
+
+def test_cancelled_first_turn_releases_capacity(monkeypatch):
+    monkeypatch.setattr(main, "SESSION_LIMIT", 1)
+
+    async def run():
+        started = asyncio.Event()
+
+        class WaitingModel(Model):
+            async def complete(self, system, data):
+                started.set()
+                await asyncio.Event().wait()
+
+        app = main.create_app(model=WaitingModel(), catalog=demo)
+        async with app.router.lifespan_context(app):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+                task = asyncio.create_task(c.post(CHAT, json={"message": "SQL"}))
+                await asyncio.wait_for(started.wait(), 2)
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await task
+                app.state.model = Model()
+                assert (await c.post(CHAT, json={"message": "SQL"})).status_code == 200
+
+    asyncio.run(run())
