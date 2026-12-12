@@ -30,6 +30,8 @@ h3 span,strong{color:var(--blue)}
 strong,article b{display:block;font-size:14px;margin-bottom:5px}
 form{margin-top:14px;border:1px solid #ccd3e0;border-radius:16px;padding:14px 16px}
 form:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px #edf5ff}
+form:has(textarea:focus){outline:2px solid var(--blue);box-shadow:0 0 0 6px #edf5ff}
+form textarea:focus{outline:none;box-shadow:none}
 textarea{width:100%;border:0;outline:none;resize:none;field-sizing:content;min-height:74px;max-height:min(32dvh,240px);overflow-y:auto;font:inherit;color:inherit}
 footer button{display:grid;place-items:center;flex:none;width:46px;height:46px;border-radius:50%}
 footer button.primary,footer button.mic{padding:0}
@@ -174,3 +176,19 @@ button:disabled,.access button:disabled{opacity:1;color:#3d5069;background:#dce4
 .dictation strong{font-variant-numeric:tabular-nums;color:#a01935}
 .dictation span:empty{display:none}
 footer .cancel-voice{margin-right:auto;flex-shrink:1}
+
+.export-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.export-bar h2{min-width:0}
+.download{display:grid;place-items:center;flex:none;width:48px;height:48px;padding:0;background:var(--blue);color:white}
+.download:hover:enabled{color:white;background:#003d99}
+.download svg{width:25px;stroke:currentColor}
+.export-choice input{width:21px;height:21px;accent-color:var(--blue)}
+.export-choice{display:flex;align-items:center;gap:8px;margin:10px 0;color:#0043a8;font-weight:600;cursor:pointer;min-height:44px}
+
+.formats{width:min(92%,440px);padding:28px 24px 12px;color:var(--ink)}
+.formats h3{font-size:26px;margin:0 0 8px}
+.formats p{color:#455575;margin-bottom:18px}
+.formats button{display:block;width:100%;color:#0043a8}
+.formats button:not(:last-child){display:flex;align-items:center;gap:14px;text-align:left;background:#eff5ff;padding:14px;margin:10px 0;color:#172842;font-weight:400}
+.formats button:not(:last-child):hover{background:#dceaff}
+.formats strong{margin:0;min-width:56px;padding:10px 0;text-align:center;border-radius:8px;background:#004bb8;color:white}

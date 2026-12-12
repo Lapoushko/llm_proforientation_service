@@ -54,14 +54,71 @@ function CatalogLink({entry, open}: {entry:Entry; open:(id:string)=>void}) {
   return <a href={entry.url} target="_blank" rel="noopener noreferrer">Открыть в Пульсе ↗</a>
 }
 
-function Trajectory({roles,minor}: {roles:Hypothesis[];minor:boolean}) {
+const formats = [
+  {name:'PDF',label:'Документ для чтения и печати',load:()=>import('./pdf')},
+  {name:'PPTX',label:'Презентация PowerPoint',load:()=>import('./pptx')},
+  {name:'XLSX',label:'Таблица Excel',load:()=>import('./xlsx')},
+  {name:'CSV',label:'Данные для импорта',load:()=>import('./csv')},
+  {name:'DOCX',label:'Документ Word',load:()=>import('./docx')}
+]
+
+function Trajectory({roles,minor,busy}: {
+  roles:Hypothesis[]; minor:boolean; busy:boolean
+}) {
+  const [selected,select] = useState<string[]>([])
+  const [saving,setSaving] = useState(false)
+  const [notice,setNotice] = useState('')
+  useEffect(()=>{
+    select(roles.map(h=>h.role.id))
+    setNotice('')
+  },[roles])
+  const picker = useRef<HTMLDialogElement>(null)
+  async function save({name:format,load}:typeof formats[number]) {
+    picker.current?.close()
+    setSaving(true)
+    setNotice('Готовим '+format+'…')
+    try {
+      const {downloadMap} = await load()
+      await downloadMap(roles.filter(h=>selected.includes(h.role.id)))
+      setNotice(format+' готов. Проверьте загрузки браузера.')
+    } catch {
+      setNotice('Не удалось скачать '+format+'. Попробуйте ещё раз.')
+    } finally {
+      setSaving(false)
+    }
+  }
   const [cardId,setCardId] = useState('')
   return <section className="trajectory" id="trajectory" tabIndex={-1}>
-    {!!roles.length && <h2>Карта развития</h2>}
+    {!!roles.length && <>
+      <div className="export-bar">
+        <h2>Карта развития</h2>
+        <button type="button" className="download" aria-label="Скачать выбранные траектории" aria-haspopup="dialog"
+          title="Выбрать формат скачивания" disabled={!selected.length || saving || busy} onClick={()=>picker.current?.showModal()}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+        </button>
+      </div>
+      <dialog ref={picker} className="formats" aria-labelledby="format-title">
+        <h3 id="format-title">Скачать карту развития</h3>
+        <p>Выберите формат файла</p>
+        {formats.map(format=><button type="button" key={format.name} onClick={()=>save(format)}>
+          <strong>{format.name}</strong>{format.label}
+        </button>)}
+        <button type="button" onClick={()=>picker.current?.close()}>Отмена</button>
+      </dialog>
+      <p role="status">{notice || ('Выбрано для экспорта: ' + selected.length + ' из ' + roles.length)}</p>
+    </>}
     <div id="map" aria-live="polite">
       {!roles.length && <Orbit minor={minor}/>}
       {roles.map((hypothesis,i) => <article key={i}>
         <h3><span>0{i+1}</span>{hypothesis.role.title}</h3>
+        <label className="export-choice"><input type="checkbox" disabled={saving}
+          checked={selected.includes(hypothesis.role.id)}
+          aria-label={'Включить в экспорт: ' + hypothesis.role.title}
+          onChange={e=>{
+            setNotice('')
+            const id = hypothesis.role.id
+            select(e.target.checked ? [...selected,id] : selected.filter(value=>value!==id))
+          }}/>Включить в экспорт</label>
         <p>{hypothesis.reason}</p>
         <CatalogLink entry={hypothesis.role} open={setCardId}/>
         <b>Что подтянуть</b><p>{hypothesis.skill_gaps.join(' · ') || 'Пробелы не указаны'}</p>
@@ -254,7 +311,7 @@ function Conversation({minor,paused}:{minor:boolean;paused:boolean}) {
           Начать новую беседу с этим текстом
         </button>}
       </section>
-      <Trajectory roles={roles} minor={minor}/>
+      <Trajectory roles={roles} minor={minor} busy={busy}/>
     </main>
   </>
 }
