@@ -1,6 +1,19 @@
 import {useState} from 'react'
 
-export function Access({start}:{start:(minor:boolean)=>void}) {
+import {mock} from './api'
+
+export function AnalyticsChoice({enabled,change}:{enabled:boolean;change:(on:boolean)=>void}) {
+  if (mock) return null
+  return <label className="analytics"><input type="checkbox" checked={enabled}
+    onChange={e=>change(e.target.checked)}/>
+    <span>Разрешить аналитику действий (18+)
+      <small>Передаём только названия действий, включая оценки, клики и использование диктовки. Без текста и звука. Можно отказаться в любой момент без потери функций.</small>
+    </span>
+  </label>
+}
+
+export function Access({start}:{start:(minor:boolean,allow?:boolean)=>void}) {
+  const [analytics,setAnalytics] = useState(false)
   const [minor,choose] = useState(false)
   const [agreed,agree] = useState(false)
   return <section className="chat access" aria-labelledby="access-title">
@@ -8,9 +21,10 @@ export function Access({start}:{start:(minor:boolean)=>void}) {
     <h2 id="access-title">{minor ? 'Согласие представителя' : 'Выберите возрастную группу'}</h2>
     {!minor ? <>
       <p>Поможем выбрать профессию по интересам и навыкам. Дата рождения не нужна.</p>
+      <AnalyticsChoice enabled={analytics} change={setAnalytics}/>
       <div className="choices">
-        <button id="adult" className="primary" onClick={()=>start(false)}>Мне есть 18</button>
-        <button id="minor" onClick={()=>choose(true)}>Мне нет 18</button>
+        <button id="adult" className="primary" onClick={()=>start(false,analytics)}>Мне есть 18</button>
+        <button id="minor" onClick={()=>{setAnalytics(false);choose(true)}}>Мне нет 18</button>
       </div>
     </> : <>
       <p>Попроси родителя или законного представителя прочитать этот текст.</p>

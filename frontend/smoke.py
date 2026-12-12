@@ -17,6 +17,8 @@ try:
         browser = pw.chromium.launch(channel=os.getenv("BROWSER_CHANNEL", "msedge") or None)
         page = browser.new_page(viewport={"width":1280,"height":850})
         page.set_default_timeout(5000)
+        metric_requests = []
+        page.on("request", lambda r: metric_requests.append(r.url) if "/api/v1/metrics" in r.url else None)
         posts = []
         def intercept(route):
             posts.append(route.request.post_data_json)
@@ -324,13 +326,20 @@ try:
         page.press("textarea","Enter")
         page.wait_for_selector("text=С какими программами")
         assert posts[-1] == {"message":"Мне нравятся таблицы"}
-        blocked = example(200, "ready")
+        blocked = json.loads(json.dumps(example(200, "ready")))
         blocked["hypotheses"][0]["reason"] = "Из-за инвалидности вам доступны только простые задачи"
         page.route("**/chat", lambda r: r.fulfill(json=blocked))
         page.fill("textarea","Excel")
         page.press("textarea","Enter")
         page.wait_for_selector("text=Ответ скрыт")
         assert not page.locator("#map article").count()
+        page.click("#statistics")
+        page.wait_for_selector("text=В режиме mock статистика отключена")
+        assert not page.locator("input[type=password]").count()
+        assert not metric_requests
+        page.close()
+        from metrics_smoke import check_metrics
+        check_metrics(browser, root, contract, example(200, "ready"))
         browser.close()
         print("OK")
 finally:

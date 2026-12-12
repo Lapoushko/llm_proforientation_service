@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import {actionTracker} from './events'
 import {permission,transcribe} from './serverVoice'
 
 type State = 'idle'|'consent'|'opening'|'recording'|'processing'
@@ -39,16 +40,19 @@ export function useServerVoice(append:(words:string)=>void, notify:(message:stri
   }
   async function start() {
     if (state !== 'consent' || current.current || Date.now()<until) return
+    const report = actionTracker()
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder || !window.OfflineAudioContext) {
       cancel()
+      report('voice_server_error')
       notify('Запись недоступна. Откройте сайт по HTTPS или на localhost в современном браузере.')
       return
     }
     const controller = new AbortController()
     current.current = controller
     const {signal} = controller
-    function finish(message:string) {
+    function finish(message:string,success=false) {
       if (signal.aborted) return
+      report(success?'voice_server_success':'voice_server_error')
       cancel()
       notify(message)
     }
@@ -82,7 +86,7 @@ export function useServerVoice(append:(words:string)=>void, notify:(message:stri
           const result = await transcribe(blob,signal,setUntil)
           if (signal.aborted) return
           if (result.text) append(result.text)
-          finish(result.error || 'Проверьте текст перед отправкой.')
+          finish(result.error || 'Проверьте текст перед отправкой.',!!result.text)
         } catch {
           finish('Не удалось связаться с сервером. Введите текст вручную.')
         }
@@ -95,6 +99,7 @@ export function useServerVoice(append:(words:string)=>void, notify:(message:stri
         }
       }
       recorder.start()
+      report('voice_server_start')
       const started = performance.now()
       const clock = window.setInterval(()=>setSeconds(Math.min(30,Math.floor((performance.now()-started)/1000))),250)
       const deadline = window.setTimeout(stop.current,30000)
