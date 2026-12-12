@@ -1,3 +1,4 @@
 -r requirements.txt
 -r ../catalog_rag/requirements.txt
 pytest>=8.4,<10
+python-dotenv>=1,<2

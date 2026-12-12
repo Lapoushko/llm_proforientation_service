@@ -1,0 +1,20 @@
+services:
+  backend:
+    env_file:
+      - "${BACKEND_ENV_FILE:-.env}"
+    environment:
+      CAREER_CATALOG_DB: /data/catalog.sqlite3
+      GIGACHAT_CA_BUNDLE: /data/gigachat.pem
+    volumes:
+      - type: bind
+        source: "${LOCAL_CATALOG_DB:?Set LOCAL_CATALOG_DB}"
+        target: /data/catalog.sqlite3
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${LOCAL_CA_FILE:?Set LOCAL_CA_FILE}"
+        target: /data/gigachat.pem
+        read_only: true
+        bind:
+          create_host_path: false

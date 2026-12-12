@@ -16,7 +16,53 @@ python -m pytest -q backend/tests catalog_rag/tests/test_backend.py
 GitVerse дополнительно запускает Uvicorn и проверяет карточку через HTTP.
 Конфигурация находится в `.gitverse/workflows/backend.yml`. Автоматической публикации приложения нет.
 
-## Локальный запуск
+## Локальный запуск с RAG
+
+Выполняйте команды из корня репозитория. После установки тестовых зависимостей
+можно запустить API на http://127.0.0.1:8001/docs с временными данными.
+
+```powershell
+python -m catalog_rag --demo --db catalog_rag/.local/demo.sqlite3
+python -m backend.local --db catalog_rag/.local/demo.sqlite3
+```
+
+Для работы с подготовленной базой и GigaChat укажите свои пути.
+Ключ лежит в локальном файле в переменной `GIGACHAT_CREDENTIALS`.
+
+```powershell
+python -m backend.local --db catalog_rag/.local/catalog.sqlite3 --env-file backend/.env
+```
+
+Перед запуском выполняются тесты и загружается SQLite. При ошибке процесс завершится.
+Для смены порта используйте `--port`. Остановка — Ctrl+C. Доступны пути
+`/api/v1/chat` и `/api/v1/catalog/{item_id}`. Локальный адаптер UI в образ не входит.
+
+## Docker Compose
+
+Нужен запущенный Docker Engine с Linux-контейнерами и Compose v2.
+Из корня проекта соберите образ и запустите API на свободном порту 8001.
+Сборка запускает тесты. В образ входит только синтетический каталог.
+Без ключа доступны документация и карточки. Для генерации требуется GigaChat.
+
+```powershell
+docker compose -f backend/compose.yaml up --build --wait
+docker compose -f backend/compose.yaml down
+```
+
+Чтобы подключить существующие данные, укажите файлы на хосте. Сертификат и SQLite
+монтируются только для чтения. Файл окружения передаётся при запуске.
+Порт можно изменить через `BACKEND_PORT`. Не публикуйте вывод `docker compose config`
+с реальными настройками. Для проверки используйте `config -q`.
+
+```powershell
+$env:LOCAL_CATALOG_DB = (Resolve-Path catalog_rag/.local/catalog.sqlite3).Path
+$env:LOCAL_CA_FILE = (Resolve-Path backend/gigachat.pem).Path
+$env:BACKEND_ENV_FILE = (Resolve-Path backend/.env).Path
+docker compose -f backend/compose.yaml -f backend/compose.local.yaml up --build --wait
+docker compose -f backend/compose.yaml -f backend/compose.local.yaml down
+```
+
+## Запуск Uvicorn напрямую
 
 Из корня репозитория установите зависимости:
 
