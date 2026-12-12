@@ -41,7 +41,10 @@ def check_next_step(browser, ready, clarify):
     with page.expect_download():
         page.click(".formats button:has-text('CSV')")
     assert marks.first.is_checked()
-    page.wait_for_selector("text=Учебный пример, не реальное мероприятие Сбера")
+    assert page.inner_text(".sample-event") == "Пример"
+    assert not page.locator(".next-event b").count()
+    assert page.inner_text(".next-step h3") == "С чего начать?"
+    assert marks.first.bounding_box()["width"] <= 11
     add = page.locator(".next-event button")
     with page.expect_download() as file:
         add.press("Enter")
@@ -51,7 +54,7 @@ def check_next_step(browser, ready, clarify):
     utc = next(line[8:] for line in raw.splitlines() if line.startswith("DTSTART:"))
     local = datetime.strptime(utc, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc).astimezone(timezone(timedelta(hours=5)))
     shown = page.inner_text(".next-event time")
-    assert local.strftime("%H:%M") in shown and "GMT+5" in shown, shown
+    assert local.strftime("%H:%M") in shown and "GMT" not in shown, shown
     assert len(posts) == len(downloads) == 1
     assert downloads[0].method == "GET" and not downloads[0].post_data
     assert downloads[0].url.endswith("/events/training-day.ics")

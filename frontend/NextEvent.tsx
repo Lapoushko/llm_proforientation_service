@@ -4,7 +4,7 @@ import {base} from './api'
 type Meeting = {id:string;title:string;start:string;end:string;location?:string}
 type Schedule = {demo:boolean;event:Meeting|null}
 const local = new Intl.DateTimeFormat('ru-RU',{
-  day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'
+  day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'
 })
 const zoned = (date:string)=>typeof date==='string' && /(?:Z|[+-]\d\d:\d\d)$/i.test(date) && Number.isFinite(Date.parse(date))
 
@@ -93,10 +93,10 @@ export function NextEvent() {
       {saved && <p>Откройте файл в календаре и подтвердите добавление</p>}
       {event===null && <p>В каталоге пока нет предстоящих мероприятий</p>}
     </div>
-    {schedule?.demo && <p className="sample-event">Учебный пример, не реальное мероприятие Сбера</p>}
+    {schedule?.demo && <p className="sample-event">Пример</p>}
     {event && <>
-      <b>{event.title}</b>
-      <time dateTime={event.start}>{local.formatRange(new Date(event.start),new Date(event.end))}</time>
+      {!schedule.demo && <b>{event.title}</b>}
+      <time dateTime={event.start}>{local.formatRange(new Date(event.start),new Date(event.end)).replace(/(\d{2}:\d{2})–/g,'$1–\u2060')}</time>
       {event.location && <p>{event.location}</p>}
       <button type="button" disabled={busy} onClick={()=>request(event)}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/>
