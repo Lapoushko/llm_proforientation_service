@@ -87,7 +87,8 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
     schema["servers"] = [{"url": "/"}]
     app.openapi = lambda **kwargs: schema
     sessions: dict[str, Session] = {}
-    active_turns = asyncio.Semaphore(MAX_ACTIVE_TURNS)
+    limit = os.getenv("CAREER_MAX_TURNS")
+    active_turns = asyncio.Semaphore(max(1, int(limit)) if limit else MAX_ACTIVE_TURNS)
     origins = os.getenv("CAREER_UI_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
     app.add_middleware(
         CORSMiddleware, allow_origins=[origin.strip() for origin in origins.split(",") if origin.strip()],
