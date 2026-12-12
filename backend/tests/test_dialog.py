@@ -1,0 +1,27 @@
+from backend.smoke_test import Model, TestClient, create_app, demo, proposal
+
+CHAT = "/api/v1/chat"
+
+
+def ready_model():
+    model = Model()
+    model.decision = dict(status="ready", message="", hypotheses=[
+        proposal("role-1", "item-1"), proposal("role-2", "item-2"),
+    ])
+    return model
+
+
+def test_previous_map_keeps_order_across_clarifications(monkeypatch):
+    model = ready_model()
+    with TestClient(create_app(model=model, catalog=demo)) as client:
+        sid = client.post(CHAT, json={"message": "SQL VBA"}).json()["session_id"]
+        model.decision = Model().decision
+        monkeypatch.setattr(demo, "search_catalog", lambda *args: [])
+        for text in ["А что по второй роли?", "Какой первый шаг?"]:
+            client.post(CHAT, json={"message": text, "session_id": sid})
+            previous = model.inputs[-1]["previous_map"]
+            assert previous[1]["number"] == 2
+            assert previous[1]["role"]["id"] == "role-2"
+            assert previous[1]["steps"][0]["id"] == "item-2"
+        client.post(CHAT, json={"message": "SQL"})
+        assert model.inputs[-1]["previous_map"] == []

@@ -37,6 +37,7 @@ class ChatRequest(BaseModel):
 class Session:
     profile: dict
     history: list = field(default_factory=list)
+    last_map: list = field(default_factory=list)
     updated: float = field(default_factory=time.monotonic)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -124,12 +125,17 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
                     if catalog is None:
                         raise ProviderUnavailable("Catalog not configured")
                     status, reply, hypotheses = await answer(
-                        app.state.model, catalog, session.history, message, session.profile
+                        app.state.model, catalog, session.history, message, session.profile, session.last_map
                     )
                 except ProviderUnavailable:
                     if first_turn:
                         sessions.pop(session_id, None)
                     raise
+                if status == "ready":
+                    session.last_map = [
+                        [h["role"]["id"], *[step["item"]["id"] for step in h["steps"]]]
+                        for h in hypotheses
+                    ]
                 session.history = [*session.history[-11:], {"user": message, "assistant": reply}]
                 session.updated = time.monotonic()
         except ProviderUnavailable:
