@@ -3,9 +3,11 @@ import {createRoot} from 'react-dom/client'
 import {chat, details, labels, ApiError, type Entry, type Hypothesis} from './api'
 import {Description} from './Description'
 import './style.css'
+import {Access, simpleReply} from './Access'
+import {healthReference, questionableAdvice} from './privacy'
 import {useVoice} from './voice'
 
-function Orbit() {
+function Orbit({minor=false}:{minor?:boolean}) {
   const paths = [
     'M5 21v-7m7 7V4m7 17V9',
     'M2 9l10-5 10 5-10 5z M6 11v6q6 5 12 0v-6 M22 9v7',
@@ -17,7 +19,7 @@ function Orbit() {
       {paths.map((d,i) => <div className="track" key={i}><span><svg viewBox="0 0 24 24"><path d={d}/></svg></span></div>)}
     </div>
     <div className="intro"><h2>Карта развития</h2>
-      <p>Расскажите о себе в чате, чтобы увидеть подходящие роли и первые шаги.</p></div>
+      <p>{minor ? 'Здесь появятся профессии и задания для тебя.' : 'Расскажите о себе в чате, чтобы увидеть подходящие роли и первые шаги.'}</p></div>
   </div>
 }
 
@@ -51,12 +53,12 @@ function CatalogLink({entry, open}: {entry:Entry; open:(id:string)=>void}) {
   return <a href={entry.url} target="_blank" rel="noopener noreferrer">Открыть в Пульсе ↗</a>
 }
 
-function Trajectory({roles}: {roles:Hypothesis[]}) {
+function Trajectory({roles,minor}: {roles:Hypothesis[];minor:boolean}) {
   const [cardId,setCardId] = useState('')
-  return <section className="trajectory" id="trajectory">
+  return <section className="trajectory" id="trajectory" tabIndex={-1}>
     {!!roles.length && <h2>Карта развития</h2>}
     <div id="map" aria-live="polite">
-      {!roles.length && <Orbit/>}
+      {!roles.length && <Orbit minor={minor}/>}
       {roles.map((hypothesis,i) => <article key={i}>
         <h3><span>0{i+1}</span>{hypothesis.role.title}</h3>
         <p>{hypothesis.reason}</p>
@@ -75,11 +77,27 @@ function Trajectory({roles}: {roles:Hypothesis[]}) {
 }
 
 function App() {
-  const [messages,setMessages] = useState([greeting])
+  const [minor,start] = useState<boolean>()
+  const [paused,pause] = useState(false)
+  const [large,enlarge] = useState(false)
+  return <div className={large ? 'large' : ''} data-paused={paused}>
+    <header>
+      <div className="brand">пульс<small>для студентов</small></div>
+      <button aria-pressed={large} onClick={()=>enlarge(!large)}>Крупный текст</button>
+      <button aria-pressed={paused} onClick={()=>pause(!paused)}>Без движения</button>
+    </header>
+    {minor === undefined ? <main><Access start={start}/><Orbit/></main> :
+      <Conversation minor={minor}/>}
+  </div>
+}
+
+function Conversation({minor}:{minor:boolean}) {
+  const first = minor ? {text:'Что тебе нравится делать? Расскажи об одном занятии.',mine:false} : greeting
+  const [messages,setMessages] = useState([first])
   const [text,setText] = useState('')
   const voice = useVoice(words => setText(prev => [prev.trimEnd(), words].filter(Boolean).join(' ').slice(0,4000)))
   const [session,setSession] = useState('')
-  const [demo,setDemo] = useState(useSample)
+  const [demo,setDemo] = useState(!minor && useSample)
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState<ApiError>()
   const expired = error?.code === 'session_not_found'
@@ -113,7 +131,7 @@ function App() {
   function reset() {
     voice.clear()
     setSession('')
-    setMessages([greeting])
+    setMessages([first])
     setRoles([])
     setError(undefined)
     setDemo(false)
@@ -124,14 +142,27 @@ function App() {
     const message = text.trim()
     if (!message || lock.current || voice.listening || expired) return
     voice.clear()
+    if (healthReference(message)) {
+      setError(new ApiError('private','Сообщение не отправлено. Убери сведения о здоровье. Напиши об интересах и навыках.'))
+      return
+    }
     lock.current = true
     setBusy(true)
     setError(undefined)
     try {
       const reply = await chat(message, session, demo)
+      const advice = [reply.message, ...reply.hypotheses.flatMap(h =>
+        [h.reason, ...h.skill_gaps, ...h.steps.flatMap(s=>[s.skill,s.why])])]
+      if (advice.some(questionableAdvice)) {
+        reset()
+        setText(message)
+        setError(new ApiError('advice','Ответ скрыт. Начни заново с рассказа об интересах и навыках.'))
+        return
+      }
       setSession(reply.session_id)
       setMessages(prev => [...prev, {text:message,mine:true},
-        {text:labels[reply.status] + '\n' + reply.message,mine:false}])
+        {text:(minor ? (reply.status === 'clarify' ? 'Вопрос' : 'Пульс') : labels[reply.status]) + '\n' +
+          (minor ? simpleReply(reply.status,reply.message) : reply.message),mine:false}])
       setRoles(reply.hypotheses)
       setText('')
     } catch (e) {
@@ -143,38 +174,35 @@ function App() {
   }
 
   return <>
-    <header>
-      <div className="brand">пульс<small>для студентов</small></div>
-
-      <button id="reset" disabled={busy} onClick={() => reset()}>Новая беседа</button>
-    </header>
     <main>
       <section className="chat">
         <h1>Карьерный помощник</h1>
         {roles.length > 0 && <a className="jump" href="#trajectory">К карте развития ↓</a>}
-        <div id="log" ref={log} role="log">{messages.map((m,i) =>
+        <div id="log" ref={log} role="log" tabIndex={0} aria-label="История беседы">{messages.map((m,i) =>
           <p key={i} className={m.mine ? 'mine' : ''}>
             {!m.mine && <strong>{i ? m.text.split('\n')[0] : 'Пульс'}</strong>}
             {m.mine || !i ? m.text : m.text.slice(m.text.indexOf('\n')+1)}</p>)}</div>
+        <p id="privacy" className="hint">{minor ? 'Не пиши имя, контакты и сведения о здоровье.' :
+          'Не указывайте имя, контакты и сведения о здоровье. При диктовке браузер может передавать звук сервису распознавания.'}</p>
         <form onSubmit={e => {e.preventDefault(); send()}}>
           <textarea ref={input} value={text} disabled={busy} onChange={e => setText(e.target.value)}
-            aria-label="Сообщение" placeholder="Напишите сообщение" required maxLength={4000}
+            aria-label="Сообщение" aria-describedby="privacy" placeholder={minor ? 'Напиши ответ' : 'Напишите сообщение'} required maxLength={4000}
             onKeyDown={e => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
                 send()
               }
             }}/>
-          <footer>
             <span className="voice-status" role="status">{voice.listening ? 'Слушаю…' : voice.notice}</span>
-            <button type="button" className="mic" disabled={busy || expired}
+          <footer>
+            {!minor && <button type="button" className="mic" disabled={busy || expired}
               aria-pressed={voice.listening} aria-label={voice.listening ? 'Остановить запись' : 'Голосовой ввод'}
               onClick={voice.toggle}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 {voice.listening ? <rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/> :
                   <><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></>}
               </svg>
-            </button>
+            </button>}
             <button disabled={busy || expired || voice.listening || !text.trim()} className="primary"
               aria-busy={busy} aria-label={busy ? 'Ждём ответ' : 'Отправить'}>
               {!busy && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>}
@@ -183,11 +211,11 @@ function App() {
         </form>
         <p id="status" role="status">{busy ? 'Ждём ответ…' : error &&
           <>{error.message} Сообщение сохранено.</>}</p>
-        {expired && <button onClick={() => {reset(); setText(text)}}>
+        {expired && !minor && <button onClick={() => {reset(); setText(text)}}>
           Начать новую беседу с этим текстом
         </button>}
       </section>
-      <Trajectory roles={roles}/>
+      <Trajectory roles={roles} minor={minor}/>
     </main>
   </>
 }
