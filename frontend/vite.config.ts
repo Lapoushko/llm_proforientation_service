@@ -19,12 +19,28 @@ export default defineConfig(({mode, command}) => ({
         }
       }
       cards.set(article.id, article)
+      const start = new Date()
+      start.setUTCDate(start.getUTCDate()+1)
+      start.setUTCHours(13,0,0,0)
+      const event = {id:'training-day',title:'Разбор карьерной карты',start:start.toISOString(),
+        end:new Date(start.getTime()+45*60000).toISOString(),location:'Онлайн',
+        description:'Учебный пример, не реальное мероприятие Сбера',url:null}
+      const utc = (iso:string)=>iso.replace(/[-:]/g,'').split('.')[0]+'Z'
       server.middlewares.use(async (req, res, next) => {
         function send(status:number, body:unknown) {
           res.writeHead(status, {'Content-Type':'application/json'})
           res.end(JSON.stringify(body))
         }
         const path = req.url ?? ''
+        if (req.method==='GET' && path==='/api/v1/events/next') return send(200,{demo:true,event})
+        if (req.method==='GET' && path==='/api/v1/events/'+event.id+'.ics') {
+          res.writeHead(200,{'Content-Type':'text/calendar; charset=utf-8'})
+          res.end(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Puls//Mock//RU','BEGIN:VEVENT',
+            'UID:'+event.id+'@mock.invalid','DTSTAMP:'+utc(new Date().toISOString()),
+            'DTSTART:'+utc(event.start),'DTEND:'+utc(event.end),'SUMMARY:'+event.title,
+            'LOCATION:'+event.location,'DESCRIPTION:Учебный пример','END:VEVENT','END:VCALENDAR',''].join('\r\n'))
+          return
+        }
         if (req.method === 'GET' && path.startsWith('/api/v1/catalog/')) {
           const card = cards.get(path.slice('/api/v1/catalog/'.length))
           return card ? send(200, card) :
