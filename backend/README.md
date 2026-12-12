@@ -71,7 +71,9 @@ python -m venv .venv
 .venv/Scripts/python -m pip install -r backend/requirements.txt
 ```
 
-Установите GIGACHAT_CREDENTIALS в локальном окружении из ключа авторизации GigaChat API. Не добавляйте ключ в историю команд, Git или чат. По умолчанию используются GIGACHAT_SCOPE=GIGACHAT_API_PERS и GIGACHAT_MODEL=GigaChat. При необходимости задайте GIGACHAT_CA_BUNDLE с путём к доверенному CA bundle. Проверка TLS включена.
+Заполните `backend/.env` по образцу `backend/.env.example`. В `GIGACHAT_CREDENTIALS` укажите ключ авторизации без префикса Basic. Переменные процесса имеют приоритет. Не добавляйте ключ в историю команд, Git или чат. По умолчанию используются GIGACHAT_SCOPE=GIGACHAT_API_PERS и GIGACHAT_MODEL=GigaChat-3-Lightning. При необходимости задайте GIGACHAT_CA_BUNDLE с путём к доверенному CA bundle. Проверка TLS включена.
+
+Команда `python -m backend.live_check` проверяет диалог с реальным GigaChat на синтетических данных и расходует токены. Она не запускается в CI.
 
 ```powershell
 $env:CAREER_DEMO_MODE = '1'

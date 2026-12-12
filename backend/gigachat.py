@@ -12,6 +12,10 @@ class ProviderUnavailable(Exception):
     pass
 
 
+class InvalidModelOutput(ProviderUnavailable):
+    """The provider responded, but its generated message was not JSON."""
+
+
 class GigaChat:
     def __init__(self):
         ca_file = os.getenv("GIGACHAT_CA_BUNDLE")
@@ -21,7 +25,7 @@ class GigaChat:
         )
         self.auth_key = os.getenv("GIGACHAT_CREDENTIALS")
         self.scope = os.getenv("GIGACHAT_SCOPE", "GIGACHAT_API_PERS")
-        self.model = os.getenv("GIGACHAT_MODEL", "GigaChat")
+        self.model = os.getenv("GIGACHAT_MODEL", "GigaChat-3-Lightning")
         self.token = ""
         self.expires = 0.0
         self.lock = asyncio.Lock()
@@ -61,7 +65,12 @@ class GigaChat:
                 response = await self.client.post(
                     "https://api.giga.chat/v1/chat/completions",
                     headers={"Authorization": f"Bearer {token}"},
-                    json={"model": self.model, "messages": messages, "temperature": 0.1},
+                    json={
+                        "model": self.model,
+                        "messages": messages,
+                        "temperature": 0.1,
+                        "max_tokens": 520 if isinstance(data, dict) and "history" in data else 32,
+                    },
                 )
                 if response.status_code == 401 and attempt == 0:
                     async with self.lock:
@@ -72,6 +81,9 @@ class GigaChat:
                 content = response.json()["choices"][0]["message"]["content"].strip()
                 if content.startswith("```") and content.endswith("```"):
                     content = content.partition("\n")[2][:-3].strip()
-                return json.loads(content)
+                try:
+                    return json.loads(content)
+                except json.JSONDecodeError:
+                    raise InvalidModelOutput("Invalid model JSON") from None
         except (httpx.HTTPError, ValueError, KeyError, IndexError, AttributeError, TypeError):
             raise ProviderUnavailable("GigaChat request or response failed") from None

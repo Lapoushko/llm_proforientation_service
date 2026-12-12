@@ -4,6 +4,9 @@ import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from importlib import import_module
+from pathlib import Path
+
+from dotenv import load_dotenv
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
@@ -16,6 +19,8 @@ from . import demo
 from .catalog import CatalogRecord
 from .dialog import answer, redact
 from .gigachat import GigaChat, ProviderUnavailable
+
+load_dotenv(Path(__file__).with_name('.env'), interpolate=False, encoding='utf-8-sig')
 
 SESSION_TTL = 3600
 SESSION_LIMIT = 1024
@@ -115,9 +120,9 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
         message = redact(request.message)
         try:
             async with session.lock:
-                if catalog is None:
-                    raise ProviderUnavailable("Catalog not configured")
                 try:
+                    if catalog is None:
+                        raise ProviderUnavailable("Catalog not configured")
                     status, reply, hypotheses = await answer(
                         app.state.model, catalog, session.history, message, session.profile
                     )
