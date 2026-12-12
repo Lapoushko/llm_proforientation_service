@@ -1,7 +1,7 @@
 FROM python:3.12-slim AS base
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
-COPY backend/requirements.txt backend/
+COPY backend/requirements.txt backend/constraints.txt backend/
 COPY catalog_rag/requirements.txt catalog_rag/
 RUN python -m pip install --no-cache-dir -r backend/requirements.txt -r catalog_rag/requirements.txt
 COPY backend/*.py backend/

@@ -4,6 +4,7 @@
 backend/**
 !backend/*.py
 !backend/requirements*.txt
+!backend/constraints.txt
 !backend/tests/
 backend/tests/**
 !backend/tests/*.py
