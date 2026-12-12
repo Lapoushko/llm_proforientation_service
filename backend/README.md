@@ -101,7 +101,7 @@ python -m venv .venv
 
 ```powershell
 $env:CAREER_DEMO_MODE = '1'
-.venv/Scripts/python -m uvicorn backend.main:app --port 8000
+.venv/Scripts/python -m uvicorn backend.main:app --port 8000 --no-access-log
 ```
 
 Документация FastAPI доступна на http://127.0.0.1:8000/docs. Режим CAREER_DEMO_MODE=1 включает синтетический профиль partial-data-profile и временный каталог, если CAREER_CATALOG_MODULE отсутствует. Запрос к модели в этом режиме выполняется через GigaChat. Тестовые материалы открываются как локальные карточки прототипа.

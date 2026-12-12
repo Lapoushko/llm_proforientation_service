@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
+from .observability import event as log_event
 from fastapi import Response
 from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl, TypeAdapter, model_validator
@@ -101,7 +102,7 @@ def install(app, demo):
         try:
             return upcoming(now, path, demo)
         except (ValueError, OSError):
-            logging.getLogger("uvicorn.error").warning("events feed unavailable")
+            log_event("calendar.feed_unavailable", logging.WARNING)
             return None
 
     @app.get("/api/v1/events/next")

@@ -11,7 +11,7 @@ from .metrics import count
 from .catalog import CatalogRecord, STEP_TYPES
 from .gigachat import InvalidModelOutput, ProviderUnavailable
 
-log = logging.getLogger("uvicorn.error")
+from .observability import event
 
 DECIDE = """Карьерный консультант. Верни только JSON. Текущая реплика важнее истории.
 В message тепло отзовись на конкретную деталь рассказа, обращайся на «вы».
@@ -263,7 +263,9 @@ async def answer(model, catalog, history, message, profile, last_map=()):
         roles = [] if explore else await run_in_threadpool(catalog.search_catalog, query, ["role"], 8)
         steps = [] if explore else await run_in_threadpool(catalog.search_catalog, query, types, 18)
         if not explore:
-            count("rag.ms", round((perf_counter() - search_start) * 1000))
+            elapsed = round((perf_counter() - search_start) * 1000)
+            count("rag.ms", elapsed)
+            event("rag.search", roles=len(roles), materials=len(steps), duration_ms=elapsed)
             count("rag.searches")
             count("rag.roles", len(roles))
             count("rag.materials", len(steps))
@@ -276,7 +278,7 @@ async def answer(model, catalog, history, message, profile, last_map=()):
         }
     except Exception:
         count("rag.errors")
-        log.warning("catalog failure=search")
+        event("catalog.failure", logging.WARNING, failure="search")
         raise ProviderUnavailable("Catalog search unavailable") from None
 
     if len(types) < len(STEP_TYPES) and not any(r.type in types for r in candidates.values()):
@@ -314,7 +316,7 @@ async def answer(model, catalog, history, message, profile, last_map=()):
                         count("llm.fallback")
                         break
                 raise ProviderUnavailable("Invalid GigaChat decision") from None
-            log.warning("chat retry=invalid_decision")
+            event("chat.retry", logging.WARNING, retry="invalid_decision")
             prompt += (
                 "\nИсправь формат. Верни один JSON без Markdown, обязательно с полями "
                 "status, message, hypotheses. Для каждой роли один или два шага с item_id, skill, why."
@@ -376,7 +378,7 @@ def canonical(item_id, candidates, catalog):
     except ValidationError:
         return None
     except Exception:
-        log.warning("catalog failure=canonical_lookup")
+        event("catalog.failure", logging.WARNING, failure="canonical_lookup")
         raise ProviderUnavailable("Catalog lookup unavailable") from None
     if record.id != item_id or record.type != candidates[item_id].type or not record.title.strip():
         return None

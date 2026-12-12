@@ -8,6 +8,11 @@ services:
     environment:
       CAREER_CATALOG_DB: /app/demo.sqlite3
       CAREER_DEMO_MODE: "1"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
