@@ -1,6 +1,7 @@
 """Импорт из локальной папки или запуск на синтетическом наборе."""
 
 import argparse
+import os
 from collections import Counter
 from pathlib import Path
 
@@ -14,7 +15,7 @@ def main():
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--source", type=Path)
     source.add_argument("--demo", action="store_true")
-    parser.add_argument("--db", type=Path, default=DEFAULT_DB)
+    parser.add_argument("--db", type=Path, default=Path(os.getenv("CAREER_CATALOG_DB", DEFAULT_DB)))
     args = parser.parse_args()
     items = demo_items() if args.demo else load_sources(args.source)
     save(args.db, items)

@@ -95,3 +95,25 @@ def test_vectors_cannot_invent_matches():
     catalog = Catalog(items, Ranker())
     assert catalog.search_catalog("SQL", ["role", "article"], 1)[0]["type"] == "article"
     assert catalog.search_catalog("балет", ["role"], 8) == []
+
+
+def test_demo_import_respects_db_and_cli_override(tmp_path, monkeypatch):
+    from catalog_rag.__main__ import main
+
+    target = tmp_path / "demo.sqlite3"
+    override = tmp_path / "override.sqlite3"
+    monkeypatch.setenv("CAREER_CATALOG_DB", str(target))
+    monkeypatch.setattr("sys.argv", ["catalog_rag", "--demo", "--db", str(override)])
+    main()
+    assert not target.exists()
+    monkeypatch.setattr("sys.argv", ["catalog_rag", "--demo"])
+    main()
+    assert load(target) == load(override)
+
+
+def test_duplicate_id_and_transliterated_query():
+    items = demo_items()
+    with pytest.raises(ValueError, match="ID"):
+        Catalog([*items, items[0]])
+    result = Catalog(items).search_catalog("Хочу разрабатывать под Андроид", ["role"], 1)
+    assert result[0]["id"] == items[1].id
