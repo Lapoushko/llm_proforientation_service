@@ -1,6 +1,6 @@
-import {useEffect, useRef, useState, Fragment} from 'react'
+import {useEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {chat, details, labels, mock, type Role} from './api'
+import {chat, details, labels, mock, ApiError, type Entry, type Hypothesis} from './api'
 import './style.css'
 
 function Orbit() {
@@ -20,44 +20,52 @@ function Orbit() {
 }
 
 const greeting = {text:'Какие задачи вам нравятся? Расскажите, что уже пробовали и чему хотите научиться.', mine:false}
-const example = 'Мне нравится искать закономерности в данных. С чего начать?'
+const example = 'С чего начать?'
 
-function Card({path, close}: {path:string; close:()=>void}) {
+function Card({cardId, close}: {cardId:string; close:()=>void}) {
   const ref = useRef<HTMLDialogElement>(null)
   const [item, setItem] = useState<Awaited<ReturnType<typeof details>>>()
-  const [failed, setFailed] = useState(false)
+  const [failure, setFailure] = useState('')
   useEffect(() => {
     ref.current?.showModal()
-    details(path).then(setItem).catch(() => setFailed(true))
-  }, [path])
+    details(cardId).then(setItem).catch(e => setFailure(e instanceof ApiError ? e.message : 'Карточка недоступна.'))
+  }, [cardId])
   return <dialog ref={ref} onClose={close} aria-label="Карточка прототипа">
     <button id="close" onClick={() => ref.current?.close()}>Закрыть ×</button>
     <article aria-live="polite">{item ? <>
       <b>Карточка прототипа</b><h3>{item.title}</h3>
       <p>{item.description}</p><small>{item.source}</small>
-    </> : failed ? 'Карточка недоступна. Закройте окно и попробуйте снова.' : 'Загружаем карточку…'}</article>
+    </> : failure || 'Загружаем карточку…'}</article>
   </dialog>
 }
 
-function Trajectory({roles}: {roles:Role[]}) {
-  const [path,setPath] = useState('')
+function CatalogLink({entry, open}: {entry:Entry; open:(id:string)=>void}) {
+  if (entry.link_kind === 'prototype') {
+    return <button onClick={() => open(entry.id)}>Карточка прототипа</button>
+  }
+  return <a href={entry.url} target="_blank" rel="noopener noreferrer">Открыть в Пульсе ↗</a>
+}
+
+function Trajectory({roles}: {roles:Hypothesis[]}) {
+  const [cardId,setCardId] = useState('')
   return <section className="trajectory" id="trajectory">
     {!!roles.length && <h2>Карта развития</h2>}
     <div id="map" aria-live="polite">
       {!roles.length && <Orbit/>}
-      {roles.map((role,i) => <article key={i}>
-        <h3><span>0{i+1}</span>{role.title}</h3><p>{role.reason}</p>
-        <b>Что подтянуть</b><p>{role.skill_gaps.join(' · ') || 'Пробелы не указаны'}</p>
+      {roles.map((hypothesis,i) => <article key={i}>
+        <h3><span>0{i+1}</span>{hypothesis.role.title}</h3>
+        <p>{hypothesis.reason}</p>
+        <CatalogLink entry={hypothesis.role} open={setCardId}/>
+        <b>Что подтянуть</b><p>{hypothesis.skill_gaps.join(' · ') || 'Пробелы не указаны'}</p>
         <b>Ближайшие шаги</b>
-        {role.steps.map(({title,url,link_kind},j) => <Fragment key={j}>
-          <div>{title}</div>
-          {url && link_kind === 'prototype' && <button onClick={() => setPath(url)}>Карточка прототипа</button>}
-          {url && link_kind === 'platform' && /^https:\/\//i.test(url) &&
-            <a href={url} target="_blank" rel="noopener noreferrer">Открыть в Пульсе ↗</a>}
-        </Fragment>)}
+        {hypothesis.steps.map(({item,skill,why}) => <div className="step" key={item.id}>
+          <strong>{item.title}</strong>
+          <p>{skill} · {why}</p>
+          <CatalogLink entry={item} open={setCardId}/>
+        </div>)}
       </article>)}
     </div>
-    {path && <Card path={path} close={() => setPath('')}/>}
+    {cardId && <Card cardId={cardId} close={() => setCardId('')}/>}
   </section>
 }
 
@@ -67,8 +75,9 @@ function App() {
   const [session,setSession] = useState('')
   const [demo,setDemo] = useState(false)
   const [busy,setBusy] = useState(false)
-  const [error,setError] = useState(false)
-  const [roles,setRoles] = useState<Role[]>([])
+  const [error,setError] = useState<ApiError>()
+  const expired = error?.code === 'session_not_found'
+  const [roles,setRoles] = useState<Hypothesis[]>([])
   const log = useRef<HTMLDivElement>(null)
   const lock = useRef(false)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -88,27 +97,27 @@ function App() {
     setSession('')
     setMessages([greeting])
     setRoles([])
-    setError(false)
+    setError(undefined)
     setDemo(isDemo)
     setText(isDemo ? example : '')
   }
 
   async function send(startDemo = false) {
     const message = startDemo ? example : text.trim()
-    if (!message || lock.current) return
+    if (!message || lock.current || (expired && !startDemo)) return
     lock.current = true
     if (startDemo) reset(true)
     setBusy(true)
-    setError(false)
+    setError(undefined)
     try {
       const reply = await chat(message, startDemo ? '' : session, startDemo || demo)
       setSession(reply.session_id)
       setMessages(prev => [...prev, {text:message,mine:true},
         {text:labels[reply.status] + '\n' + reply.message,mine:false}])
-      if (reply.status === 'ready' && reply.roles) setRoles(reply.roles)
+      setRoles(reply.hypotheses)
       setText('')
-    } catch {
-      setError(true)
+    } catch (e) {
+      setError(e instanceof ApiError ? e : new ApiError('network', 'Не удалось получить ответ.'))
     } finally {
       lock.current = false
       setBusy(false)
@@ -140,11 +149,14 @@ function App() {
             }}/>
           <footer>
             <button type="button" disabled={busy} id="demo" onClick={() => send(true)}>начать демо</button>
-            <button disabled={busy || !text.trim()} className="primary">отправить →</button>
+            <button disabled={busy || expired || !text.trim()} className="primary">отправить →</button>
           </footer>
         </form>
         <p id="status" role="status">{busy ? 'Ждём ответ…' : error &&
-          'Не удалось получить ответ. Сообщение сохранено. Нажмите «Отправить» ещё раз.'}</p>
+          <>{error.message} Сообщение сохранено.</>}</p>
+        {expired && <button onClick={() => {reset(); setText(text)}}>
+          Начать новую беседу с этим текстом
+        </button>}
       </section>
       <Trajectory roles={roles}/>
     </main>
