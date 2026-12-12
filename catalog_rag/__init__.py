@@ -1,5 +1,6 @@
 """Точка подключения backend через CAREER_CATALOG_MODULE=catalog_rag."""
 
+import atexit
 import os
 from pathlib import Path
 from threading import Lock
@@ -15,9 +16,24 @@ def _current() -> Catalog:
     global _catalog
     with _lock:
         if _catalog is None:
-            items = load(Path(os.getenv("CAREER_CATALOG_DB", DEFAULT_DB)))
+            db = Path(os.getenv("CAREER_CATALOG_DB", DEFAULT_DB))
+            items = load(db)
             ranker = None
-            if model := os.getenv("CAREER_CATALOG_MODEL"):
+            mode = os.getenv("CAREER_EMBEDDINGS_PROVIDER", "local")
+            if mode == "gigachat":
+                from .embedding_index import EmbeddingRanker, index_path
+                from .gigachat_embeddings import GigaChatEmbeddings
+
+                provider = GigaChatEmbeddings()
+                try:
+                    ranker = EmbeddingRanker(items, provider, index_path(db))
+                except Exception:
+                    provider.close()
+                    raise
+                atexit.register(provider.close)
+            elif mode != "local":
+                raise ValueError("CAREER_EMBEDDINGS_PROVIDER ожидает local или gigachat")
+            elif model := os.getenv("CAREER_CATALOG_MODEL"):
                 from .vectors import VectorRanker
 
                 ranker = VectorRanker(items, model)
