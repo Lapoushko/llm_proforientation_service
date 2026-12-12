@@ -14,6 +14,15 @@ def test_dialog_scenarios():
     smoke()
 
 
+def test_catalog_mismatch_is_not_a_success(monkeypatch):
+    monkeypatch.setattr(demo, "get_catalog_item", lambda key: demo.ITEMS["item-2"])
+    with TestClient(main.create_app(model=Model(), catalog=demo)) as client:
+        result = client.get("/api/v1/catalog/item-1")
+        assert result.status_code == 503
+        assert result.json()["error"]["code"] == "provider_unavailable"
+        assert "item-2" not in result.text
+
+
 @pytest.mark.parametrize("body", [
     {"message": " "},
     {"message": "x" * 4001},

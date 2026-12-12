@@ -97,7 +97,10 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
         try:
             record = catalog.get_catalog_item(item_id)
             if record is not None:
-                return CatalogRecord.model_validate(record)
+                card = CatalogRecord.model_validate(record)
+                if card.id != item_id:
+                    return unavailable()
+                return card
         except Exception:
             return unavailable()
         return error(404, "catalog_item_not_found", "Запись каталога не найдена.")
