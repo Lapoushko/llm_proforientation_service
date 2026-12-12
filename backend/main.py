@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import demo, metrics
+from . import demo, metrics, next_step
 from .catalog import CatalogRecord
 from .dialog import answer, redact
 from .gigachat import GigaChat, ProviderUnavailable
@@ -87,6 +87,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
 
     app = FastAPI(title="Пульс для студентов", lifespan=lifespan)
     metrics.install(app)
+    next_step.install(app, demo_enabled)
     contract = Path(__file__).resolve().parents[1] / "API-CONTRACT.json"
     schema = json.loads(contract.read_text(encoding="utf-8"))
     # Swagger requests should follow the host and port serving this instance.
@@ -226,7 +227,10 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
             if first_turn and not session.history:
                 sessions.pop(session_id, None)
 
-        return {"session_id": session_id, "status": status, "message": reply, "hypotheses": hypotheses}
+        result = {"session_id": session_id, "status": status, "message": reply, "hypotheses": hypotheses}
+        if status == "ready":
+            result["checklist"] = next_step.checklist(hypotheses)
+        return result
 
     return app
 
