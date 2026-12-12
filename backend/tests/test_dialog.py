@@ -16,6 +16,7 @@ def test_previous_map_keeps_order_across_clarifications(monkeypatch):
     with TestClient(create_app(model=model, catalog=demo)) as client:
         sid = client.post(CHAT, json={"message": "SQL VBA"}).json()["session_id"]
         model.decision = Model().decision
+        original_search = demo.search_catalog
         monkeypatch.setattr(demo, "search_catalog", lambda *args: [])
         response = client.post(CHAT, json={"message": "А что по второй роли?", "session_id": sid}).json()
         assert "VBA" in response["message"] and response["status"] == "clarify"
@@ -25,6 +26,7 @@ def test_previous_map_keeps_order_across_clarifications(monkeypatch):
             assert previous[1]["number"] == 2
             assert previous[1]["role"]["id"] == "role-2"
             assert previous[1]["steps"][0]["id"] == "item-2"
+        monkeypatch.setattr(demo, "search_catalog", original_search)
         client.post(CHAT, json={"message": "SQL"})
         assert model.inputs[-1]["previous_map"] == []
 
@@ -129,3 +131,27 @@ def test_exploration_fallback_reflects_activity():
         sid = client.post(CHAT, json={"message": "С чего начать?"}).json()["session_id"]
         result = client.post(CHAT, json={"message": "Анализировал опрос", "session_id": sid}).json()
         assert result["status"] == "clarify" and "закономерность" in result["message"]
+
+
+def test_missing_then_refine_without_repeating_stale_search(monkeypatch):
+    model = ready_model()
+    calls = []
+    search = demo.search_catalog
+
+    def track(query, types, limit):
+        calls.append(query)
+        return search(query, types, limit) if "SQL" in query else []
+
+    monkeypatch.setattr(demo, "search_catalog", track)
+    with TestClient(create_app(model=model, catalog=demo)) as client:
+        first = client.post(CHAT, json={"message": "Астрономия"}).json()
+        assert first["status"] == "insufficient_catalog" and "?" in first["message"]
+        session = {"session_id": first["session_id"]}
+        for reply in ("Не знаю", "астрономия!"):
+            result = client.post(CHAT, json={**session, "message": reply}).json()
+            assert result["message"] != first["message"]
+        assert len(calls) == 2 and not model.inputs
+        detail = "Мне интересны отчёты SQL и VBA"
+        result = client.post(CHAT, json={**session, "message": detail}).json()
+        assert result["status"] == "ready" and result["session_id"] == first["session_id"]
+        assert calls[2:] == [detail, detail]

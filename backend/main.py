@@ -186,7 +186,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
                         [h["role"]["id"], *[step["item"]["id"] for step in h["steps"]]]
                         for h in hypotheses
                     ]
-                session.history = [*history[-11:], {"user": message, "assistant": reply}]
+                session.history = [*history[-11:], {"user": message, "assistant": reply, "status": status}]
                 session.updated = time.monotonic()
                 outcome = status
         except (TimeoutError, ProviderUnavailable) as exc:
