@@ -63,6 +63,31 @@ try:
             assert response.value.status == 200
             page.wait_for_selector("text=Синтетическая фикстура")
             page.click("#close")
+        # Synthetic role in the format emitted by catalog_rag.importers.read_roles.
+        role = example(200, "ready")["hypotheses"][0]["role"]
+        description = (
+            "Hard: SQL, Excel, построение диаграмм и сводных таблиц.\n"
+            "Soft: Умение объяснять выводы и работать в команде.\n"
+            "Образование: Студент старших курсов.\n"
+            "Знание языков: Английский для чтения документации.\n"
+            "Должностные обязанности: Проверять данные опросов на ошибки; "
+            "Готовить отчёты в Excel; Обсуждать результаты с командой."
+        )
+        page.route("**/catalog/role-1", lambda r: r.fulfill(json={
+            **role, "type":"role", "description":description, "source":"Синтетический пример / роль 1"
+        }))
+        page.locator("#map button").first.click()
+        page.wait_for_selector("dialog h4")
+        assert page.locator("dialog h4").count() == 5
+        assert page.locator("dialog li").count() == 3
+        assert "Синтетический пример" in page.inner_text("dialog em")
+        for width, height in [(1280,850),(375,812)]:
+            page.set_viewport_size({"width":width,"height":height})
+            assert page.locator("dialog").evaluate("d => d.scrollWidth <= d.clientWidth")
+            if os.getenv("CARD_PREVIEW"):
+                page.screenshot(path=f"card-{width}.png")
+        page.keyboard.press("Escape")
+        page.set_viewport_size({"width":1280,"height":850})
         page.fill("textarea", "Есть вакансии в Екатеринбурге?")
         page.click(".primary")
         page.wait_for_selector("text=В каталоге нет подходящего элемента")
