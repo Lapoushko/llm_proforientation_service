@@ -167,7 +167,8 @@ def test_map_and_profile_survive_local_turns(db, monkeypatch):
             m.setattr(SearchCache, "search", stop)
             for text in ["Привет", "Спасибо", "До встречи", "Давай заново", "Давай сначала"]:
                 response = post(client, text, sid)
-                assert response["status"] == "ready" and response["hypotheses"] == first["hypotheses"]
+                assert response["status"] == "clarify" and not response["hypotheses"]
+                assert "checklist" not in response
             assert response["message"] == TEXT["restart_map"]
         after, = rows(db)
         for name in ("first_map_at", "stage", "status", "cache_hits", "cache_misses", "started"):

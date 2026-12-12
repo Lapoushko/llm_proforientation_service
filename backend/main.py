@@ -60,7 +60,6 @@ class Session:
     history: list = field(default_factory=list)
     last_map: list = field(default_factory=list)
     refinement: Refinement = field(default_factory=Refinement)
-    approved_map: list = field(default_factory=list)
     updated: float = field(default_factory=time.monotonic)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -196,13 +195,11 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                 async with active_turns:
                     phase = "dialog"
                     local = choose(message, previous=session.history[-1]["assistant"] if session.history else None,
-                                   has_map=bool(session.approved_map))
+                                   has_map=bool(session.last_map))
                     if local:
-                        # The client replaces the displayed map on every response.
-                        # Only replay the already moderated payload, never issue it again.
+                        # A fresh ready response would reset the student's checklist.
                         _, reply = local
-                        hypotheses = session.approved_map
-                        status = "ready" if hypotheses else "clarify"
+                        status, hypotheses = "clarify", []
                         history = session.history
                     else:
                         if catalog is None:
@@ -236,12 +233,10 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                         metrics.count("topic_changes")
                     if revised:
                         session.last_map = []
-                        session.approved_map = []
                     session.profile = profile
                     session.scope = scope
                     issued = status == "ready" and bool(hypotheses)
                 if issued:
-                    session.approved_map = hypotheses
                     if not session.mapped:
                         session.mapped = True
                         metrics.count("first_map", at=session.cohort)
