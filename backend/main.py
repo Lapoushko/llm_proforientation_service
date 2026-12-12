@@ -25,6 +25,8 @@ load_dotenv(Path(__file__).with_name('.env'), interpolate=False, encoding='utf-8
 
 SESSION_TTL = 3600
 SESSION_LIMIT = 1024
+TURN_TIMEOUT = 25
+MAX_ACTIVE_TURNS = 4
 CHANGE_TOPIC = re.compile(
     r"\b(?:передумал[аи]?|сменить (?:направление|профессию|сферу)|"
     r"теперь (?:мне интересн\w*|хочу заниматься|интересует)|вместо этого|давай (?:заново|о другом))\b",
@@ -77,6 +79,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
 
     app = FastAPI(title="Пульс для студентов", lifespan=lifespan)
     sessions: dict[str, Session] = {}
+    active_turns = asyncio.Semaphore(MAX_ACTIVE_TURNS)
     origins = os.getenv("CAREER_UI_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
     app.add_middleware(
         CORSMiddleware, allow_origins=[origin.strip() for origin in origins.split(",") if origin.strip()],
@@ -126,9 +129,8 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
 
         message = redact(request.message)
         try:
-            async with session.lock:
-                completed = False
-                try:
+            async with asyncio.timeout(TURN_TIMEOUT), session.lock:
+                async with active_turns:
                     if catalog is None:
                         raise ProviderUnavailable("Catalog not configured")
                     changing = CHANGE_TOPIC.search(message)
@@ -140,10 +142,6 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
                         app.state.model, catalog, history, message, profile,
                         [] if changing else session.last_map,
                     )
-                    completed = True
-                finally:
-                    if first_turn and not completed:
-                        sessions.pop(session_id, None)
                 if changing:
                     session.last_map = []
                     session.profile = profile
@@ -154,8 +152,11 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
                     ]
                 session.history = [*history[-11:], {"user": message, "assistant": reply}]
                 session.updated = time.monotonic()
-        except ProviderUnavailable:
+        except (TimeoutError, ProviderUnavailable):
             return unavailable()
+        finally:
+            if first_turn and not session.history:
+                sessions.pop(session_id, None)
 
         return {"session_id": session_id, "status": status, "message": reply, "hypotheses": hypotheses}
 

@@ -76,3 +76,35 @@ def test_cancelled_first_turn_releases_capacity(monkeypatch):
                 assert (await c.post(CHAT, json={"message": "SQL"})).status_code == 200
 
     asyncio.run(run())
+
+
+def test_whole_turn_deadline_includes_review_and_preserves_history(monkeypatch):
+    class SlowReview(Model):
+        slow = False
+
+        async def complete(self, system, data):
+            if self.slow:
+                await asyncio.sleep(0.08)
+            return await super().complete(system, data)
+
+    model = SlowReview()
+    with TestClient(main.create_app(model=model, catalog=demo)) as client:
+        first = client.post(CHAT, json={"message": "SQL"}).json()
+        payload = {"session_id": first["session_id"], "message": "Excel"}
+        model.decision["message"] = "Что вы делали в Excel?"
+        monkeypatch.setattr(main, "TURN_TIMEOUT", 0.12)
+        model.slow = True
+        assert client.post(CHAT, json=payload).status_code == 503
+        model.slow = False
+        monkeypatch.setattr(main, "TURN_TIMEOUT", 25)
+        assert client.post(CHAT, json=payload).status_code == 200
+        assert [h["user"] for h in model.inputs[-1]["history"]] == ["SQL"]
+
+
+def test_queue_wait_counts_towards_deadline(monkeypatch):
+    monkeypatch.setattr(main, "MAX_ACTIVE_TURNS", 0)
+    monkeypatch.setattr(main, "TURN_TIMEOUT", 0.02)
+    model = Model()
+    with TestClient(main.create_app(model=model, catalog=demo)) as client:
+        assert client.post(CHAT, json={"message": "SQL"}).status_code == 503
+        assert not model.inputs
