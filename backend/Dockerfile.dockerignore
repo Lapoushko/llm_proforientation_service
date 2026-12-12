@@ -1,5 +1,11 @@
 **
 !API-CONTRACT.json
+!frontend/
+frontend/**
+!frontend/admin/
+!frontend/admin/*.html
+!frontend/admin/*.css
+!frontend/admin/*.js
 !backend/
 backend/**
 !backend/*.py

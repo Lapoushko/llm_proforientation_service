@@ -16,6 +16,8 @@ services:
     volumes:
       - dialogs:/var/lib/puls
     environment:
+      CAREER_ADMIN_SECURE: "1"
+      CAREER_METRICS_DB: /var/lib/puls/hourly.sqlite3
       CAREER_ANALYTICS_DB: /var/lib/puls/dialogs.sqlite3
       CAREER_CATALOG_DB: /app/demo.sqlite3
       CAREER_DEMO_MODE: "1"

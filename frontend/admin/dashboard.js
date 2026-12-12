@@ -1,0 +1,219 @@
+const $ = s => document.querySelector(s)
+const all = s => [...document.querySelectorAll(s)]
+const base = '/admin/analytics'
+const glyphs = {
+  chat:'M20 15a3 3 0 0 1-3 3H9l-6 4V6a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3z M7 9h9M7 13h5',
+  map:'m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16',
+  trend:'m3 17 6-6 4 4 8-10m-7 0h7v7',
+  lines:'M4 6h16M4 12h12M4 18h8',
+  clock:'M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18M12 7v5l3 2',
+  calendar:'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M7 3v4m10-4v4M3 10h18',
+  exit:'M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5',
+  info:'M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18M12 11v5M12 8v.2',
+  reload:'M20 10a8 8 0 1 0-1 7M20 4v6h-6',
+  spark:'M10 4q0 9 8 9-8 0-8 9 0-9-8-9 8 0 8-9M19 2v6m-3-3h6'
+}
+const icon = n => `<svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="${glyphs[n]}"/></svg>`
+all('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)))
+const number = n => n == null ? '—' : n.toLocaleString('ru-RU',{maximumFractionDigits:1})
+const pct = (a,b) => b ? number(100*a/b)+' %' : '—'
+const stamp = (s,opts) => new Date(s*1000).toLocaleString('ru-RU',{timeZone:'Asia/Yekaterinburg',...opts})
+const iso = ms => new Date(ms+18000000).toISOString().slice(0,10)
+const day = {day:'2-digit',month:'short'}
+const time = {hour:'2-digit',minute:'2-digit'}
+const colors = ['#0965f3','#04a47b','#7560d5','#eca044','#ce5a8c','#5295d4']
+const help = text => `<button class="info" data-hint="${text}" aria-label="${text}">${icon('info')}</button>`
+const tip = document.createElement('div')
+tip.className='pop'
+tip.hidden=true
+tip.setAttribute('role','tooltip')
+document.body.append(tip)
+function show(html,x,y) {
+  tip.innerHTML=html
+  tip.hidden=false
+  tip.style.left=Math.max(8,Math.min(x-tip.offsetWidth/2,innerWidth-tip.offsetWidth-8))+'px'
+  tip.style.top=(y>tip.offsetHeight+18 ? y-tip.offsetHeight-10 : y+26)+'px'
+}
+const hide = () => tip.hidden=true
+function hints(){
+  all('[data-hint]').forEach(el=>{
+    const open=()=>{
+      const box=el.getBoundingClientRect()
+      show(el.dataset.hint,box.x+box.width/2,box.y)
+    }
+    el.onpointerenter=el.onfocus=el.onclick=open
+    el.onpointerleave=el.onblur=hide
+  })
+}
+window.addEventListener('scroll',hide)
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){hide();closeRange()}})
+document.addEventListener('pointerdown',e=>{
+  if(!e.target.closest('[data-hint],#plot'))hide()
+  if(!e.target.closest('#range,#custom'))closeRange()
+})
+function bar(label,n,total,color,hint,detail=''){
+  const width=total?100*n/total:0
+  const value=detail ? pct(n,total) : number(n)+`<small>${pct(n,total)}</small>`
+  return `<div class="stage" tabindex="0" data-hint="${hint}"><div class="row">${label}<strong>${value}</strong></div>
+   <div class="track"><i style="--c:${color};width:${width}%"></i></div>${detail?'<div class="note">'+detail+'</div>':''}</div>`
+}
+function line(name,value,color){
+  return `<div class="details"><span>${color?'<i class="dot" style="--c:'+color+'"></i>':''}${name}</span><strong>${number(value)}</strong></div>`
+}
+let data, interval, days=1, sequence=0
+function render(d){
+  const n=d.dialogs
+  const cards=[
+    ['chat','Диалоги',number(n),'Все диалоги с ответом, начатые за выбранный период. Включены незавершённые.',colors[0],'#eaf2ff'],
+    ['map','Выдано карт',number(d.maps),'Диалоги, в которых выдана хотя бы одна карта. Повторные выдачи не учитываются.',colors[1],'#e0f8ef'],
+    ['trend','Конверсия в карту',pct(d.maps,n),'Доля диалогов, в которых выдана карта.'],
+    ['lines','Реплик в среднем',number(d.average),'Все реплики студентов и ассистента, включая уточнения и шаблоны, делённые на число диалогов.',colors[2],'#f0ebff'],
+    ['clock','Диалоги без карты',number(d.without),'Беседы, в которых ещё не получена первая карта, включая активные.','#d27a0d','#fff2dd']
+  ]
+  $('#kpis').innerHTML=cards.map(([ic,name,value,hint,c,b],i)=>`
+    <article class="kpi ${i===2?'hero':''}"><div class="row"><span class="badge" style="--accent:${c};--tint:${b}">${icon(ic)}</span>${help(hint)}</div>
+    <strong>${value}</strong><div class="label">${name}</div></article>`).join('')
+  $('#fhelp').innerHTML=help('Строгая последовательность шагов. Карты без явной записи об интересах учитываются отдельно.')
+  $('#funnel').innerHTML=
+    bar('Начали диалог',n,n,colors[0],'Есть хотя бы один ответ ассистента')+
+    bar('Указали интересы',d.interests,n,'#639aff','Зафиксирован хотя бы один интерес студента')+
+    bar('Получили карту',d.via,n,colors[1],'Получили карту и указали интересы. Доля от всех диалогов.')+
+    `<div class="note">Без указания интересов выдано карт: ${number(d.maps-d.via)}<br>Полностью заполнили профиль: ${number(d.filled)}</div>`
+  $('#shelp').innerHTML=help('Последний этап бесед без карты. Сессия остаётся активной в течение часа после последнего сообщения.')
+  const labels={active:'Ещё активны',start:'Знакомство',profile:'Сбор профиля',interests:'Выбор интересов',profile_complete:'Профиль заполнен',refine:'Уточнение запроса',other:'Другой этап'}
+  const stops=Object.entries(labels).filter(([k])=>d.stages[k]).map(([k,label],i)=>[label,d.stages[k],colors[i%colors.length]])
+  $('#stages').innerHTML=d.without?
+    `<div class="note">Неактивны больше часа: ${number(d.without-(d.stages.active||0))}</div><div class="split">`+
+    stops.map(([label,v,c])=>`<div tabindex="0" style="flex:${v};--c:${c}" data-hint="${label} · ${pct(v,d.without)}"></div>`).join('')+
+    '</div>'+stops.map(([label,v,c])=>line(label,v,c)).join(''):'<div class="empty">'+(n?'Все диалоги завершились картой':'Нет диалогов за период')+'</div>'
+  if(d.stages.active){
+    const active=Object.entries(d.active_stages).map(([k,v])=>labels[k]+' · '+number(v))
+    $('#stages').insertAdjacentHTML('beforeend','<div class="note">Сейчас в чате<br>'+active.join('<br>')+'</div>')
+  }
+  $('#ehelp').innerHTML=help('Отдельно учитываются запросы к поисковому кэшу и ответы по шаблонам. Это не оценка расходов.')
+  $('#eff').innerHTML=bar('Кэш RAG',d.hits,d.hits+d.misses,colors[0],'Доля попаданий среди поисков ролей и материалов.',number(d.hits)+' попаданий · '+number(d.misses)+' промахов')+
+    bar('Локальные ответы',d.local,d.responses,colors[1],'Доля шаблонных ответов среди всех реплик ассистента.',number(d.local)+' из '+number(d.responses)+' ответов')
+  $('#ghelp').innerHTML=help('Все обращения за период по времени запроса, включая повторы. Почасовые счётчики хранятся до 30 дней.')
+  const g=d.giga
+  $('#giga').innerHTML=g?
+    '<strong>'+number(g.decisions+g.reviews)+'</strong><div class="sub">Обращений к модели</div>'+line('Генерация',g.decisions,colors[2])+line('Модерация',g.reviews,colors[0])+
+    '<div class="note">Доступные часы с '+stamp(g.since,{...day,...time})+'</div>':
+    '<div class="empty">Нет данных об обращениях<br>за выбранный период</div>'
+  $('#stamp').textContent='Обновлено в '+stamp(d.updated,{...time,second:'2-digit'})
+  $('#content').hidden=false
+  hints()
+  chart()
+}
+const plot=$('#plot')
+function chart(){
+  if(!data || $('#content').hidden)return
+  const {series,step,dialogs}=data
+  $('#interval').textContent=step===86400?'По дням':step===3600?'По часам':'По '+step/60+' мин'
+  if(!dialogs){plot.innerHTML='<div class="empty">За выбранный период нет диалогов</div>';plot.onpointermove=plot.onfocus=plot.onkeydown=null;return}
+  const w=plot.clientWidth, h=plot.clientHeight
+  const bottom=h-31, left=38, right=w-24
+  const active=all('#legend button').map(el=>el.ariaPressed==='true')
+  const tick=Math.max(1,Math.ceil(Math.max(...series.map(r=>Math.max(active[0]?r[1]:0,active[1]?r[2]:0)))/4))
+  const x=i=>left+(right-left)*i/(series.length-1),y=v=>bottom-(bottom-14)*v/(tick*4)
+  let svg='<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true">'
+  for(let j=0;j<=4;j++){
+    const pos=y(tick*j)
+    svg+=`<path d="M${left} ${pos}H${right}" stroke="#dfe6ef" stroke-dasharray="4 4"/><text x="${left-11}" y="${pos+4}" text-anchor="end">${tick*j}</text>`
+  }
+  const ticks=Math.min(series.length,Math.max(2,Math.floor((w-54)/68)))
+  for(let j=0;j<ticks;j++){
+    const i=Math.round(j*(series.length-1)/(ticks-1))
+    svg+=`<text x="${x(i)}" y="${h-6}" text-anchor="middle">${stamp(series[i][0],step===86400?{day:'2-digit',month:'2-digit'}:time)}</text>`
+  }
+  active.forEach((on,k)=>{
+    if(!on)return
+    const c=colors[k]
+    const points=series.map((r,i)=>[x(i),y(r[k+1])])
+    let path='M'+points[0].join(' ')
+    for(let i=1;i<points.length;i++){
+      const [ax,ay]=points[i-1],[bx,by]=points[i]
+      const dx=(bx-ax)*.4
+      path+='C'+[ax+dx,ay,bx-dx,by,bx,by].join(' ')
+    }
+    svg+=`<defs><linearGradient id="area${k}" x2="0%" y2="100%"><stop stop-color="${c}" stop-opacity=".18"/><stop offset="100%" stop-color="${c}" stop-opacity=".01"/></linearGradient></defs>
+     <path d="${path}V${bottom}H${left}Z" fill="url(#area${k})"/><path d="${path}" fill="none" stroke="${c}" stroke-width="${k?2.6:3.2}"/>`
+    if(points.length<=40)points.forEach(([a,b])=>svg+=`<circle cx="${a}" cy="${b}" r="${k?3:4.2}" fill="white" stroke="${c}" stroke-width="2"/>`)
+  })
+  plot.innerHTML=svg+`<path id="cursor" stroke="#74859c" stroke-dasharray="3 4"/></svg><span aria-live="polite" class="sr"></span>`
+  let pos=0
+  function select(i){
+    pos=Math.min(series.length-1,Math.max(0,i))
+    const [ts,a,b]=series[pos]
+    const title=stamp(ts,step===86400?{...day,year:'numeric'}:{...day,...time})
+    const box=plot.getBoundingClientRect()
+    $('#cursor').setAttribute('d',`M${x(pos)} 8V${bottom}`)
+    $('#plot .sr').textContent=title+', диалоги '+a+', карты '+b
+    show(title+'<b> Диалоги · '+number(a)+'</b><b> Карты · '+number(b)+'</b>',box.x+x(pos),box.y+82)
+  }
+  plot.onpointermove=plot.onpointerdown=e=>select(Math.round((e.clientX-plot.getBoundingClientRect().x-left)/(right-left)*(series.length-1)))
+  plot.onblur=plot.onpointerleave=()=>{hide();$('#cursor')?.removeAttribute('d')}
+  plot.onfocus=()=>select(pos)
+  plot.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();select(pos+(e.key==='ArrowLeft'?-1:1))}}
+}
+new ResizeObserver(chart).observe(plot)
+all('#legend button').forEach(b=>b.onclick=()=>{
+  if(b.ariaPressed==='true' && all('#legend [aria-pressed=true]').length===1)return
+  b.ariaPressed=String(b.ariaPressed!=='true')
+  chart()
+})
+function closeRange(){
+  $('#custom').hidden=true
+  $('#range').ariaExpanded='false'
+}
+$('#range').onclick=()=>{
+  if(!$('#custom').hidden)return closeRange()
+  $('#custom').hidden=false
+  $('#range').ariaExpanded='true'
+  $('#start').value=interval[0]
+  $('#end').value=interval[1]
+  $('#end').max=$('#start').max=iso(Date.now())
+  $('#end').setCustomValidity('')
+}
+$('#custom').oninput=()=>$('#end').setCustomValidity('')
+$('#custom').onsubmit=e=>{
+  e.preventDefault()
+  const a=$('#start').value,b=$('#end').value
+  if(a>b || Date.parse(b)-Date.parse(a)>365*86400000){
+    $('#end').setCustomValidity('Выберите от 1 до 366 дней.')
+    return $('#end').reportValidity()
+  }
+  days=0
+  interval=[a,b]
+  load()
+}
+all('[data-days]').forEach(b=>b.onclick=()=>{days=Number(b.dataset.days);load()})
+$('#reload').onclick=()=>load()
+async function load(){
+  hide()
+  closeRange()
+  const id=++sequence
+  if(days)interval=[iso(Date.now()-(days-1)*86400000),iso(Date.now())]
+  all('[data-days]').forEach(b=>b.ariaPressed=String(Number(b.dataset.days)===days))
+  $('#range').classList.toggle('chosen',!days)
+  $('#range').innerHTML=icon('calendar')+(days?'Период':interval.map(x=>x.split('-').reverse().join('.')).join(' – '))
+  $('#reload').disabled=true
+  $('#error').hidden=true
+  $('#stamp').textContent='Обновляем данные…'
+  try{
+    const res=await fetch(base+'/data?'+new URLSearchParams({start:interval[0],end:interval[1]}),{cache:'no-store',signal:AbortSignal.timeout(15000)})
+    if(res.status===401||res.status===404)return location.replace(base)
+    if(!res.ok)throw Error()
+    const result=await res.json()
+    if(id!==sequence)return
+    data=result
+    render(data)
+  }catch{
+    if(id!==sequence)return
+    $('#content').hidden=true
+    $('#stamp').textContent='Данные недоступны'
+    $('#error').textContent='Не удалось загрузить отчёт. Проверьте подключение и нажмите «Обновить данные».'
+    $('#error').hidden=false
+  }finally{if(id===sequence)$('#reload').disabled=false}
+}
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+load()

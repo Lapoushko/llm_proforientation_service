@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from . import demo, metrics, next_step, observability
+from . import admin, demo, metrics, next_step, observability
 from .observability import event
 from .quick_replies import choose
 from .analytics import SQLiteStorage, Snapshot, persist
@@ -100,6 +100,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     metrics.install(app)
     next_step.install(app, demo_enabled)
     store = analytics if analytics is not None else SQLiteStorage()
+    admin.install(app, store, SESSION_TTL)
     cache = SearchCache()
     contract = Path(__file__).resolve().parents[1] / "API-CONTRACT.json"
     schema = json.loads(contract.read_text(encoding="utf-8"))
