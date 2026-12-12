@@ -1,7 +1,8 @@
 import {useEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {chat, details, labels, mock, ApiError, type Entry, type Hypothesis} from './api'
+import {chat, details, labels, ApiError, type Entry, type Hypothesis} from './api'
 import './style.css'
+import {useVoice} from './voice'
 
 function Orbit() {
   const paths = [
@@ -72,6 +73,7 @@ function Trajectory({roles}: {roles:Hypothesis[]}) {
 function App() {
   const [messages,setMessages] = useState([greeting])
   const [text,setText] = useState('')
+  const voice = useVoice(words => setText(prev => [prev.trimEnd(), words].filter(Boolean).join(' ').slice(0,4000)))
   const [session,setSession] = useState('')
   const [demo,setDemo] = useState(useSample)
   const [busy,setBusy] = useState(false)
@@ -94,6 +96,7 @@ function App() {
   }, [busy])
 
   function reset() {
+    voice.clear()
     setSession('')
     setMessages([greeting])
     setRoles([])
@@ -104,7 +107,8 @@ function App() {
 
   async function send() {
     const message = text.trim()
-    if (!message || lock.current || expired) return
+    if (!message || lock.current || voice.listening || expired) return
+    voice.clear()
     lock.current = true
     setBusy(true)
     setError(undefined)
@@ -126,7 +130,7 @@ function App() {
   return <>
     <header>
       <div className="brand">пульс<small>для студентов</small></div>
-      <span>{mock ? 'Синтетические данные' : demo ? 'Синтетический профиль' : 'Работа с API'}</span>
+
       <button id="reset" disabled={busy} onClick={() => reset()}>Новая беседа</button>
     </header>
     <main>
@@ -147,7 +151,18 @@ function App() {
               }
             }}/>
           <footer>
-            <button disabled={busy || expired || !text.trim()} className="primary">отправить →</button>
+            <span className="voice-status" role="status">{voice.listening ? 'Слушаю…' : voice.notice}</span>
+            <button type="button" className="mic" disabled={busy || expired}
+              aria-pressed={voice.listening} aria-label={voice.listening ? 'Остановить запись' : 'Голосовой ввод'}
+              onClick={voice.toggle}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                {voice.listening ? <rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/> :
+                  <><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></>}
+              </svg>
+            </button>
+            <button disabled={busy || expired || voice.listening || !text.trim()} className="primary" aria-label="Отправить">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10.4 21 2.8c.8-.3 1.4.2 1.2 1.1L18.6 21c-.2 1-1 1.2-1.8.6l-7-5.2 8-8.3c.4-.5.1-.7-.4-.4L7.3 14.3 2 12.4c-1.2-.4-1.2-1.5 0-2Z"/></svg>
+            </button>
           </footer>
         </form>
         <p id="status" role="status">{busy ? 'Ждём ответ…' : error &&

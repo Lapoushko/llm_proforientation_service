@@ -5,7 +5,8 @@ header,main{width:min(1180px,90%);margin:auto;display:flex}
 header{height:92px;align-items:center;gap:32px;border-bottom:1px solid #d5d7db}
 .brand{font:bold 32px/.9 Arial;letter-spacing:-2px;color:var(--blue);transform:scaleX(1.25);transform-origin:left}
 .brand small{display:block;text-align:right;font:8px/1.4 Arial;letter-spacing:0;color:#555}
-header span{margin-left:auto;color:#626875;font-size:14px}
+header button{margin-left:auto}
+header span{color:#626875;font-size:14px}
 button,a{color:var(--blue);font:600 16px Arial;cursor:pointer;text-decoration:none}
 button{border:none;background:none;padding:14px 0;border-radius:8px;transition:background .2s,color .2s}
 button:hover,a:hover{color:#0043bd}
@@ -30,7 +31,14 @@ strong,article b{display:block;font-size:14px;margin-bottom:5px}
 form{margin-top:14px;border:1px solid #ccd3e0;border-radius:16px;padding:14px 16px}
 form:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px #edf5ff}
 textarea{width:100%;border:0;outline:none;resize:vertical;min-height:74px;font:inherit;color:inherit}
-footer{display:flex;align-items:center;justify-content:flex-end}
+footer button{display:grid;place-items:center;flex:none;width:46px;height:46px;border-radius:50%}
+footer button.primary,footer button.mic{padding:0}
+footer button svg{width:24px;stroke:currentColor}
+footer .primary svg{stroke:none;fill:currentColor;margin-right:2px}
+.mic{background:#edf4ff}
+.mic[aria-pressed=true]{color:#bd2746;background:#ffedf1}
+.voice-status{font-size:14px;color:#516077;margin-right:auto}
+footer{gap:10px;display:flex;align-items:center;justify-content:flex-end}
 #status{margin-top:10px;color:#a34124}
 #map article,dialog{padding:24px;border-radius:20px;background:var(--fog);margin-top:18px;overflow-wrap:anywhere}
 article b{margin-top:14px;color:#565e70}
@@ -52,10 +60,10 @@ dialog small{display:block;margin-top:22px;color:#586172}
 .track:nth-child(1){--period:260s;--phase:-224s}
 .track:nth-child(2){--period:180s;--phase:-17s;inset:10%}
 .track:nth-child(3){--period:260s;--phase:-93s}
-.track:nth-child(4){--period:100s;--phase:-60s;inset:21%}
+.track:nth-child(4){--period:100s;--phase:-60s;inset:15%;z-index:1}
 .track span{top:0;left:50%;translate:-50% -50%;width:13%}
 .track:nth-child(2) span{width:14%}
-.track:nth-child(4) span{width:17%}
+.track:nth-child(4) span{width:14%}
 .track,.track span{animation:orbit-turn var(--period) linear var(--phase) infinite paused}
 .track span{animation-direction:reverse}
 @keyframes orbit-turn{to{transform:rotate(1turn)}}
@@ -65,7 +73,7 @@ dialog small{display:block;margin-top:22px;color:#586172}
   .rings{animation:orbit-enter .85s cubic-bezier(.22,1,.36,1) both}
 }
 svg{width:44%;stroke:var(--blue);stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;position:relative}
-.intro{position:relative;width:61%;background:white;border-radius:16px;padding:8% 6%;box-shadow:0 4px 24px #151c391a}
+.intro{position:relative;width:61%;background:rgb(255 255 255 / 68%);backdrop-filter:blur(3px);border-radius:16px;padding:8% 6%;box-shadow:0 4px 24px #151c391a}
 .intro h2{font-size:clamp(23px,2.4vw,34px)}
 .intro p{color:#626875;margin-top:14px;font-size:18px}
 @media(max-width:850px){

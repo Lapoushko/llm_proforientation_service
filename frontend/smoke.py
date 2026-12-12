@@ -47,6 +47,20 @@ try:
         page.emulate_media(reduced_motion="no-preference")
         page.wait_for_function("getComputedStyle(document.querySelector('.rings')).opacity === '1'")
         page.screenshot(path="start.png", full_page=True)
+        page.add_init_script("""window.SpeechRecognition = class {
+            start(){window.testMic=this}
+            stop(){this.onresult({results:[[{transcript:'текст'}]]});this.onend()}
+            abort(){this.onend()}
+        }""")
+        page.reload()
+        page.fill("textarea", "Мой")
+        page.click(".mic")
+        assert page.is_disabled(".primary")
+        page.click(".mic")
+        assert page.input_value("textarea") == "Мой текст" and not posts
+        page.click(".mic")
+        page.evaluate("testMic.onerror({error:'not-allowed'}); testMic.onend()")
+        page.wait_for_selector("text=Разрешите доступ к микрофону в браузере.")
         page.fill("textarea", "С чего начать?")
         page.click(".primary")
         page.wait_for_selector("text=Уточнение")
