@@ -1,5 +1,5 @@
 export const mock = import.meta.env.DEV && import.meta.env.MODE === 'mock'
-const base = mock ? location.origin : import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
+export const base = mock ? location.origin : import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 
 export type Entry = {id:string; title:string; url:string; link_kind:'prototype'|'platform'}
 type Step = {item:Entry & {type:string}; skill:string; why:string}

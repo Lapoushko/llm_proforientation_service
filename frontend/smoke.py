@@ -67,6 +67,13 @@ try:
         field.fill("")
         assert field.bounding_box()["height"] == initial
         page.screenshot(path="start.png", full_page=True)
+        unsupported = browser.new_page()
+        unsupported.add_init_script("window.SpeechRecognition = window.webkitSpeechRecognition = undefined")
+        unsupported.goto(page.url)
+        unsupported.click("#adult")
+        unsupported.click(".mic")
+        unsupported.wait_for_selector("text=Продиктовать через сервер", timeout=5000)
+        unsupported.close()
         page.add_init_script("""window.SpeechRecognition = class {
             start(){window.testMic=this}
             stop(){this.onresult({results:[[{transcript:'текст'}]]});this.onend()}
@@ -82,6 +89,75 @@ try:
         page.click(".mic")
         page.evaluate("testMic.onerror({error:'not-allowed'}); testMic.onend()")
         page.wait_for_selector("text=Разрешите доступ к микрофону в браузере.")
+        assert not page.locator(".dictation").count()
+        page.click(".mic")
+        page.evaluate("testMic.onerror({error:'network'})")
+        page.wait_for_selector("text=Продиктовать через сервер")
+        assert not posts
+        page.evaluate("""() => {
+            window.captures = []
+            navigator.mediaDevices.getUserMedia = async () => {
+                const ctx = new AudioContext()
+                const output = ctx.createMediaStreamDestination()
+                const tone = ctx.createOscillator()
+                tone.connect(output)
+                tone.start()
+                captures.push(output.stream)
+                output.stream.getAudioTracks()[0].onended = () => ctx.close()
+                return output.stream
+            }
+        }""")
+        recordings = []
+        def voice_api(route):
+            request = route.request
+            assert request.headers["x-voice-consent"] == "adult-confirmed"
+            assert request.headers["content-type"] == "audio/wav"
+            import io, wave
+            body = request.post_data_buffer
+            with wave.open(io.BytesIO(body)) as audio:
+                assert audio.getparams()[:3] == (1, 2, 16000)
+                assert 0 < audio.getnframes() <= 480000 and len(body) <= 964096
+            recordings.append(len(body))
+            status = [200, 422, 503, 429][len(recordings)-1]
+            if status == 200:
+                route.fulfill(json={"text":"о данных"})
+            else:
+                route.fulfill(status=status, headers={"Retry-After":"15"}, body="proxy error")
+        page.route("**/api/v1/voice/transcribe", voice_api)
+        def record():
+            page.click("text=Продиктовать через сервер")
+            page.click("text=Согласен, начать запись")
+            page.wait_for_selector("[role=timer]")
+            page.wait_for_timeout(450)
+        page.click("text=Продиктовать через сервер")
+        assert page.evaluate("captures.length") == 0
+        page.click("text=Отменить")
+        page.click(".mic")
+        page.evaluate("testMic.onerror({error:'network'})")
+        record()
+        page.wait_for_selector("text=00:01 / 00:30")
+        page.click("text=Отменить")
+        assert page.evaluate("captures[0].getTracks().every(t=>t.readyState==='ended')")
+        assert not recordings and not posts
+        page.click(".mic")
+        page.evaluate("testMic.onerror({error:'network'})")
+        pending = []
+        page.route("**/api/v1/voice/transcribe", lambda route: pending.append(route), times=1)
+        record()
+        with page.expect_request("**/api/v1/voice/transcribe"):
+            page.click("text=Остановить и распознать")
+        page.click("text=Отменить")
+        pending[0].fulfill(json={"text":"устаревший результат"})
+        assert page.input_value("textarea") == "Мой текст"
+        page.click(".mic")
+        page.evaluate("testMic.onerror({error:'network'})")
+        for message in ["Проверьте текст", "Речь не распознана", "Сервис диктовки", "Повтор через"]:
+            record()
+            assert page.is_disabled("footer .primary")
+            page.click("text=Остановить и распознать")
+            page.wait_for_selector("text="+message)
+            assert page.input_value("textarea") == "Мой текст о данных" and not posts
+        assert page.is_disabled("text=Продиктовать через сервер")
         page.fill("textarea", "С чего начать?")
         page.click(".primary")
         page.wait_for_selector("text=Уточнение")
