@@ -123,6 +123,15 @@ try:
                     a.currentTime = 1000 * (1 + seconds)
             }""", seconds)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            assert page.locator(".rings").evaluate("""rings => {
+                const box = rings.getBoundingClientRect()
+                const icon = rings.querySelector('.track:nth-child(4) span').getBoundingClientRect()
+                const line = getComputedStyle(rings, '::after')
+                const radius = box.width/2 - parseFloat(getComputedStyle(rings).borderWidth)
+                    - parseFloat(line.left) - parseFloat(line.borderWidth)/2
+                return Math.abs(Math.hypot(icon.x + icon.width/2 - box.x - box.width/2,
+                    icon.y + icon.height/2 - box.y - box.height/2) - radius) < 1
+            }""")
         browser.close()
         print("OK")
 finally:

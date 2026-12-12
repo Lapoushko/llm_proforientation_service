@@ -65,18 +65,19 @@ dialog small{display:block;margin-top:22px;color:#586172}
 .orbit{overflow:clip;overflow-clip-margin:48px;display:grid;place-items:center;position:relative;aspect-ratio:1;margin:8px auto;width:98%}
 .rings,.rings:before,.rings:after{position:absolute;inset:0;border:2px solid #edf2ff;border-radius:50%}
 .rings:before,.rings:after{content:"";inset:10%}
-.rings:after{inset:21%}
+.rings{--inner-inset:21%;--speed:1.5}
+.rings:after{inset:var(--inner-inset)}
 .rings span{position:absolute;display:grid;place-items:center;aspect-ratio:1;z-index:1;border-radius:50%;background:linear-gradient(130deg,#06f 20%,#963aff);box-shadow:0 6px 20px #1642de19}
 .rings span:before{content:"";position:absolute;inset:6%;border-radius:50%;background:white}
 .track{position:absolute;inset:0;pointer-events:none}
 .track:nth-child(1){--period:260s;--phase:-224s}
 .track:nth-child(2){--period:180s;--phase:-17s;inset:10%}
 .track:nth-child(3){--period:260s;--phase:-93s}
-.track:nth-child(4){--period:100s;--phase:-60s;inset:15%;z-index:1}
+.track:nth-child(4){--period:100s;--phase:-60s;inset:calc(var(--inner-inset) + 1px);z-index:1}
 .track span{top:0;left:50%;translate:-50% -50%;width:13%}
 .track:nth-child(2) span{width:14%}
-.track:nth-child(4) span{width:14%}
-.track,.track span{animation:orbit-turn calc(var(--period) / 3) linear calc(var(--phase) / 3) infinite paused}
+.track:nth-child(4) span{width:17%}
+.track,.track span{animation:orbit-turn calc(var(--period) / var(--speed)) linear calc(var(--phase) / var(--speed)) infinite paused}
 .track span{animation-direction:reverse}
 @keyframes orbit-turn{to{transform:rotate(1turn)}}
 @keyframes orbit-enter{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:scale(1)}}
