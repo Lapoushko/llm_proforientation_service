@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import os
 import ssl
 import time
@@ -7,9 +8,15 @@ from uuid import uuid4
 
 import httpx
 
+log = logging.getLogger("uvicorn.error")
+
 
 class ProviderUnavailable(Exception):
     pass
+
+
+class InvalidModelOutput(ProviderUnavailable):
+    """The provider responded, but its generated message was not JSON."""
 
 
 class GigaChat:
@@ -21,7 +28,8 @@ class GigaChat:
         )
         self.auth_key = os.getenv("GIGACHAT_CREDENTIALS")
         self.scope = os.getenv("GIGACHAT_SCOPE", "GIGACHAT_API_PERS")
-        self.model = os.getenv("GIGACHAT_MODEL", "GigaChat")
+        self.model = os.getenv("GIGACHAT_MODEL", "GigaChat-3-Lightning")
+        self.review_model = os.getenv("GIGACHAT_REVIEW_MODEL") or self.model
         self.token = ""
         self.expires = 0.0
         self.lock = asyncio.Lock()
@@ -51,19 +59,33 @@ class GigaChat:
             return self.token
 
     async def complete(self, system, data):
+        content = json.dumps(data, ensure_ascii=False)
+        if isinstance(data, dict) and "history" in data:
+            content += (
+                '\nОтвет строго в JSON по шаблону из системного сообщения. '
+                'Верни объект с полями status, message, hypotheses. Никакого текста вне JSON.'
+            )
         messages = [
             {"role": "system", "content": system},
-            {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
+            {"role": "user", "content": content},
         ]
         try:
             for attempt in range(2):
+                stage = "oauth"
                 token = await self._authorize()
+                stage = "decision" if isinstance(data, dict) and "history" in data else "review"
                 response = await self.client.post(
                     "https://api.giga.chat/v1/chat/completions",
                     headers={"Authorization": f"Bearer {token}"},
-                    json={"model": self.model, "messages": messages, "temperature": 0.1},
+                    json={
+                        "model": self.review_model if stage == "review" else self.model,
+                        "messages": messages,
+                        "temperature": 0.1,
+                        "max_tokens": 520 if isinstance(data, dict) and "history" in data else 32,
+                    },
                 )
                 if response.status_code == 401 and attempt == 0:
+                    log.warning("gigachat retry=refresh_token")
                     async with self.lock:
                         if self.token == token:
                             self.expires = 0
@@ -72,6 +94,16 @@ class GigaChat:
                 content = response.json()["choices"][0]["message"]["content"].strip()
                 if content.startswith("```") and content.endswith("```"):
                     content = content.partition("\n")[2][:-3].strip()
-                return json.loads(content)
-        except (httpx.HTTPError, ValueError, KeyError, IndexError, AttributeError, TypeError):
+                try:
+                    return json.loads(content)
+                except json.JSONDecodeError:
+                    # Only a short discovery question can proceed to the regular moderation step.
+                    if (isinstance(data, dict) and data.get("stage") == "explore"
+                            and len(content) <= 400 and content.endswith("?")
+                            and content.count("?") == 1 and not content.startswith(("{", "["))):
+                        return {"status": "clarify", "message": content, "hypotheses": []}
+                    raise InvalidModelOutput("Invalid model JSON") from None
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, AttributeError, TypeError) as exc:
+            code = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else 0
+            log.warning("gigachat stage=%s error=%s http=%d", stage, type(exc).__name__, code)
             raise ProviderUnavailable("GigaChat request or response failed") from None

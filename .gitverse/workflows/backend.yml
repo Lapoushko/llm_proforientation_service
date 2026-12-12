@@ -1,0 +1,35 @@
+name: Backend checks
+
+on:
+  push:
+    branches: ['features/**', 'fix/**', dev, main, master]
+  pull_request:
+    branches: [dev, main, master]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: python -m pip install -r backend/requirements-test.txt
+      - name: Check API, GigaChat client and SQLite catalog
+        run: python -m pytest -q backend/tests catalog_rag/tests/test_backend.py
+      - name: Check Uvicorn with the SQLite catalog
+        shell: bash
+        run: |
+          set -eu
+          export CAREER_CATALOG_DB="$PWD/catalog_rag/.local/ci.sqlite3"
+          python -m catalog_rag --demo --db "$CAREER_CATALOG_DB"
+          card=$(python -c 'from catalog_rag.fixture import demo_items; print(demo_items()[0].id)')
+          CAREER_CATALOG_MODULE=catalog_rag python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --retry 8 --retry-connrefused --retry-delay 1 --max-time 5 -fsS \
+            "http://127.0.0.1:8000/api/v1/catalog/$card" -o catalog_rag/.local/card.json
+          kill -0 "$server"
+          python -c 'import json; from catalog_rag.fixture import demo_items; assert json.load(open("catalog_rag/.local/card.json")) == demo_items()[0].card()'
