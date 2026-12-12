@@ -56,3 +56,20 @@ def test_provider_failure_has_bounded_retries(provider, status):
 
     asyncio.run(run())
     assert len(calls) == (2 if status == 401 else 1)
+
+
+def test_plain_question_is_only_accepted_during_exploration(provider):
+    def respond(request):
+        if request.url.path.endswith("/oauth"):
+            return httpx.Response(200, json={"access_token": "fake", "expires_at": 4102444800000})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Что вас увлекло?"}}]})
+
+    async def run():
+        await provider.close()
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as provider.client:
+            decision = await provider.complete("ask", {"stage": "explore", "history": []})
+            assert decision == {"status": "clarify", "message": "Что вас увлекло?", "hypotheses": []}
+            with pytest.raises(ProviderUnavailable):
+                await provider.complete("plan", {"stage": "guide", "history": []})
+
+    asyncio.run(run())

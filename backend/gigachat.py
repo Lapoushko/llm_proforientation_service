@@ -55,9 +55,15 @@ class GigaChat:
             return self.token
 
     async def complete(self, system, data):
+        content = json.dumps(data, ensure_ascii=False)
+        if isinstance(data, dict) and "history" in data:
+            content += (
+                '\nОтвет строго в JSON по шаблону из системного сообщения. '
+                'Верни объект с полями status, message, hypotheses. Никакого текста вне JSON.'
+            )
         messages = [
             {"role": "system", "content": system},
-            {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
+            {"role": "user", "content": content},
         ]
         try:
             for attempt in range(2):
@@ -84,6 +90,11 @@ class GigaChat:
                 try:
                     return json.loads(content)
                 except json.JSONDecodeError:
+                    # Only a short discovery question can proceed to the regular moderation step.
+                    if (isinstance(data, dict) and data.get("stage") == "explore"
+                            and len(content) <= 400 and content.endswith("?")
+                            and content.count("?") == 1 and not content.startswith(("{", "["))):
+                        return {"status": "clarify", "message": content, "hypotheses": []}
                     raise InvalidModelOutput("Invalid model JSON") from None
         except (httpx.HTTPError, ValueError, KeyError, IndexError, AttributeError, TypeError):
             raise ProviderUnavailable("GigaChat request or response failed") from None

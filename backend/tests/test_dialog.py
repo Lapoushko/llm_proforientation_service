@@ -17,7 +17,9 @@ def test_previous_map_keeps_order_across_clarifications(monkeypatch):
         sid = client.post(CHAT, json={"message": "SQL VBA"}).json()["session_id"]
         model.decision = Model().decision
         monkeypatch.setattr(demo, "search_catalog", lambda *args: [])
-        for text in ["А что по второй роли?", "Какой первый шаг?"]:
+        response = client.post(CHAT, json={"message": "А что по второй роли?", "session_id": sid}).json()
+        assert "VBA" in response["message"] and response["status"] == "clarify"
+        for text in ["Какой первый шаг?", "Расскажи о навыках"]:
             client.post(CHAT, json={"message": text, "session_id": sid})
             previous = model.inputs[-1]["previous_map"]
             assert previous[1]["number"] == 2
@@ -84,3 +86,46 @@ def test_blank_steps_are_removed_before_ready():
         step["skill"] = " "
         result = client.post(CHAT, json={"message": "SQL"}).json()
         assert result["status"] == "insufficient_catalog" and not result["hypotheses"]
+
+
+def test_explore_before_recommending_and_accept_direct_requests():
+    model = ready_model()
+    with TestClient(create_app(model=model, catalog=demo)) as client:
+        first = client.post(CHAT, json={"message": "Я не знаю, кем хочу стать"}).json()
+        assert first["status"] == "clarify" and not model.inputs
+        sid = first["session_id"]
+        second = client.post(CHAT, json={"message": "Разбирал опрос группы", "session_id": sid}).json()
+        assert second["status"] == "clarify" and second["message"] != first["message"]
+        assert model.inputs[-1]["stage"] == "explore" and not model.inputs[-1]["materials"]
+        third = client.post(CHAT, json={"message": "Предложи роли по SQL и VBA", "session_id": sid}).json()
+        assert third["status"] == "ready" and "?" in third["message"]
+        assert len(model.inputs[-1]["history"]) == 2
+        assert client.post(CHAT, json={"message": "Предложи роли по SQL и VBA"}).json()["status"] == "ready"
+
+
+def test_exploration_question_requires_moderation():
+    model = Model()
+    model.allow = False
+    with TestClient(create_app(model=model, catalog=demo)) as client:
+        sid = client.post(CHAT, json={"message": "С чего начать?"}).json()["session_id"]
+        response = client.post(CHAT, json={"message": "Увлекался историей", "session_id": sid}).json()
+        assert response["status"] == "clarify" and response["message"] != model.decision["message"]
+
+
+def test_invalid_generation_can_only_recover_explicit_matches():
+    model = Model()
+    model.decision = None
+    with TestClient(create_app(model=model, catalog=demo)) as client:
+        result = client.post(CHAT, json={"message": "Предложи роли по SQL и VBA"}).json()
+        assert result["status"] == "ready"
+        assert [h["steps"][0]["skill"] for h in result["hypotheses"]] == ["SQL", "VBA"]
+        assert client.post(CHAT, json={"message": "Предложи SQL без VBA"}).status_code == 503
+
+
+def test_exploration_fallback_reflects_activity():
+    model = Model()
+    model.decision = None
+    with TestClient(create_app(model=model, catalog=demo)) as client:
+        sid = client.post(CHAT, json={"message": "С чего начать?"}).json()["session_id"]
+        result = client.post(CHAT, json={"message": "Анализировал опрос", "session_id": sid}).json()
+        assert result["status"] == "clarify" and "закономерность" in result["message"]
