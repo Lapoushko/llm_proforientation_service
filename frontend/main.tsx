@@ -1,6 +1,7 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {chat, details, labels, ApiError, type Entry, type Hypothesis} from './api'
+import {Description} from './Description'
 import './style.css'
 import {useVoice} from './voice'
 
@@ -32,10 +33,13 @@ function Card({cardId, close}: {cardId:string; close:()=>void}) {
     details(cardId).then(setItem).catch(e => setFailure(e instanceof ApiError ? e.message : 'Карточка недоступна.'))
   }, [cardId])
   return <dialog ref={ref} onClose={close} aria-label="Карточка прототипа">
-    <button id="close" onClick={() => ref.current?.close()}>Закрыть ×</button>
+    <div className="card-bar">
+      <span>Карточка прототипа</span>
+      <button id="close" aria-label="Закрыть" onClick={() => ref.current?.close()}>×</button>
+    </div>
     <article aria-live="polite">{item ? <>
-      <b>Карточка прототипа</b><h3>{item.title}</h3>
-      <p>{item.description}</p><small>{item.source}</small>
+      <h3>{item.title}</h3>
+      <Description text={item.description}/>
     </> : failure || 'Загружаем карточку…'}</article>
   </dialog>
 }

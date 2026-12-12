@@ -1,9 +1,15 @@
 import asyncio
+import json
+import logging
 import os
+import re
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from importlib import import_module
+from pathlib import Path
+
+from dotenv import load_dotenv
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
@@ -17,8 +23,18 @@ from .catalog import CatalogRecord
 from .dialog import answer, redact
 from .gigachat import GigaChat, ProviderUnavailable
 
+load_dotenv(Path(__file__).with_name('.env'), interpolate=False, encoding='utf-8-sig')
+log = logging.getLogger("uvicorn.error")
+
 SESSION_TTL = 3600
 SESSION_LIMIT = 1024
+TURN_TIMEOUT = 25
+MAX_ACTIVE_TURNS = 4
+CHANGE_TOPIC = re.compile(
+    r"\b(?:передумал[аи]?|сменить (?:направление|профессию|сферу)|"
+    r"теперь (?:мне интересн\w*|хочу заниматься|интересует)|вместо этого|давай (?:заново|о другом))\b",
+    re.I,
+)
 
 
 class ChatRequest(BaseModel):
@@ -32,6 +48,7 @@ class ChatRequest(BaseModel):
 class Session:
     profile: dict
     history: list = field(default_factory=list)
+    last_map: list = field(default_factory=list)
     updated: float = field(default_factory=time.monotonic)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -64,7 +81,14 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
                 await app.state.model.close()
 
     app = FastAPI(title="Пульс для студентов", lifespan=lifespan)
+    contract = Path(__file__).resolve().parents[1] / "API-CONTRACT.json"
+    schema = json.loads(contract.read_text(encoding="utf-8"))
+    # Swagger requests should follow the host and port serving this instance.
+    schema["servers"] = [{"url": "/"}]
+    app.openapi = lambda **kwargs: schema
     sessions: dict[str, Session] = {}
+    limit = os.getenv("CAREER_MAX_TURNS")
+    active_turns = asyncio.Semaphore(max(1, int(limit)) if limit else MAX_ACTIVE_TURNS)
     origins = os.getenv("CAREER_UI_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
     app.add_middleware(
         CORSMiddleware, allow_origins=[origin.strip() for origin in origins.split(",") if origin.strip()],
@@ -75,6 +99,25 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
     async def invalid_request(_request: Request, _exc: RequestValidationError):
         return error(400, "invalid_request", "Проверьте поля запроса и длину сообщения.")
 
+    @app.get("/health/ready", include_in_schema=False)
+    def readiness():
+        if catalog is None:
+            return unavailable()
+        probes = getattr(app.state, "probe_ids", ())
+        if catalog is demo:
+            probes = ("role-1", "item-1")
+        try:
+            for key in probes:
+                card = CatalogRecord.model_validate(catalog.get_catalog_item(key))
+                if card.id != key:
+                    return unavailable()
+        except Exception:
+            return unavailable()
+        configured = model is not None or bool((app.state.model.auth_key or "").strip())
+        if not configured and os.getenv("CAREER_REQUIRE_CHAT") == "1":
+            return unavailable()
+        return {"catalog": "verified" if probes else "configured", "chat_configured": configured}
+
     @app.get("/api/v1/catalog/{item_id}", response_model=CatalogRecord)
     def catalog_item(item_id: str):
         if catalog is None:
@@ -82,8 +125,13 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
         try:
             record = catalog.get_catalog_item(item_id)
             if record is not None:
-                return CatalogRecord.model_validate(record)
+                card = CatalogRecord.model_validate(record)
+                if card.id != item_id:
+                    log.warning("catalog failure=id_mismatch")
+                    return unavailable()
+                return card
         except Exception:
+            log.warning("catalog failure=lookup")
             return unavailable()
         return error(404, "catalog_item_not_found", "Запись каталога не найдена.")
 
@@ -102,6 +150,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
         first_turn = request.session_id is None
         if first_turn:
             if len(sessions) >= SESSION_LIMIT:
+                log.warning("chat failure=session_limit")
                 return unavailable()
             session_id = str(uuid4())
             session = Session(profile=demo.PROFILE if request.demo_profile_id else {})
@@ -113,22 +162,42 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
                 return error(404, "session_not_found", "Начните новую сессию.")
 
         message = redact(request.message)
+        phase = "queue"
+        outcome = "cancelled"
         try:
-            async with session.lock:
-                if catalog is None:
-                    raise ProviderUnavailable("Catalog not configured")
-                try:
+            async with asyncio.timeout(TURN_TIMEOUT), session.lock:
+                async with active_turns:
+                    phase = "dialog"
+                    if catalog is None:
+                        raise ProviderUnavailable("Catalog not configured")
+                    changing = CHANGE_TOPIC.search(message)
+                    history = [] if changing else session.history
+                    profile = session.profile
+                    if changing:
+                        profile = {k: v for k, v in profile.items() if k != "interests"}
                     status, reply, hypotheses = await answer(
-                        app.state.model, catalog, session.history, message, session.profile
+                        app.state.model, catalog, history, message, profile,
+                        [] if changing else session.last_map,
                     )
-                except ProviderUnavailable:
-                    if first_turn:
-                        sessions.pop(session_id, None)
-                    raise
-                session.history = [*session.history[-11:], {"user": message, "assistant": reply}]
+                if changing:
+                    session.last_map = []
+                    session.profile = profile
+                if status == "ready":
+                    session.last_map = [
+                        [h["role"]["id"], *[step["item"]["id"] for step in h["steps"]]]
+                        for h in hypotheses
+                    ]
+                session.history = [*history[-11:], {"user": message, "assistant": reply, "status": status}]
                 session.updated = time.monotonic()
-        except ProviderUnavailable:
+                outcome = status
+        except (TimeoutError, ProviderUnavailable) as exc:
+            outcome = "timeout" if isinstance(exc, TimeoutError) else "unavailable"
+            log.warning("chat failure=%s phase=%s", outcome, phase)
             return unavailable()
+        finally:
+            log.info("chat outcome=%s duration_ms=%d", outcome, 1000 * (time.monotonic() - now))
+            if first_turn and not session.history:
+                sessions.pop(session_id, None)
 
         return {"session_id": session_id, "status": status, "message": reply, "hypotheses": hypotheses}
 
