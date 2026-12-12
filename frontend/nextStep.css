@@ -1,4 +1,4 @@
-.next-step{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;margin:18px 0;padding:16px;border:1px solid #cbd9ef;border-radius:20px;overflow-wrap:anywhere}
+.next-step{display:grid;grid-template-columns:1.35fr minmax(236px,1fr);gap:14px;margin:18px 0;padding:16px;border:1px solid #cbd9ef;border-radius:20px;overflow-wrap:anywhere}
 .next-step>*{min-width:0}
 .next-event h4{display:block;font-size:1.18em;line-height:1.22;margin:0 0 6px}
 .next-step .progress{color:#0043a8;font-weight:600}
@@ -12,12 +12,14 @@
 .next-event{background:#edf4ff;padding:14px;border-radius:14px;align-self:start;line-height:1.4}
 .next-event p,.next-event b,.next-event time{display:block;margin:10px 0}
 .next-event .sample-event{font-size:.9em;color:#3b4f6e}
-.next-event button{display:flex;width:85%;margin-inline:auto;align-items:center;justify-content:center;gap:7px;background:var(--blue);color:white;padding:8px;line-height:1.3}
+.next-event button{display:flex;width:100%;white-space:nowrap;font-size:15px;align-items:center;justify-content:center;gap:6px;background:var(--blue);color:white;padding:10px 6px;line-height:1.3}
 .next-event button:enabled:hover{background:#003d99}
-.next-event button svg{flex:none;width:22px;stroke:currentColor}
+.next-event button svg{flex:none;width:20px;stroke:currentColor}
 .step .practice{padding:10px 14px;margin-top:8px;border-left:3px solid var(--blue);background:white;border-radius:0 8px 8px 0}
 .step .practice b{margin:0 0 4px;color:#003d99}
 [data-paused=true] .next-step button{transition:none}
 .trajectory{container-type:inline-size}
-@container (max-width:490px){.next-step{grid-template-columns:1fr}}
+@container (max-width:720px){.large .next-step{grid-template-columns:1fr}}
+@container (max-width:510px){.next-step{grid-template-columns:1fr}}
+@container (max-width:350px){.large .next-event button{font-size:clamp(16px,5.4cqi,20px)}}
 @media(max-width:600px){.next-step{grid-template-columns:1fr}}
