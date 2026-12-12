@@ -33,12 +33,17 @@ def main():
         CAREER_EMBEDDINGS_PROVIDER="local",
         CAREER_CATALOG_MODEL="",
     )
-    from catalog_rag import search_catalog
+    from catalog_rag.storage import load
+    from backend.main import app
 
-    # Initialize the same in-process catalog used by FastAPI before binding the port.
-    search_catalog("SQL", ["role"], 1)
+    items = load(db)
+    role = next((item.id for item in items if item.type == "role"), None)
+    material = next((item.id for item in items if item.type != "role"), None)
+    if not role or not material:
+        raise SystemExit("SQLite catalog needs a role and a learning item")
+    app.state.probe_ids = (role, material)
     uvicorn.run(
-        "backend.main:app",
+        app,
         host="0.0.0.0" if args.container else "127.0.0.1",
         port=8000 if args.container else args.port,
     )

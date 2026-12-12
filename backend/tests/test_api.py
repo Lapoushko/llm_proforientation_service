@@ -14,6 +14,20 @@ def test_dialog_scenarios():
     smoke()
 
 
+def test_readiness_without_external_calls(monkeypatch):
+    monkeypatch.setenv("GIGACHAT_CREDENTIALS", "")
+    monkeypatch.delenv("GIGACHAT_CA_BUNDLE", raising=False)
+    monkeypatch.setenv("CAREER_REQUIRE_CHAT", "0")
+    with TestClient(main.create_app(catalog=demo)) as client:
+        path = "/health/ready"
+        assert client.get(path).json() == {"catalog": "verified", "chat_configured": False}
+        monkeypatch.setenv("CAREER_REQUIRE_CHAT", "1")
+        assert client.get(path).status_code == 503
+        monkeypatch.setenv("CAREER_REQUIRE_CHAT", "0")
+        monkeypatch.setattr(demo, "get_catalog_item", lambda key: None)
+        assert client.get(path).status_code == 503
+
+
 def test_safe_turn_logging(caplog):
     caplog.set_level("INFO", logger="uvicorn.error")
     model = Model()

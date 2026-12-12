@@ -92,6 +92,25 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
     async def invalid_request(_request: Request, _exc: RequestValidationError):
         return error(400, "invalid_request", "Проверьте поля запроса и длину сообщения.")
 
+    @app.get("/health/ready", include_in_schema=False)
+    def readiness():
+        if catalog is None:
+            return unavailable()
+        probes = getattr(app.state, "probe_ids", ())
+        if catalog is demo:
+            probes = ("role-1", "item-1")
+        try:
+            for key in probes:
+                card = CatalogRecord.model_validate(catalog.get_catalog_item(key))
+                if card.id != key:
+                    return unavailable()
+        except Exception:
+            return unavailable()
+        configured = model is not None or bool((app.state.model.auth_key or "").strip())
+        if not configured and os.getenv("CAREER_REQUIRE_CHAT") == "1":
+            return unavailable()
+        return {"catalog": "verified" if probes else "configured", "chat_configured": configured}
+
     @app.get("/api/v1/catalog/{item_id}", response_model=CatalogRecord)
     def catalog_item(item_id: str):
         if catalog is None:

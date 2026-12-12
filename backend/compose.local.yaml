@@ -3,6 +3,7 @@ services:
     env_file:
       - "${BACKEND_ENV_FILE:-.env}"
     environment:
+      CAREER_REQUIRE_CHAT: "1"
       CAREER_CATALOG_DB: /data/catalog.sqlite3
       GIGACHAT_CA_BUNDLE: /data/gigachat.pem
     volumes:
