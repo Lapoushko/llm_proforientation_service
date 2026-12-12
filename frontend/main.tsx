@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client'
 import {chat, details, labels, ApiError, type Entry, type Hypothesis} from './api'
 import {Description} from './Description'
 import './style.css'
+import {Gift, matchTheme, savedTheme, themes} from './Gift'
 import {Access, simpleReply} from './Access'
 import {healthReference, questionableAdvice} from './privacy'
 import {useVoice} from './voice'
@@ -87,11 +88,20 @@ function App() {
       <button aria-pressed={paused} onClick={()=>pause(!paused)}>Без движения</button>
     </header>
     {minor === undefined ? <main><Access start={start}/><Orbit/></main> :
-      <Conversation minor={minor}/>}
+      <Conversation minor={minor} paused={paused}/>}
   </div>
 }
 
-function Conversation({minor}:{minor:boolean}) {
+function Conversation({minor,paused}:{minor:boolean;paused:boolean}) {
+  const [gift,setGift] = useState(false)
+  const [theme,setTheme] = useState(() => minor ? 0 : savedTheme())
+  function applyTheme(value:number) {
+    setTheme(value)
+    if (!minor) {
+      try { localStorage.setItem('pulse-theme', String(value)) } catch { /* Только в этой вкладке */ }
+    }
+    setGift(false)
+  }
   const first = minor ? {text:'Что тебе нравится делать? Расскажи об одном занятии.',mine:false} : greeting
   const [messages,setMessages] = useState([first])
   const [text,setText] = useState('')
@@ -176,13 +186,19 @@ function Conversation({minor}:{minor:boolean}) {
 
   return <>
     <main>
-      <section className="chat">
+      <section className="chat" style={{'--accent':themes[theme][1]} as React.CSSProperties}>
         <h1>Карьерный помощник</h1>
         {roles.length > 0 && <a className="jump" href="#trajectory">К карте развития ↓</a>}
         <div id="log" ref={log} role="log" tabIndex={0} aria-label="История беседы">{messages.map((m,i) =>
           <p key={i} className={m.mine ? 'mine' : ''}>
             {!m.mine && <strong>{i ? m.text.split('\n')[0] : 'Пульс'}</strong>}
             {m.mine || !i ? m.text : m.text.slice(m.text.indexOf('\n')+1)}</p>)}</div>
+        {roles.length > 0 && !expired && <button className="reward" disabled={busy || voice.blocked}
+          onClick={() => setGift(true)} aria-haspopup="dialog">
+          <span aria-hidden="true">🎁</span>Открыть подарок · Цвет чата <span aria-hidden="true">→</span>
+        </button>}
+        {gift && <Gift paused={paused} close={() => setGift(false)} apply={applyTheme}
+          color={matchTheme(messages.filter(m => m.mine).map(m => m.text), roles.map(h => h.role.title))}/>}
         <p id="privacy" className="hint">{minor ? 'Не пиши имя, контакты и сведения о здоровье.' :
           'Не указывайте имя, контакты и сведения о здоровье. При диктовке браузер может передавать звук сервису распознавания.'}</p>
         <form onSubmit={e => {e.preventDefault(); send()}}>
