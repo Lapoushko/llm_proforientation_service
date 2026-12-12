@@ -66,12 +66,12 @@ def test_only_courses_restricts_search_and_rejects_stray_model_choice(monkeypatc
         result = client.post(CHAT, json={"message": "Только курсы"}).json()
         assert calls[-1] == ["course"]
         assert [x["type"] for x in model.inputs[-1]["materials"]] == ["course"]
-        assert result["status"] == "insufficient_catalog"
+        assert result["status"] == "clarify"
         assert client.post(CHAT, json={"message": "Только статьи и курсы"}).json()["status"] == "ready"
         assert set(calls[-1]) == {"course", "article"}
         client.post(CHAT, json={"message": "Хочу только стать аналитиком"})
         assert "course" in calls[-1]
-        assert client.post(CHAT, json={"message": "Только вакансии"}).json()["status"] == "insufficient_catalog"
+        assert client.post(CHAT, json={"message": "Только вакансии"}).json()["status"] == "clarify"
 
 
 def test_blank_steps_are_removed_before_ready():
@@ -87,7 +87,7 @@ def test_blank_steps_are_removed_before_ready():
         assert len(h["steps"]) == 1 and h["steps"][0]["why"].strip()
         step["skill"] = " "
         result = client.post(CHAT, json={"message": "SQL"}).json()
-        assert result["status"] == "insufficient_catalog" and not result["hypotheses"]
+        assert result["status"] == "clarify" and not result["hypotheses"]
 
 
 def test_explore_before_recommending_and_accept_direct_requests():
@@ -145,7 +145,7 @@ def test_missing_then_refine_without_repeating_stale_search(monkeypatch):
     monkeypatch.setattr(demo, "search_catalog", track)
     with TestClient(create_app(model=model, catalog=demo)) as client:
         first = client.post(CHAT, json={"message": "Астрономия"}).json()
-        assert first["status"] == "insufficient_catalog" and "?" in first["message"]
+        assert first["status"] == "clarify" and "?" in first["message"]
         session = {"session_id": first["session_id"]}
         for reply in ("Не знаю", "астрономия!"):
             result = client.post(CHAT, json={**session, "message": reply}).json()
@@ -155,3 +155,51 @@ def test_missing_then_refine_without_repeating_stale_search(monkeypatch):
         result = client.post(CHAT, json={**session, "message": detail}).json()
         assert result["status"] == "ready" and result["session_id"] == first["session_id"]
         assert calls[2:] == [detail, detail]
+
+
+def test_two_questions_then_limit_with_social_pause_and_new_topic(monkeypatch):
+    model = ready_model()
+    calls = []
+
+    def empty(query, types, limit):
+        calls.append((query, types))
+        return []
+
+    monkeypatch.setattr(demo, "search_catalog", empty)
+    with TestClient(create_app(model=model, catalog=demo)) as client:
+        first = client.post(CHAT, json={"message": "Только курсы по астрономии"}).json()
+        sid = first["session_id"]
+
+        def send(message):
+            return client.post(CHAT, json={"message": message, "session_id": sid}).json()
+
+        send("Спасибо")
+        second = send("Изучать звёзды")
+        for result in (first, second):
+            assert result["status"] == "clarify" and not result["hypotheses"]
+            assert result["message"].count("?") == 1
+            assert "каталог" not in result["message"].lower()
+        assert first["message"] != second["message"]
+        assert calls[-1] == ("Изучать звёзды", ["course"])
+        final = send("Не знаю")
+        assert final["status"] == "insufficient_catalog" and "?" not in final["message"]
+        assert len(calls) == 4 and not model.inputs
+        new = send("Я передумал, теперь хочу заниматься рисованием")
+        assert new["status"] == "clarify" and len(calls[-1][1]) > 1
+
+
+def test_useful_detail_can_finish_before_second_question():
+    model = ready_model()
+    valid = model.decision
+    model.decision = dict(status="insufficient_catalog", message="", hypotheses=[])
+    with TestClient(create_app(model=model, catalog=demo)) as client:
+        first = client.post(CHAT, json={"message": "Хочу подобрать профессию"}).json()
+        assert first["status"] == "clarify"
+        model.decision = valid
+        ready = client.post(CHAT, json={"message": "Мне интересны SQL и VBA",
+                                        "session_id": first["session_id"]}).json()
+        assert ready["status"] == "ready" and len(ready["hypotheses"]) == 2
+        model.decision = dict(status="insufficient_catalog", message="", hypotheses=[])
+        again = client.post(CHAT, json={"message": "Поищи другие направления",
+                                        "session_id": first["session_id"]}).json()
+        assert again["message"] == first["message"]

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Пульс · Аналитика диалогов</title><link rel="stylesheet" href="/admin/analytics/assets/style.css"></head>
+<body>
+<header><div class="wrap top"><div class="logo"><svg viewBox="0 0 38 38" aria-hidden="true"><rect width="38" height="38" rx="12" fill="#0865f5"/><path d="M5 20h7l4-11 6 20 4-12 2 3h5" stroke="white" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>пульс</div><span class="context">Панель управления</span>
+<div class="spacer"></div><a href="/" class="chat" data-icon="chat">Открыть чат</a>
+<form method="post" action="/admin/analytics/session"><button name="logout" value="1" data-icon="exit">Выйти</button></form></div></header>
+<main class="wrap">
+<section class="title"><div><h1>Аналитика диалогов</h1><div class="stamp"><i></i><span id="stamp" aria-live="polite">Запрашиваем данные…</span></div></div>
+<div class="toolbar"><div class="period" role="group" aria-label="Период">
+<button data-days="1" aria-pressed="true">Сегодня</button><button data-days="7">7 дней</button><button data-days="30">30 дней</button></div>
+<button id="range" data-icon="calendar" aria-expanded="false">Период</button>
+<button id="reload" aria-label="Обновить данные" title="Обновить данные" data-icon="reload"></button>
+<form id="custom" class="panel" hidden><label>С<input type="date" required id="start"></label><label>По<input type="date" required id="end"></label><button class="primary">Применить</button></form>
+</div></section>
+<div id="error" class="warn" role="alert" hidden></div>
+<div id="content" hidden>
+<section id="kpis" aria-label="Основные показатели"></section>
+<div class="layout">
+<section class="panel trends"><div class="row"><h2>Динамика диалогов</h2><span id="interval" class="tag"></span></div>
+<div id="legend"><button data-line="0" aria-pressed="true">Диалоги</button><button data-line="1" aria-pressed="true">Карты</button></div>
+<div id="plot" tabindex="0" role="group" aria-label="Динамика. Наведите указатель или используйте стрелки влево и вправо"></div>
+<div class="note">Карты отнесены к дате начала диалога</div></section>
+<section class="panel"><div class="row"><h2>Воронка прохождения</h2><span id="fhelp"></span></div><div id="funnel"></div></section>
+</div>
+<div class="lower">
+<section class="panel"><div class="row"><h2>Без карты</h2><span id="shelp"></span></div><div id="stages"></div></section>
+<section class="panel"><div class="row"><h2>Эффективность</h2><span id="ehelp"></span></div><div id="eff"></div></section>
+<section class="panel"><div class="row"><h2><span class="spark" data-icon="spark"></span>GigaChat</h2><span id="ghelp"></span></div><div id="giga"></div></section>
+</div>
+<footer>Пульс для студентов <span>Часовой пояс Екатеринбурга · UTC+5</span></footer></div></main>
+<script src="/admin/analytics/assets/dashboard.js" type="module"></script></body></html>

@@ -1,26 +1,46 @@
 """Точка подключения backend через CAREER_CATALOG_MODULE=catalog_rag."""
 
-import atexit
+import weakref
 import os
 from pathlib import Path
 from threading import Lock
+from uuid import uuid4
 
 from .search import Catalog
 from .storage import DEFAULT_DB, load
 
 _catalog = None
 _lock = Lock()
+_revision = None
+
+
+def _version():
+    if os.getenv("CAREER_CATALOG_STORAGE", "sqlite") == "pangolin":
+        from .pangolin import connect
+        with connect() as db:
+            return ("pangolin", db.execute("SELECT revision FROM career_rag.catalog LIMIT 1").fetchone())
+    db = Path(os.getenv("CAREER_CATALOG_DB", DEFAULT_DB))
+    stat = db.stat()
+    return str(db), stat.st_ino, stat.st_size, stat.st_mtime_ns
+
+
+def snapshot():
+    """Pin a coherent catalog for search, validation and map lookup within one turn."""
+    return _current()
 
 
 def _current() -> Catalog:
-    global _catalog
+    global _catalog, _revision
     with _lock:
-        if _catalog is None:
+        version = _version()
+        if _catalog is None or version != _revision:
             storage = os.getenv("CAREER_CATALOG_STORAGE", "sqlite")
             if storage == "pangolin":
                 from .pangolin import open_catalog
 
                 _catalog = open_catalog()
+                _catalog.catalog_version = uuid4().hex
+                _revision = version
                 return _catalog
             if storage != "sqlite":
                 raise ValueError("CAREER_CATALOG_STORAGE ожидает sqlite или pangolin")
@@ -38,7 +58,7 @@ def _current() -> Catalog:
                 except Exception:
                     provider.close()
                     raise
-                atexit.register(provider.close)
+                weakref.finalize(ranker, provider.close)
             elif mode != "local":
                 raise ValueError("CAREER_EMBEDDINGS_PROVIDER ожидает local или gigachat")
             elif model := os.getenv("CAREER_CATALOG_MODEL"):
@@ -46,6 +66,8 @@ def _current() -> Catalog:
 
                 ranker = VectorRanker(items, model)
             _catalog = Catalog(items, ranker)
+            _catalog.catalog_version = uuid4().hex
+            _revision = version
         return _catalog
 
 

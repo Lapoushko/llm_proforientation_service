@@ -8,6 +8,9 @@
         Referrer-Policy no-referrer
         X-Frame-Options DENY
     }
+    handle /admin/analytics* {
+        reverse_proxy backend:8000
+    }
     handle /api/v1/* {
         request_body {
             max_size 2MB

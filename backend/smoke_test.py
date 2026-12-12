@@ -52,7 +52,7 @@ def smoke():
         assert client.post(endpoint, json=followup).json()["status"] == "clarify"
         model.allow = True
         model.decision["hypotheses"][0]["steps"][0]["item_id"] = "invented-id"
-        assert client.post(endpoint, json=followup).json()["status"] == "insufficient_catalog"
+        assert client.post(endpoint, json=followup).json()["status"] == "clarify"
         model.fail = True
         failed = client.post(endpoint, json={**followup, "message": "Интересен ещё и Python"})
         assert failed.status_code == 503 and failed.json()["error"]["code"] == "provider_unavailable"

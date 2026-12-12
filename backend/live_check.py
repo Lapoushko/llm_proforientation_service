@@ -42,7 +42,7 @@ def main():
                     if card.status_code != 200 or card.json()["title"] != item["title"]:
                         raise SystemExit("Карточка не совпадает с рекомендацией")
                     print("  ", item["title"])
-    if statuses != ["clarify", "ready", "insufficient_catalog"]:
+    if statuses != ["clarify", "ready", "clarify"]:
         raise SystemExit(f"Проверьте состояния диалога: {statuses}")
 
 

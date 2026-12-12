@@ -5,23 +5,27 @@ import os
 import re
 import time
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from importlib import import_module
 from pathlib import Path
-
-from dotenv import load_dotenv
 from uuid import uuid4
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
 
-from . import demo, metrics, next_step, observability
+from . import admin, demo, metrics, next_step, observability
 from .observability import event
+from .quick_replies import choose
+from .analytics import SQLiteStorage, Snapshot, persist
+from .context import update_profile
+from .search_cache import SearchCache, Searches
 from .catalog import CatalogRecord
-from .dialog import answer, redact
+from .dialog import Refinement, answer, redact
 from .gigachat import GigaChat, ProviderUnavailable
 
 load_dotenv(Path(__file__).with_name('.env'), interpolate=False, encoding='utf-8-sig')
@@ -47,12 +51,15 @@ class ChatRequest(BaseModel):
 @dataclass
 class Session:
     profile: dict
+    analytics: Snapshot = field(default_factory=Snapshot)
+    scope: str = field(default_factory=lambda: uuid4().hex)
     cohort: int = field(default_factory=lambda: metrics.hour())
     created: float = field(default_factory=time.monotonic)
     turns: int = 0
     mapped: bool = False
     history: list = field(default_factory=list)
     last_map: list = field(default_factory=list)
+    refinement: Refinement = field(default_factory=Refinement)
     updated: float = field(default_factory=time.monotonic)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -65,7 +72,7 @@ def unavailable():
     return error(503, "provider_unavailable", "Сервис временно недоступен. Попробуйте ещё раз.")
 
 
-def create_app(*, model=None, catalog=None, demo_enabled=None):
+def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     if demo_enabled is None:
         demo_enabled = os.getenv("CAREER_DEMO_MODE") == "1"
     if catalog is None:
@@ -91,6 +98,9 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
     observability.configure()
     metrics.install(app)
     next_step.install(app, demo_enabled)
+    store = analytics if analytics is not None else SQLiteStorage()
+    admin.install(app, store, SESSION_TTL)
+    cache = SearchCache()
     contract = Path(__file__).resolve().parents[1] / "API-CONTRACT.json"
     schema = json.loads(contract.read_text(encoding="utf-8"))
     # Swagger requests should follow the host and port serving this instance.
@@ -175,34 +185,58 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
                 return error(404, "session_not_found", "Начните новую сессию.")
 
         message = redact(request.message)
+        searches = Searches()
+        issued = False
+        local = None
         phase = "queue"
         outcome = "cancelled"
         try:
             async with asyncio.timeout(TURN_TIMEOUT), session.lock:
                 async with active_turns:
                     phase = "dialog"
-                    if catalog is None:
-                        raise ProviderUnavailable("Catalog not configured")
-                    changing = CHANGE_TOPIC.search(message)
-                    history = [] if changing else session.history
-                    profile = session.profile
-                    if changing:
-                        profile = {k: v for k, v in profile.items() if k != "interests"}
-                    status, reply, hypotheses = await answer(
-                        app.state.model, catalog, history, message, profile,
-                        [] if changing else session.last_map,
-                    )
+                    local = choose(message, previous=session.history[-1]["assistant"] if session.history else None,
+                                   has_map=bool(session.last_map))
+                    if local:
+                        # A fresh ready response would reset the student's checklist.
+                        _, reply = local
+                        status, hypotheses = "clarify", []
+                        history = session.history
+                    else:
+                        if catalog is None:
+                            raise ProviderUnavailable("Catalog not configured")
+                        changing = CHANGE_TOPIC.search(message)
+                        profile, revised = update_profile(session.profile, message, bool(changing))
+                        history = [] if revised else session.history
+                        scope = uuid4().hex if profile != session.profile or revised else session.scope
+                        refinement = Refinement() if revised else session.refinement
+                        status, reply, hypotheses = await answer(
+                            app.state.model, catalog, history, message, profile,
+                            [] if revised else session.last_map,
+                            cache=cache, scope=scope, searches=searches, refinement=refinement,
+                        )
+                        if status == "insufficient_catalog":
+                            session.refinement, status, reply = refinement.ask(message, reply, profile)
+                        else:
+                            session.refinement = Refinement()
                 if not session.turns:
                     metrics.count("sessions", at=session.cohort)
                     if session.profile:
                         metrics.count("demo_sessions", at=session.cohort)
                 session.turns += 1
-                metrics.count("chat." + status)
-                if changing:
-                    metrics.count("topic_changes")
-                    session.last_map = []
+                if local:
+                    metrics.count("chat.quick_replies")
+                    if status == "clarify":
+                        metrics.count("chat.clarify")
+                else:
+                    metrics.count("chat." + status)
+                    if changing:
+                        metrics.count("topic_changes")
+                    if revised:
+                        session.last_map = []
                     session.profile = profile
-                if status == "ready":
+                    session.scope = scope
+                    issued = status == "ready" and bool(hypotheses)
+                if issued:
                     if not session.mapped:
                         session.mapped = True
                         metrics.count("first_map", at=session.cohort)
@@ -232,8 +266,14 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
             raise
         finally:
             event("chat.turn", outcome=outcome, duration_ms=round(1000 * (time.monotonic() - now)))
+            # No await between increment and copy. Late writes cannot roll back counters.
+            session.analytics.record(outcome, session.profile, searches, issued,
+                                     quick=bool(local) and outcome in ("ready", "clarify"))
+            if not local and outcome == "clarify" and session.refinement.messages:
+                session.analytics.stage = "refine"
             if first_turn and not session.history:
                 sessions.pop(session_id, None)
+            await run_in_threadpool(persist, store, replace(session.analytics))
 
         result = {"session_id": session_id, "status": status, "message": reply, "hypotheses": hypotheses}
         if status == "ready":

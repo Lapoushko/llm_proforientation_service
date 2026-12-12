@@ -1,7 +1,7 @@
 """Публикация снимка в Pangolin и точный поиск по косинусному расстоянию."""
 
 import argparse
-import atexit
+import weakref
 import json
 import os
 from pathlib import Path
@@ -85,8 +85,9 @@ def open_catalog():
            for (key, _, model, version), item in zip(rows, items)):
         provider.close()
         raise EmbeddingError("Модель или версия каталога не совпадает")
-    atexit.register(provider.close)
-    return Catalog(items, PangolinRanker(provider, revision, {item.id for item in items}))
+    ranker = PangolinRanker(provider, revision, {item.id for item in items})
+    weakref.finalize(ranker, provider.close)
+    return Catalog(items, ranker)
 
 
 def main():
