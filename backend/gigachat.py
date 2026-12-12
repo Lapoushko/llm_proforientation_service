@@ -8,6 +8,8 @@ from uuid import uuid4
 
 import httpx
 
+from .metrics import count, usage
+
 log = logging.getLogger("uvicorn.error")
 
 
@@ -74,6 +76,8 @@ class GigaChat:
                 stage = "oauth"
                 token = await self._authorize()
                 stage = "decision" if isinstance(data, dict) and "history" in data else "review"
+                started = time.perf_counter()
+                count("llm." + stage + ".requests")
                 response = await self.client.post(
                     "https://api.giga.chat/v1/chat/completions",
                     headers={"Authorization": f"Bearer {token}"},
@@ -84,6 +88,8 @@ class GigaChat:
                         "max_tokens": 520 if isinstance(data, dict) and "history" in data else 32,
                     },
                 )
+                count("llm." + stage + ".ms", round((time.perf_counter() - started) * 1000))
+                count(f"llm.{stage}.http.{response.status_code}")
                 if response.status_code == 401 and attempt == 0:
                     log.warning("gigachat retry=refresh_token")
                     async with self.lock:
@@ -91,7 +97,9 @@ class GigaChat:
                             self.expires = 0
                     continue
                 response.raise_for_status()
-                content = response.json()["choices"][0]["message"]["content"].strip()
+                payload = response.json()
+                usage(stage, payload.get("usage"))
+                content = payload["choices"][0]["message"]["content"].strip()
                 if content.startswith("```") and content.endswith("```"):
                     content = content.partition("\n")[2][:-3].strip()
                 try:
@@ -105,5 +113,6 @@ class GigaChat:
                     raise InvalidModelOutput("Invalid model JSON") from None
         except (httpx.HTTPError, ValueError, KeyError, IndexError, AttributeError, TypeError) as exc:
             code = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else 0
+            count("llm." + stage + ".errors")
             log.warning("gigachat stage=%s error=%s http=%d", stage, type(exc).__name__, code)
             raise ProviderUnavailable("GigaChat request or response failed") from None

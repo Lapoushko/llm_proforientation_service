@@ -16,6 +16,211 @@
     }
   ],
   "paths": {
+    "/api/v1/metrics": {
+      "get": {
+        "operationId": "metrics",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "hours",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1,
+                24,
+                168,
+                720
+              ],
+              "default": 24
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Metrics-Key",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only for private dashboard"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Hourly aggregates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "hours",
+                    "sessions",
+                    "messages",
+                    "maps",
+                    "converted",
+                    "roles",
+                    "steps",
+                    "start",
+                    "conversion"
+                  ],
+                  "properties": {
+                    "hours": {
+                      "type": "integer"
+                    },
+                    "sessions": {
+                      "type": "integer"
+                    },
+                    "messages": {
+                      "type": "integer"
+                    },
+                    "maps": {
+                      "type": "integer"
+                    },
+                    "converted": {
+                      "type": "integer"
+                    },
+                    "roles": {
+                      "type": "integer"
+                    },
+                    "steps": {
+                      "type": "integer"
+                    },
+                    "start": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "conversion": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "counters": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer"
+                      }
+                    },
+                    "hourly": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "hour": {
+                            "type": "string"
+                          },
+                          "counters": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "avg_chat_ms": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "avg_turns_to_map": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "avg_seconds_to_map": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "error_rate": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid key"
+          },
+          "400": {
+            "description": "Invalid hours"
+          }
+        }
+      }
+    },
+    "/api/v1/metrics/events": {
+      "post": {
+        "operationId": "recordEvents",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "events"
+                ],
+                "properties": {
+                  "events": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "visit",
+                        "chat_open",
+                        "reset",
+                        "map_view",
+                        "card_open",
+                        "platform_click",
+                        "role_select",
+                        "role_unselect",
+                        "gift_open",
+                        "theme_apply",
+                        "voice_browser_start",
+                        "voice_browser_success",
+                        "voice_browser_error",
+                        "voice_server_start",
+                        "voice_server_success",
+                        "voice_server_error",
+                        "voice_cancel",
+                        "feedback_up",
+                        "feedback_down",
+                        "export_error",
+                        "export_pdf",
+                        "export_docx",
+                        "export_pptx",
+                        "export_csv",
+                        "export_xlsx"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Accepted"
+          },
+          "429": {
+            "description": "Too many batches"
+          },
+          "400": {
+            "description": "Invalid events"
+          }
+        }
+      }
+    },
     "/api/v1/chat": {
       "post": {
         "operationId": "chat",

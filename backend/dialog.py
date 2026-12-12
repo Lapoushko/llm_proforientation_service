@@ -5,6 +5,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from time import perf_counter
+
+from .metrics import count
 from .catalog import CatalogRecord, STEP_TYPES
 from .gigachat import InvalidModelOutput, ProviderUnavailable
 
@@ -255,14 +258,23 @@ async def answer(model, catalog, history, message, profile, last_map=()):
             discussion = discuss_role(message, previous)
             if discussion and (not history or history[-1]["assistant"] != discussion):
                 return "clarify", discussion, []
+        search_start = perf_counter()
         roles = [] if explore else await run_in_threadpool(catalog.search_catalog, query, ["role"], 8)
         steps = [] if explore else await run_in_threadpool(catalog.search_catalog, query, types, 18)
+        if not explore:
+            count("rag.ms", round((perf_counter() - search_start) * 1000))
+            count("rag.searches")
+            count("rag.roles", len(roles))
+            count("rag.materials", len(steps))
+            if not roles and not steps:
+                count("rag.empty")
         records = [*roles, *steps]
         candidates = {
             record.id: record for raw in records
             if (record := CatalogRecord.model_validate(raw)).type in ["role", *types]
         }
     except Exception:
+        count("rag.errors")
         log.warning("catalog failure=search")
         raise ProviderUnavailable("Catalog search unavailable") from None
 
@@ -291,12 +303,14 @@ async def answer(model, catalog, history, message, profile, last_map=()):
             decision = Decision.model_validate(await model.complete(prompt, model_input))
             break
         except (ValidationError, InvalidModelOutput):
+            count("llm.invalid_decision")
             if explore:
                 return "clarify", next_question(history, message), []
             if attempt:
                 if re.search(r"предлож|подбер|порекомендуй", message, re.I):
                     decision = matched_plan(message, candidates)
                     if decision:
+                        count("llm.fallback")
                         break
                 raise ProviderUnavailable("Invalid GigaChat decision") from None
             log.warning("chat retry=invalid_decision")
@@ -320,6 +334,8 @@ async def answer(model, catalog, history, message, profile, last_map=()):
         return "clarify", next_question(history, message), []
 
     hypotheses, dropped = await run_in_threadpool(resolve_hypotheses, decision, candidates, catalog)
+    if dropped:
+        count("rag.unconfirmed")
     if len(hypotheses) < 2:
         return missing(history)
     free_text = [
@@ -340,7 +356,10 @@ async def answer(model, catalog, history, message, profile, last_map=()):
 
 async def allowed(model, content):
     try:
-        return Review.model_validate(await model.complete(REVIEW, content)).allow
+        approved = Review.model_validate(await model.complete(REVIEW, content)).allow
+        if not approved:
+            count("llm.review.blocked")
+        return approved
     except ValidationError:
         raise ProviderUnavailable("Invalid moderation response") from None
 

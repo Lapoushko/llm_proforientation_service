@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import demo
+from . import demo, metrics
 from .catalog import CatalogRecord
 from .dialog import answer, redact
 from .gigachat import GigaChat, ProviderUnavailable
@@ -47,6 +47,10 @@ class ChatRequest(BaseModel):
 @dataclass
 class Session:
     profile: dict
+    cohort: int = field(default_factory=lambda: metrics.hour())
+    created: float = field(default_factory=time.monotonic)
+    turns: int = 0
+    mapped: bool = False
     history: list = field(default_factory=list)
     last_map: list = field(default_factory=list)
     updated: float = field(default_factory=time.monotonic)
@@ -77,10 +81,12 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
         try:
             yield
         finally:
+            app.state.metrics.db.close()
             if model is None:
                 await app.state.model.close()
 
     app = FastAPI(title="Пульс для студентов", lifespan=lifespan)
+    metrics.install(app)
     contract = Path(__file__).resolve().parents[1] / "API-CONTRACT.json"
     schema = json.loads(contract.read_text(encoding="utf-8"))
     # Swagger requests should follow the host and port serving this instance.
@@ -92,7 +98,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
     origins = os.getenv("CAREER_UI_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
     app.add_middleware(
         CORSMiddleware, allow_origins=[origin.strip() for origin in origins.split(",") if origin.strip()],
-        allow_methods=["POST", "GET"], allow_headers=["Content-Type"],
+        allow_methods=["POST", "GET"], allow_headers=["Content-Type", "X-Metrics-Key"],
     )
 
     @app.exception_handler(RequestValidationError)
@@ -129,6 +135,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
                 if card.id != item_id:
                     log.warning("catalog failure=id_mismatch")
                     return unavailable()
+                metrics.count("catalog.type." + card.type)
                 return card
         except Exception:
             log.warning("catalog failure=lookup")
@@ -179,10 +186,29 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
                         app.state.model, catalog, history, message, profile,
                         [] if changing else session.last_map,
                     )
+                if not session.turns:
+                    metrics.count("sessions", at=session.cohort)
+                    if session.profile:
+                        metrics.count("demo_sessions", at=session.cohort)
+                session.turns += 1
+                metrics.count("chat." + status)
                 if changing:
+                    metrics.count("topic_changes")
                     session.last_map = []
                     session.profile = profile
                 if status == "ready":
+                    if not session.mapped:
+                        session.mapped = True
+                        metrics.count("first_map", at=session.cohort)
+                        metrics.count("turns_to_map", session.turns, at=session.cohort)
+                        metrics.count("ms_to_map", round(1000 * (time.monotonic() - session.created)), at=session.cohort)
+                    metrics.count("roles", len(hypotheses))
+                    for h in hypotheses:
+                        metrics.count("role." + h["role"]["id"])
+                        metrics.count("steps", len(h["steps"]))
+                        metrics.count("skill_gaps", len(h["skill_gaps"]))
+                        for step in h["steps"]:
+                            metrics.count("link." + step["item"]["link_kind"])
                     session.last_map = [
                         [h["role"]["id"], *[step["item"]["id"] for step in h["steps"]]]
                         for h in hypotheses
@@ -192,6 +218,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
                 outcome = status
         except (TimeoutError, ProviderUnavailable) as exc:
             outcome = "timeout" if isinstance(exc, TimeoutError) else "unavailable"
+            metrics.count("chat." + outcome)
             log.warning("chat failure=%s phase=%s", outcome, phase)
             return unavailable()
         finally:
