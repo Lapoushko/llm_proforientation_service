@@ -1,8 +1,9 @@
-import {useEffect, useRef, useState} from 'react'
+import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {chat, details, labels, mock, ApiError, type Entry, type Hypothesis} from './api'
+import {chat, details, labels, ApiError, type Entry, type Hypothesis} from './api'
 import {Description} from './Description'
 import './style.css'
+import {useVoice} from './voice'
 
 function Orbit() {
   const paths = [
@@ -13,7 +14,7 @@ function Orbit() {
   ]
   return <div className="orbit">
     <div className="rings" aria-hidden="true">
-      {paths.map((d,i) => <span key={i}><svg viewBox="0 0 24 24"><path d={d}/></svg></span>)}
+      {paths.map((d,i) => <div className="track" key={i}><span><svg viewBox="0 0 24 24"><path d={d}/></svg></span></div>)}
     </div>
     <div className="intro"><h2>Карта развития</h2>
       <p>Расскажите о себе в чате, чтобы увидеть подходящие роли и первые шаги.</p></div>
@@ -21,7 +22,7 @@ function Orbit() {
 }
 
 const greeting = {text:'Какие задачи вам нравятся? Расскажите, что уже пробовали и чему хотите научиться.', mine:false}
-const example = 'С чего начать?'
+const useSample = new URLSearchParams(location.search).get('profile') === 'partial-data-profile'
 
 function Card({cardId, close}: {cardId:string; close:()=>void}) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -76,8 +77,9 @@ function Trajectory({roles}: {roles:Hypothesis[]}) {
 function App() {
   const [messages,setMessages] = useState([greeting])
   const [text,setText] = useState('')
+  const voice = useVoice(words => setText(prev => [prev.trimEnd(), words].filter(Boolean).join(' ').slice(0,4000)))
   const [session,setSession] = useState('')
-  const [demo,setDemo] = useState(false)
+  const [demo,setDemo] = useState(useSample)
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState<ApiError>()
   const expired = error?.code === 'session_not_found'
@@ -85,6 +87,17 @@ function App() {
   const log = useRef<HTMLDivElement>(null)
   const lock = useRef(false)
   const input = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    const field = input.current
+    if (!field || CSS.supports('field-sizing', 'content')) return
+    const resize = () => {
+      field.style.height = 'auto'
+      field.style.height = field.scrollHeight + 'px'
+    }
+    resize()
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [text])
   useEffect(() => {
     const node = log.current
     if (!node) return
@@ -97,24 +110,25 @@ function App() {
     if (!busy) input.current?.focus({preventScroll:true})
   }, [busy])
 
-  function reset(isDemo = false) {
+  function reset() {
+    voice.clear()
     setSession('')
     setMessages([greeting])
     setRoles([])
     setError(undefined)
-    setDemo(isDemo)
-    setText(isDemo ? example : '')
+    setDemo(false)
+    setText('')
   }
 
-  async function send(startDemo = false) {
-    const message = startDemo ? example : text.trim()
-    if (!message || lock.current || (expired && !startDemo)) return
+  async function send() {
+    const message = text.trim()
+    if (!message || lock.current || voice.listening || expired) return
+    voice.clear()
     lock.current = true
-    if (startDemo) reset(true)
     setBusy(true)
     setError(undefined)
     try {
-      const reply = await chat(message, startDemo ? '' : session, startDemo || demo)
+      const reply = await chat(message, session, demo)
       setSession(reply.session_id)
       setMessages(prev => [...prev, {text:message,mine:true},
         {text:labels[reply.status] + '\n' + reply.message,mine:false}])
@@ -131,12 +145,12 @@ function App() {
   return <>
     <header>
       <div className="brand">пульс<small>для студентов</small></div>
-      <span>{mock ? 'Демо · синтетические данные' : demo ? 'Синтетический профиль' : 'Работа с API'}</span>
+
       <button id="reset" disabled={busy} onClick={() => reset()}>Новая беседа</button>
     </header>
     <main>
       <section className="chat">
-        <h1>Карьерный<br/>помощник</h1>
+        <h1>Карьерный помощник</h1>
         {roles.length > 0 && <a className="jump" href="#trajectory">К карте развития ↓</a>}
         <div id="log" ref={log} role="log">{messages.map((m,i) =>
           <p key={i} className={m.mine ? 'mine' : ''}>
@@ -152,8 +166,19 @@ function App() {
               }
             }}/>
           <footer>
-            <button type="button" disabled={busy} id="demo" onClick={() => send(true)}>начать демо</button>
-            <button disabled={busy || expired || !text.trim()} className="primary">отправить →</button>
+            <span className="voice-status" role="status">{voice.listening ? 'Слушаю…' : voice.notice}</span>
+            <button type="button" className="mic" disabled={busy || expired}
+              aria-pressed={voice.listening} aria-label={voice.listening ? 'Остановить запись' : 'Голосовой ввод'}
+              onClick={voice.toggle}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                {voice.listening ? <rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/> :
+                  <><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></>}
+              </svg>
+            </button>
+            <button disabled={busy || expired || voice.listening || !text.trim()} className="primary"
+              aria-busy={busy} aria-label={busy ? 'Ждём ответ' : 'Отправить'}>
+              {!busy && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>}
+            </button>
           </footer>
         </form>
         <p id="status" role="status">{busy ? 'Ждём ответ…' : error &&

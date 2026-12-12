@@ -35,9 +35,43 @@ try:
                 break
             except Exception:
                 time.sleep(0.1)
-        page.goto("http://127.0.0.1:5187/")
+        page.goto("http://127.0.0.1:5187/?profile=partial-data-profile")
+        assert page.locator("button").filter(has_text="демо").count() == 0
+        assert page.locator("h1").evaluate("e => getComputedStyle(e).fontSize") == "32px"
+        tracks = page.locator(".track")
+        assert tracks.count() == 4
+        page.wait_for_function("getComputedStyle(document.querySelector('.rings')).opacity === '1'")
+        assert tracks.first.evaluate("e => getComputedStyle(e).animationPlayState") == "running"
+        page.emulate_media(reduced_motion="reduce")
+        assert tracks.first.evaluate("e => getComputedStyle(e).animationPlayState") == "paused"
+        page.emulate_media(reduced_motion="no-preference")
+        page.wait_for_function("getComputedStyle(document.querySelector('.rings')).opacity === '1'")
+        field = page.locator("textarea")
+        initial = field.bounding_box()["height"]
+        assert field.evaluate("e => getComputedStyle(e).resize") == "none"
+        field.fill("Строка\n" * 6)
+        assert field.bounding_box()["height"] > initial
+        field.fill("Текст " * 400)
+        assert field.evaluate("e => e.scrollHeight > e.clientHeight && e.clientHeight <= 240")
+        field.fill("")
+        assert field.bounding_box()["height"] == initial
         page.screenshot(path="start.png", full_page=True)
-        page.click("#demo")
+        page.add_init_script("""window.SpeechRecognition = class {
+            start(){window.testMic=this}
+            stop(){this.onresult({results:[[{transcript:'текст'}]]});this.onend()}
+            abort(){this.onend()}
+        }""")
+        page.reload()
+        page.fill("textarea", "Мой")
+        page.click(".mic")
+        assert page.is_disabled(".primary")
+        page.click(".mic")
+        assert page.input_value("textarea") == "Мой текст" and not posts
+        page.click(".mic")
+        page.evaluate("testMic.onerror({error:'not-allowed'}); testMic.onend()")
+        page.wait_for_selector("text=Разрешите доступ к микрофону в браузере.")
+        page.fill("textarea", "С чего начать?")
+        page.click(".primary")
         page.wait_for_selector("text=Уточнение")
         assert posts[0] == {"message":"С чего начать?", "demo_profile_id":"partial-data-profile"}
         message = "В Excel я анализировал опрос студентов о выборе курсов."
@@ -108,6 +142,22 @@ try:
         assert posts[6] == {"message":"Привет"}
         page.set_viewport_size({"width":375,"height":800})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.locator("h1").evaluate("e => getComputedStyle(e).fontSize") == "22px"
+        for seconds in (0, 15, 50, 90, 130):
+            page.evaluate("""seconds => {
+                for (const a of document.querySelector('.rings').getAnimations({subtree:true}))
+                    a.currentTime = 1000 * (1 + seconds)
+            }""", seconds)
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            assert page.locator(".rings").evaluate("""rings => {
+                const box = rings.getBoundingClientRect()
+                const icon = rings.querySelector('.track:nth-child(4) span').getBoundingClientRect()
+                const line = getComputedStyle(rings, '::after')
+                const radius = box.width/2 - parseFloat(getComputedStyle(rings).borderWidth)
+                    - parseFloat(line.left) - parseFloat(line.borderWidth)/2
+                return Math.abs(Math.hypot(icon.x + icon.width/2 - box.x - box.width/2,
+                    icon.y + icon.height/2 - box.y - box.height/2) - radius) < 1
+            }""")
         browser.close()
         print("OK")
 finally:
