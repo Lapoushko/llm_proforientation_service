@@ -1,6 +1,6 @@
 .next-step{display:grid;grid-template-columns:1.35fr minmax(236px,1fr);gap:14px;margin:18px 0;padding:16px;border:1px solid #cbd9ef;border-radius:20px;overflow-wrap:anywhere}
 .next-step>*{min-width:0}
-.next-event h4{display:block;font-size:1.18em;line-height:1.22;margin:0 0 6px}
+.next-step h3,.next-event h4{display:block;font-size:1.18em;line-height:1.22;margin:0 0 6px}
 .next-step .progress{color:#0043a8;font-weight:600}
 .next-step ul{padding:0;margin:0;list-style:none}
 .next-step li{border-top:1px solid #d5deed;padding-top:10px;margin-top:8px;line-height:1.35}

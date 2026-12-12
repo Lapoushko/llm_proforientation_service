@@ -42,7 +42,8 @@ def check_next_step(browser, ready, clarify):
         page.click(".formats button:has-text('CSV')")
     assert marks.first.is_checked()
     assert page.inner_text(".sample-event") == "Пример"
-    assert not page.locator(".next-event b, .next-step h3").count()
+    assert not page.locator(".next-event b").count()
+    assert page.inner_text(".next-step h3") == "С чего начать?"
     assert marks.first.bounding_box()["width"] <= 11
     add = page.locator(".next-event button")
     with page.expect_download() as file:
