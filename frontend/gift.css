@@ -68,7 +68,7 @@ dialog.gift-dialog{width:100%;max-width:none;height:100dvh;max-height:none;margi
 .gift-dialog .winter{min-height:100dvh}
 body:has(.gift-dialog[open]){overflow:hidden}
 .winter button.back:hover{background:#ffffff30;color:white}
-.chat #log .mine,.chat .primary:enabled{background:var(--accent);color:white}
+.chat #log .mine,.chat .primary:enabled{background:var(--accent,var(--blue));color:white}
 .chat .reward{width:100%;text-align:left}
 .chat .reward:hover{color:#57310f;background:#ffedb7}
 .landscape svg{stroke:none}

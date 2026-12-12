@@ -46,6 +46,9 @@ try:
         assert tracks.first.evaluate("e => getComputedStyle(e).animationPlayState") == "paused"
         page.emulate_media(reduced_motion="no-preference")
         page.wait_for_function("getComputedStyle(document.querySelector('.rings')).opacity === '1'")
+        adult = page.get_by_role("button", name="Мне есть 18", exact=True)
+        assert adult.is_visible()
+        assert adult.evaluate("e => getComputedStyle(e).backgroundColor === 'rgb(0, 79, 196)'")
         page.locator("#minor").press("Enter")
         assert page.is_disabled("#accept") and not page.locator("textarea").count()
         page.locator("input[type=checkbox]").press("Space")
