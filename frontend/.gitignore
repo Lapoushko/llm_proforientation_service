@@ -2,3 +2,5 @@ node_modules/
 dist/
 .env*
 map.png
+start.png
+mobile.png

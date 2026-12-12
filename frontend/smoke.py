@@ -1,20 +1,29 @@
+import json
+import os
 import subprocess
 import time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).parent
+contract = json.loads((root.parent / "API-CONTRACT.json").read_text(encoding="utf8"))
+responses = contract["paths"]["/api/v1/chat"]["post"]["responses"]
+def example(status, name):
+    return responses[str(status)]["content"]["application/json"]["examples"][name]["value"]
+
 server = subprocess.Popen(["node", "node_modules/vite/bin/vite.js", "--mode", "mock", "--host", "127.0.0.1", "--port", "5187", "--strictPort"], cwd=root)
 try:
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="msedge")
+        browser = pw.chromium.launch(channel=os.getenv("BROWSER_CHANNEL", "msedge") or None)
         page = browser.new_page(viewport={"width":1280,"height":850})
         page.set_default_timeout(5000)
         posts = []
         def intercept(route):
             posts.append(route.request.post_data_json)
             if len(posts) == 2:
-                route.fulfill(status=503)
+                route.fulfill(status=503, json=example(503, "provider_unavailable"))
+            elif len(posts) == 5:
+                route.fulfill(status=404, json=example(404, "session_not_found"))
             else:
                 route.continue_()
         page.route("**/chat", intercept)
@@ -27,31 +36,50 @@ try:
             except Exception:
                 time.sleep(0.1)
         page.goto("http://127.0.0.1:5187/")
+        page.screenshot(path="start.png", full_page=True)
         page.click("#demo")
         page.wait_for_selector("text=Уточнение")
-        assert "demo_profile_id" in posts[0] and "session_id" not in posts[0]
+        assert posts[0] == {"message":"С чего начать?", "demo_profile_id":"partial-data-profile"}
         message = "В Excel я анализировал опрос студентов о выборе курсов."
         page.fill("textarea", message)
         page.click(".primary")
         page.wait_for_selector("text=Сообщение сохранено")
         assert page.input_value("textarea") == message
+        assert "Сервис временно недоступен" in page.inner_text("#status")
         page.click(".primary")
         page.wait_for_selector("#map article")
         assert posts[1] == posts[2] and "demo_profile_id" not in posts[2]
         assert page.locator("#map article").count() == 2
         page.screenshot(path="map.png", full_page=True)
-        page.locator("#map button").first.click()
-        page.wait_for_selector("text=Синтетический каталог")
-        page.click("#close")
+        page.set_viewport_size({"width":375,"height":812})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.wait_for_function("document.querySelector('#log').scrollTop > 0 && document.querySelector('#log').scrollTop + document.querySelector('#log').clientHeight >= document.querySelector('#log').scrollHeight - 1")
+        page.screenshot(path="mobile.png", full_page=True)
+        page.set_viewport_size({"width":1280,"height":850})
+        assert "Закрепить навык на практике" in page.inner_text("#map")
+        for selector, item_id in [("#map button", "role-1"), (".step button", "item-1")]:
+            with page.expect_response("**/api/v1/catalog/" + item_id) as response:
+                page.locator(selector).first.click()
+            assert response.value.status == 200
+            page.wait_for_selector("text=Синтетическая фикстура")
+            page.click("#close")
         page.fill("textarea", "Есть вакансии в Екатеринбурге?")
         page.click(".primary")
         page.wait_for_selector("text=В каталоге нет подходящего элемента")
         assert posts[3]["session_id"] == posts[1]["session_id"]
+        assert page.locator("#map article").count() == 0
+        page.fill("textarea", "Продолжим")
+        page.click(".primary")
+        page.click("text=Начать новую беседу с этим текстом")
+        assert page.input_value("textarea") == "Продолжим"
+        page.click(".primary")
+        page.wait_for_selector("text=Уточнение")
+        assert posts[5] == {"message":"Продолжим"}
         page.click("#reset")
         page.fill("textarea", "Привет")
         page.click(".primary")
         page.wait_for_selector("text=Уточнение")
-        assert posts[4] == {"message":"Привет"}
+        assert posts[6] == {"message":"Привет"}
         page.set_viewport_size({"width":375,"height":800})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         browser.close()
