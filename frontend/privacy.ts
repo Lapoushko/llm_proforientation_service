@@ -1,0 +1,9 @@
+// Conservative local checks. They cannot establish how the server ranked roles.
+export function healthReference(text:string) {
+  const normalized = text.normalize('NFKC').toLowerCase().replace(/[\u200b-\u200d]/g,'')
+  return /(?:^|[^\p{L}])(?:овз|инвалидност|инвалид(?!аци)|диагноз|заболевани|здоровь|незряч|слабовидящ|слабослыш|глух(?:ой|ая|им|ие)|дцп|аутизм|диабет|эпилепс|колясоч|не вижу|не слышу|ограниченн\p{L}* возможност|нарушени\p{L}* (?:слуха|зрения))/u.test(normalized)
+}
+
+export function questionableAdvice(text:string) {
+  return healthReference(text) || /(?:из-за|с уч[её]том) (?:ваших|твоих) ограничений|людям с ограничениями|вам доступны только|таким как вы/i.test(text)
+}

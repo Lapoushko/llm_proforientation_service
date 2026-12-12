@@ -46,6 +46,17 @@ try:
         assert tracks.first.evaluate("e => getComputedStyle(e).animationPlayState") == "paused"
         page.emulate_media(reduced_motion="no-preference")
         page.wait_for_function("getComputedStyle(document.querySelector('.rings')).opacity === '1'")
+        page.locator("#minor").press("Enter")
+        assert page.is_disabled("#accept") and not page.locator("textarea").count()
+        page.locator("input[type=checkbox]").press("Space")
+        page.locator("#accept").press("Enter")
+        assert not page.locator(".mic").count()
+        page.fill("textarea","У меня диагноз")
+        page.press("textarea","Enter")
+        page.wait_for_selector("text=Сообщение не отправлено")
+        assert not posts
+        page.reload()
+        page.click("#adult")
         field = page.locator("textarea")
         initial = field.bounding_box()["height"]
         assert field.evaluate("e => getComputedStyle(e).resize") == "none"
@@ -62,6 +73,7 @@ try:
             abort(){this.onend()}
         }""")
         page.reload()
+        page.click("#adult")
         page.fill("textarea", "Мой")
         page.click(".mic")
         assert page.is_disabled(".primary")
@@ -136,6 +148,7 @@ try:
         page.wait_for_selector("text=Уточнение")
         assert posts[5] == {"message":"Продолжим"}
         page.click("#reset")
+        page.click("#adult")
         page.fill("textarea", "Привет")
         page.click(".primary")
         page.wait_for_selector("text=Уточнение")
@@ -158,6 +171,24 @@ try:
                 return Math.abs(Math.hypot(icon.x + icon.width/2 - box.x - box.width/2,
                     icon.y + icon.height/2 - box.y - box.height/2) - radius) < 1
             }""")
+        page.click("#reset")
+        page.click("text=Крупный текст")
+        page.click("text=Без движения")
+        page.click("#minor")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.check("input[type=checkbox]")
+        page.click("#accept")
+        page.fill("textarea","Мне нравятся таблицы")
+        page.press("textarea","Enter")
+        page.wait_for_selector("text=С какими программами")
+        assert posts[-1] == {"message":"Мне нравятся таблицы"}
+        blocked = example(200, "ready")
+        blocked["hypotheses"][0]["reason"] = "Из-за инвалидности вам доступны только простые задачи"
+        page.route("**/chat", lambda r: r.fulfill(json=blocked))
+        page.fill("textarea","Excel")
+        page.press("textarea","Enter")
+        page.wait_for_selector("text=Ответ скрыт")
+        assert not page.locator("#map article").count()
         browser.close()
         print("OK")
 finally:
