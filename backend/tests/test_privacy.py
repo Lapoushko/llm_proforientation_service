@@ -3,6 +3,11 @@ import json
 import pytest
 
 from backend.smoke_test import Model, TestClient, create_app, demo
+from backend.dialog import redact
+
+
+def test_role_title_is_not_a_name():
+    assert redact("Стажер Бизнес-анализ") == "Стажер Бизнес-анализ"
 
 
 @pytest.mark.parametrize("text", [
