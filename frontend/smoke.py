@@ -173,6 +173,17 @@ try:
         assert posts[1] == posts[2] and "demo_profile_id" not in posts[2]
         assert page.locator("#map article").count() == 2
         page.screenshot(path="map.png", full_page=True)
+        choices = page.locator(".pdf-choice input")
+        assert choices.first.is_checked() and choices.last.is_checked()
+        choices.last.uncheck()
+        choices.first.uncheck()
+        assert page.is_disabled(".download")
+        choices.first.check()
+        with page.expect_download(timeout=15000) as download:
+            page.locator(".download").press("Enter")
+        assert download.value.suggested_filename == "trajectories.pdf"
+        assert download.value.path().read_bytes().startswith(b"%PDF-")
+        choices.last.check()
         page.set_viewport_size({"width":375,"height":812})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.wait_for_function("document.querySelector('#log').scrollTop > 0 && document.querySelector('#log').scrollTop + document.querySelector('#log').clientHeight >= document.querySelector('#log').scrollHeight - 1")

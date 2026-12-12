@@ -174,3 +174,11 @@ button:disabled,.access button:disabled{opacity:1;color:#3d5069;background:#dce4
 .dictation strong{font-variant-numeric:tabular-nums;color:#a01935}
 .dictation span:empty{display:none}
 footer .cancel-voice{margin-right:auto;flex-shrink:1}
+
+.export-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.export-bar h2{min-width:0}
+.download{display:grid;place-items:center;flex:none;width:48px;height:48px;padding:0;background:var(--blue);color:white}
+.download:hover:enabled{color:white;background:#003d99}
+.download svg{width:25px;stroke:currentColor}
+.pdf-choice input{width:21px;height:21px;accent-color:var(--blue)}
+.pdf-choice{display:flex;align-items:center;gap:8px;margin:10px 0;color:#0043a8;font-weight:600;cursor:pointer;min-height:44px}

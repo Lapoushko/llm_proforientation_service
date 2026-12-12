@@ -53,14 +53,53 @@ function CatalogLink({entry, open}: {entry:Entry; open:(id:string)=>void}) {
   return <a href={entry.url} target="_blank" rel="noopener noreferrer">Открыть в Пульсе ↗</a>
 }
 
-function Trajectory({roles,minor}: {roles:Hypothesis[];minor:boolean}) {
+function Trajectory({roles,minor,busy}: {
+  roles:Hypothesis[]; minor:boolean; busy:boolean
+}) {
+  const [selected,select] = useState<string[]>([])
+  const [saving,setSaving] = useState(false)
+  const [notice,setNotice] = useState('')
+  useEffect(()=>{
+    select(roles.map(h=>h.role.id))
+    setNotice('')
+  },[roles])
+  async function save() {
+    setSaving(true)
+    setNotice('Готовим PDF…')
+    try {
+      const {downloadMap} = await import('./pdf')
+      await downloadMap(roles.filter(h=>selected.includes(h.role.id)))
+      setNotice('PDF готов. Проверьте загрузки браузера.')
+    } catch {
+      setNotice('Не удалось скачать PDF. Попробуйте ещё раз.')
+    } finally {
+      setSaving(false)
+    }
+  }
   const [cardId,setCardId] = useState('')
   return <section className="trajectory" id="trajectory" tabIndex={-1}>
-    {!!roles.length && <h2>Карта развития</h2>}
+    {!!roles.length && <>
+      <div className="export-bar">
+        <h2>Карта развития</h2>
+        <button type="button" className="download" aria-label="Скачать выбранные траектории в PDF"
+          title="Скачать PDF" disabled={!selected.length || saving || busy} onClick={save}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+        </button>
+      </div>
+      <p role="status">{notice || ('Выбрано для PDF: ' + selected.length + ' из ' + roles.length)}</p>
+    </>}
     <div id="map" aria-live="polite">
       {!roles.length && <Orbit minor={minor}/>}
       {roles.map((hypothesis,i) => <article key={i}>
         <h3><span>0{i+1}</span>{hypothesis.role.title}</h3>
+        <label className="pdf-choice"><input type="checkbox" disabled={saving}
+          checked={selected.includes(hypothesis.role.id)}
+          aria-label={'Включить в PDF: ' + hypothesis.role.title}
+          onChange={e=>{
+            setNotice('')
+            const id = hypothesis.role.id
+            select(e.target.checked ? [...selected,id] : selected.filter(value=>value!==id))
+          }}/>Включить в PDF</label>
         <p>{hypothesis.reason}</p>
         <CatalogLink entry={hypothesis.role} open={setCardId}/>
         <b>Что подтянуть</b><p>{hypothesis.skill_gaps.join(' · ') || 'Пробелы не указаны'}</p>
@@ -238,7 +277,7 @@ function Conversation({minor}:{minor:boolean}) {
           Начать новую беседу с этим текстом
         </button>}
       </section>
-      <Trajectory roles={roles} minor={minor}/>
+      <Trajectory roles={roles} minor={minor} busy={busy}/>
     </main>
   </>
 }
