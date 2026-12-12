@@ -1,3 +1,4 @@
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -7,7 +8,7 @@ root = Path(__file__).parent
 server = subprocess.Popen(["node", "node_modules/vite/bin/vite.js", "--mode", "mock", "--host", "127.0.0.1", "--port", "5187", "--strictPort"], cwd=root)
 try:
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="msedge")
+        browser = pw.chromium.launch(channel=os.getenv("BROWSER_CHANNEL", "msedge") or None)
         page = browser.new_page(viewport={"width":1280,"height":850})
         page.set_default_timeout(5000)
         posts = []
@@ -27,6 +28,7 @@ try:
             except Exception:
                 time.sleep(0.1)
         page.goto("http://127.0.0.1:5187/")
+        page.screenshot(path="start.png", full_page=True)
         page.click("#demo")
         page.wait_for_selector("text=Уточнение")
         assert "demo_profile_id" in posts[0] and "session_id" not in posts[0]
@@ -40,6 +42,11 @@ try:
         assert posts[1] == posts[2] and "demo_profile_id" not in posts[2]
         assert page.locator("#map article").count() == 2
         page.screenshot(path="map.png", full_page=True)
+        page.set_viewport_size({"width":375,"height":812})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.wait_for_function("document.querySelector('#log').scrollTop > 0 && document.querySelector('#log').scrollTop + document.querySelector('#log').clientHeight >= document.querySelector('#log').scrollHeight - 1")
+        page.screenshot(path="mobile.png", full_page=True)
+        page.set_viewport_size({"width":1280,"height":850})
         page.locator("#map button").first.click()
         page.wait_for_selector("text=Синтетический каталог")
         page.click("#close")

@@ -23,10 +23,13 @@ async function request(path: string, options: RequestInit = {}) {
 
 export async function chat(message: string, session: string, demo: boolean) {
   const context = session ? {session_id: session} :
-    demo ? {demo_profile_id: import.meta.env.VITE_DEMO_PROFILE_ID || 'student-partial'} : {}
-  const reply: Reply = await request('chat', {
+    demo ? {demo_profile_id: import.meta.env.VITE_DEMO_PROFILE_ID || 'partial-data-profile'} : {}
+  const raw = await request('api/v1/chat', {
     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message, ...context})
   })
+  const reply: Reply = {...raw, roles: raw.hypotheses?.map((h: {
+    role: Step; reason: string; skill_gaps: string[]; steps: {item: Step}[]
+  }) => ({...h.role, reason:h.reason, skill_gaps:h.skill_gaps, steps:h.steps.map(s => s.item)}))}
   if (!str(reply.session_id) || !str(reply.message) || !Object.hasOwn(labels, reply.status)) throw Error()
   if (reply.status === 'ready') {
     const roles = reply.roles
@@ -39,8 +42,8 @@ export async function chat(message: string, session: string, demo: boolean) {
 }
 
 export async function details(path: string): Promise<Card> {
-  if (!/^\/(?!\/)/.test(path)) throw Error()
-  const item = await request(path)
+  if (!path.startsWith('/catalog/')) throw Error()
+  const item = await request('api/v1' + path)
   if (!str(item.title) || !str(item.description)) throw Error()
   return {...item, source: str(item.source) ? item.source : 'Источник не указан'}
 }

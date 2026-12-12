@@ -13,7 +13,7 @@ export default defineConfig(({mode, command}) => ({
           res.setHeader('Content-Type','application/json')
           return res.end(JSON.stringify(cards[path]))
         }
-        if (req.method !== 'POST' || path !== '/chat') return next()
+        if (req.method !== 'POST' || path !== '/api/v1/chat') return next()
         let raw = ''
         for await (const chunk of req) raw += chunk
         const {message, session_id} = JSON.parse(raw)

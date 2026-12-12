@@ -26,12 +26,12 @@ npm run mock
 
 ```ini
 VITE_API_BASE_URL=http://127.0.0.1:8000
-VITE_DEMO_PROFILE_ID=student-partial
+VITE_DEMO_PROFILE_ID=partial-data-profile
 ```
 
 Запустите backend отдельно и разрешите CORS для адреса интерфейса (POST JSON, OPTIONS и GET). Запустите `npm run dev`. По умолчанию клиент обращается к указанному выше адресу. При отказе нет автоматического перехода на заглушки. Для проверки повтора остановите backend, отправьте ответ, убедитесь в сохранении текста, верните backend и нажмите «Отправить».
 
-До появления API-CONTRACT.md используем временную схему в api.ts и fixtures.json. POST {base}/chat принимает message, с продолжением session_id либо при первом запросе демо demo_profile_id. Ответ содержит session_id, message и status (clarify, ready или insufficient_catalog). Для ready нужны 2–3 roles. Для prototype клиент делает GET по корневому пути url на том же сервере API. Для platform показывает внешнюю HTTPS-ссылку. Перед интеграцией согласовать с backend пути, формат ошибок и профиль, с RAG проверить источники карточек и пример отсутствующей записи.
+Схема соответствует backend/main.py и backend/dialog.py. POST {base}/api/v1/chat принимает message, с продолжением session_id либо при первом запросе демо demo_profile_id. Ответ содержит session_id, message и status (clarify, ready или insufficient_catalog). Для ready нужны 2–3 hypotheses. Для prototype клиент делает GET {base}/api/v1/catalog/{id} для url вида /catalog/{id}. Для platform показывает внешнюю HTTPS-ссылку. Перед интеграцией согласовать с backend пути, формат ошибок и профиль, с RAG проверить источники карточек и пример отсутствующей записи.
 
 ## Проверки
 
