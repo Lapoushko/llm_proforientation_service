@@ -53,6 +53,14 @@ function CatalogLink({entry, open}: {entry:Entry; open:(id:string)=>void}) {
   return <a href={entry.url} target="_blank" rel="noopener noreferrer">Открыть в Пульсе ↗</a>
 }
 
+const formats = [
+  {name:'PDF',label:'Документ для чтения и печати',load:()=>import('./pdf')},
+  {name:'PPTX',label:'Презентация PowerPoint',load:()=>import('./pptx')},
+  {name:'XLSX',label:'Таблица Excel',load:()=>import('./xlsx')},
+  {name:'CSV',label:'Данные для импорта',load:()=>import('./csv')},
+  {name:'DOCX',label:'Документ Word',load:()=>import('./docx')}
+]
+
 function Trajectory({roles,minor,busy}: {
   roles:Hypothesis[]; minor:boolean; busy:boolean
 }) {
@@ -64,12 +72,12 @@ function Trajectory({roles,minor,busy}: {
     setNotice('')
   },[roles])
   const picker = useRef<HTMLDialogElement>(null)
-  async function save(format:'PDF'|'PPTX') {
+  async function save({name:format,load}:typeof formats[number]) {
     picker.current?.close()
     setSaving(true)
     setNotice('Готовим '+format+'…')
     try {
-      const {downloadMap} = format === 'PDF' ? await import('./pdf') : await import('./pptx')
+      const {downloadMap} = await load()
       await downloadMap(roles.filter(h=>selected.includes(h.role.id)))
       setNotice(format+' готов. Проверьте загрузки браузера.')
     } catch {
@@ -84,15 +92,16 @@ function Trajectory({roles,minor,busy}: {
       <div className="export-bar">
         <h2>Карта развития</h2>
         <button type="button" className="download" aria-label="Скачать выбранные траектории" aria-haspopup="dialog"
-          title="Скачать PDF или PPTX" disabled={!selected.length || saving || busy} onClick={()=>picker.current?.showModal()}>
+          title="Выбрать формат скачивания" disabled={!selected.length || saving || busy} onClick={()=>picker.current?.showModal()}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
         </button>
       </div>
       <dialog ref={picker} className="formats" aria-labelledby="format-title">
         <h3 id="format-title">Скачать карту развития</h3>
         <p>Выберите формат файла</p>
-        <button type="button" onClick={()=>save('PDF')}><strong>PDF</strong>Документ для чтения и печати</button>
-        <button type="button" onClick={()=>save('PPTX')}><strong>PPTX</strong>Презентация PowerPoint</button>
+        {formats.map(format=><button type="button" key={format.name} onClick={()=>save(format)}>
+          <strong>{format.name}</strong>{format.label}
+        </button>)}
         <button type="button" onClick={()=>picker.current?.close()}>Отмена</button>
       </dialog>
       <p role="status">{notice || ('Выбрано для экспорта: ' + selected.length + ' из ' + roles.length)}</p>

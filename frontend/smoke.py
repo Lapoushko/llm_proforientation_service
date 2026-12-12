@@ -182,17 +182,35 @@ try:
         page.locator(".download").press("Enter")
         page.keyboard.press("Escape")
         assert not page.locator(".formats").is_visible()
-        for fmt in ("PDF", "PPTX"):
+        for fmt in ("PDF", "PPTX", "XLSX", "CSV", "DOCX"):
             page.locator(".download").press("Enter")
             with page.expect_download(timeout=15000) as download:
                 page.locator(".formats button").filter(has_text=fmt).press("Enter")
             assert download.value.suggested_filename == "trajectories." + fmt.lower()
             if fmt == "PDF":
                 assert download.value.path().read_bytes().startswith(b"%PDF-")
+            elif fmt == "CSV":
+                import csv
+                with download.value.path().open(encoding="utf-8-sig", newline="") as file:
+                    table = list(csv.reader(file, delimiter=";"))
+                assert all(len(row) == 11 for row in table)
+                assert "Data Analyst" in table[1][0] and "VBA" not in str(table)
+                assert "/catalog/role-1" in table[1] and "/catalog/item-1" in table[1]
             else:
                 from zipfile import ZipFile
                 from xml.etree import ElementTree
                 with ZipFile(download.value.path()) as archive:
+                    if fmt in ("XLSX", "DOCX"):
+                        filename = "xl/sharedStrings.xml" if fmt == "XLSX" else "word/document.xml"
+                        content = archive.read(filename)
+                        text = "".join(ElementTree.fromstring(content).itertext())
+                        assert "Data Analyst" in text and "SQL" in text and "VBA" not in text
+                        if fmt == "XLSX":
+                            assert b"hyperlink" in archive.read("xl/worksheets/sheet1.xml")
+                            assert "xl/worksheets/sheet2.xml" in archive.namelist()
+                        else:
+                            assert b'w:anchor="card0"' in content and b'w:name="card0"' in content
+                        continue
                     slides = [n for n in archive.namelist() if n.startswith("ppt/slides/slide") and n.endswith(".xml")]
                     texts = ["".join(ElementTree.fromstring(archive.read(n)).itertext()) for n in slides]
                     assert "Data Analyst" in texts[0] and "VBA" not in "".join(texts)
