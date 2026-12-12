@@ -8,11 +8,16 @@
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
+    "docx": "^9.16.2",
+    "exceljs": "^4.4.0",
+    "pdfmake": "^0.2.23",
+    "pptxgenjs": "^4.0.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
     "@types/node": "^24",
+    "@types/pdfmake": "^0.2.13",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "typescript": "^5.9",

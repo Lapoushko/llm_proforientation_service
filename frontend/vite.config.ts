@@ -2,6 +2,7 @@ import {defineConfig} from 'vite'
 import contract from '../API-CONTRACT.json' with { type: 'json' }
 
 export default defineConfig(({mode, command}) => ({
+  server:{proxy:{'^/api/v1/voice/transcribe$':'http://127.0.0.1:18091'}},
   plugins: mode === 'mock' && command === 'serve' ? [{
     name: 'synthetic-catalog',
     configureServer(server) {

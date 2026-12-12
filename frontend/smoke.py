@@ -67,6 +67,13 @@ try:
         field.fill("")
         assert field.bounding_box()["height"] == initial
         page.screenshot(path="start.png", full_page=True)
+        unsupported = browser.new_page()
+        unsupported.add_init_script("window.SpeechRecognition = window.webkitSpeechRecognition = undefined")
+        unsupported.goto(page.url)
+        unsupported.click("#adult")
+        unsupported.click(".mic")
+        unsupported.wait_for_selector("text=Продиктовать через сервер", timeout=5000)
+        unsupported.close()
         page.add_init_script("""window.SpeechRecognition = class {
             start(){window.testMic=this}
             stop(){this.onresult({results:[[{transcript:'текст'}]]});this.onend()}
@@ -82,6 +89,75 @@ try:
         page.click(".mic")
         page.evaluate("testMic.onerror({error:'not-allowed'}); testMic.onend()")
         page.wait_for_selector("text=Разрешите доступ к микрофону в браузере.")
+        assert not page.locator(".dictation").count()
+        page.click(".mic")
+        page.evaluate("testMic.onerror({error:'network'})")
+        page.wait_for_selector("text=Продиктовать через сервер")
+        assert not posts
+        page.evaluate("""() => {
+            window.captures = []
+            navigator.mediaDevices.getUserMedia = async () => {
+                const ctx = new AudioContext()
+                const output = ctx.createMediaStreamDestination()
+                const tone = ctx.createOscillator()
+                tone.connect(output)
+                tone.start()
+                captures.push(output.stream)
+                output.stream.getAudioTracks()[0].onended = () => ctx.close()
+                return output.stream
+            }
+        }""")
+        recordings = []
+        def voice_api(route):
+            request = route.request
+            assert request.headers["x-voice-consent"] == "adult-confirmed"
+            assert request.headers["content-type"] == "audio/wav"
+            import io, wave
+            body = request.post_data_buffer
+            with wave.open(io.BytesIO(body)) as audio:
+                assert audio.getparams()[:3] == (1, 2, 16000)
+                assert 0 < audio.getnframes() <= 480000 and len(body) <= 964096
+            recordings.append(len(body))
+            status = [200, 422, 503, 429][len(recordings)-1]
+            if status == 200:
+                route.fulfill(json={"text":"о данных"})
+            else:
+                route.fulfill(status=status, headers={"Retry-After":"15"}, body="proxy error")
+        page.route("**/api/v1/voice/transcribe", voice_api)
+        def record():
+            page.click("text=Продиктовать через сервер")
+            page.click("text=Согласен, начать запись")
+            page.wait_for_selector("[role=timer]")
+            page.wait_for_timeout(450)
+        page.click("text=Продиктовать через сервер")
+        assert page.evaluate("captures.length") == 0
+        page.click("text=Отменить")
+        page.click(".mic")
+        page.evaluate("testMic.onerror({error:'network'})")
+        record()
+        page.wait_for_selector("text=00:01 / 00:30")
+        page.click("text=Отменить")
+        assert page.evaluate("captures[0].getTracks().every(t=>t.readyState==='ended')")
+        assert not recordings and not posts
+        page.click(".mic")
+        page.evaluate("testMic.onerror({error:'network'})")
+        pending = []
+        page.route("**/api/v1/voice/transcribe", lambda route: pending.append(route), times=1)
+        record()
+        with page.expect_request("**/api/v1/voice/transcribe"):
+            page.click("text=Остановить и распознать")
+        page.click("text=Отменить")
+        pending[0].fulfill(json={"text":"устаревший результат"})
+        assert page.input_value("textarea") == "Мой текст"
+        page.click(".mic")
+        page.evaluate("testMic.onerror({error:'network'})")
+        for message in ["Проверьте текст", "Речь не распознана", "Сервис диктовки", "Повтор через"]:
+            record()
+            assert page.is_disabled("footer .primary")
+            page.click("text=Остановить и распознать")
+            page.wait_for_selector("text="+message)
+            assert page.input_value("textarea") == "Мой текст о данных" and not posts
+        assert page.is_disabled("text=Продиктовать через сервер")
         page.fill("textarea", "С чего начать?")
         page.click(".primary")
         page.wait_for_selector("text=Уточнение")
@@ -96,11 +172,74 @@ try:
         page.wait_for_selector("#map article")
         assert posts[1] == posts[2] and "demo_profile_id" not in posts[2]
         assert page.locator("#map article").count() == 2
+        page.fill("textarea", "Черновик")
+        page.click(".reward")
+        page.wait_for_selector(".winter .apply")
+        assert "Морозное утро" in page.inner_text(".winter")
+        page.locator(".reveal").evaluate("el => Promise.all(el.getAnimations().map(a => a.finished))")
+        page.screenshot(path="gift.png")
+        page.click(".apply")
+        assert page.input_value("textarea") == "Черновик"
+        assert page.evaluate("localStorage.getItem('pulse-theme')") == "2"
+        assert page.locator("#map article").count() == 2
+        page.fill("textarea", "")
         page.screenshot(path="map.png", full_page=True)
+        choices = page.locator(".export-choice input")
+        assert choices.first.is_checked() and choices.last.is_checked()
+        choices.last.uncheck()
+        choices.first.uncheck()
+        assert page.is_disabled(".download")
+        choices.first.check()
+        page.locator(".download").press("Enter")
+        page.keyboard.press("Escape")
+        assert not page.locator(".formats").is_visible()
+        for fmt in ("PDF", "PPTX", "XLSX", "CSV", "DOCX"):
+            page.locator(".download").press("Enter")
+            with page.expect_download(timeout=15000) as download:
+                page.locator(".formats button").filter(has_text=fmt).press("Enter")
+            assert download.value.suggested_filename == "trajectories." + fmt.lower()
+            if fmt == "PDF":
+                assert download.value.path().read_bytes().startswith(b"%PDF-")
+            elif fmt == "CSV":
+                import csv
+                with download.value.path().open(encoding="utf-8-sig", newline="") as file:
+                    table = list(csv.reader(file, delimiter=";"))
+                assert all(len(row) == 11 for row in table)
+                assert "Data Analyst" in table[1][0] and "VBA" not in str(table)
+                assert "/catalog/role-1" in table[1] and "/catalog/item-1" in table[1]
+            else:
+                from zipfile import ZipFile
+                from xml.etree import ElementTree
+                with ZipFile(download.value.path()) as archive:
+                    if fmt in ("XLSX", "DOCX"):
+                        filename = "xl/sharedStrings.xml" if fmt == "XLSX" else "word/document.xml"
+                        content = archive.read(filename)
+                        text = "".join(ElementTree.fromstring(content).itertext())
+                        assert "Data Analyst" in text and "SQL" in text and "VBA" not in text
+                        if fmt == "XLSX":
+                            assert b"hyperlink" in archive.read("xl/worksheets/sheet1.xml")
+                            assert "xl/worksheets/sheet2.xml" in archive.namelist()
+                        else:
+                            assert b'w:anchor="card0"' in content and b'w:name="card0"' in content
+                        continue
+                    slides = [n for n in archive.namelist() if n.startswith("ppt/slides/slide") and n.endswith(".xml")]
+                    texts = ["".join(ElementTree.fromstring(archive.read(n)).itertext()) for n in slides]
+                    assert "Data Analyst" in texts[0] and "VBA" not in "".join(texts)
+                    assert "Карточка прототипа" in texts[-1]
+                    assert b"slide3.xml" in archive.read("ppt/slides/_rels/slide1.xml.rels")
+        choices.last.check()
         page.set_viewport_size({"width":375,"height":812})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.wait_for_function("document.querySelector('#log').scrollTop > 0 && document.querySelector('#log').scrollTop + document.querySelector('#log').clientHeight >= document.querySelector('#log').scrollHeight - 1")
         page.screenshot(path="mobile.png", full_page=True)
+        page.emulate_media(reduced_motion="reduce")
+        page.click(".reward")
+        page.wait_for_selector(".winter .apply")
+        assert not page.locator(".parcel").count()
+        assert page.locator(".gift-dialog").evaluate("e => e.scrollWidth <= e.clientWidth")
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".gift-dialog", state="detached")
+        page.emulate_media(reduced_motion="no-preference")
         page.set_viewport_size({"width":1280,"height":850})
         assert "Закрепить навык на практике" in page.inner_text("#map")
         for selector, item_id in [("#map button", "role-1"), (".step button", "item-1")]:
@@ -108,7 +247,7 @@ try:
                 page.locator(selector).first.click()
             assert response.value.status == 200
             page.wait_for_selector("dialog .description")
-            assert response.value.json()["source"] not in page.inner_text("dialog")
+            assert response.value.json()["source"] not in page.inner_text("dialog[open]")
             page.click("#close")
         # Synthetic role in the format emitted by catalog_rag.importers.read_roles.
         role = example(200, "ready")["hypotheses"][0]["role"]
@@ -127,10 +266,10 @@ try:
         page.wait_for_selector("dialog h4")
         assert page.locator("dialog h4").count() == 5
         assert page.locator("dialog li").count() == 3
-        assert "Источник" not in page.inner_text("dialog")
+        assert "Источник" not in page.inner_text("dialog[open]")
         for width, height in [(1280,850),(375,812)]:
             page.set_viewport_size({"width":width,"height":height})
-            assert page.locator("dialog").evaluate("d => d.scrollWidth <= d.clientWidth")
+            assert page.locator("dialog[open]").evaluate("d => d.scrollWidth <= d.clientWidth")
             if os.getenv("CARD_PREVIEW"):
                 page.screenshot(path=f"card-{width}.png")
         page.keyboard.press("Escape")

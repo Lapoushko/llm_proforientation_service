@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client'
 import {chat, details, labels, ApiError, type Entry, type Hypothesis} from './api'
 import {Description} from './Description'
 import './style.css'
+import {Gift, matchTheme, savedTheme, themes} from './Gift'
 import {Access, simpleReply} from './Access'
 import {healthReference, questionableAdvice} from './privacy'
 import {useVoice} from './voice'
@@ -53,14 +54,71 @@ function CatalogLink({entry, open}: {entry:Entry; open:(id:string)=>void}) {
   return <a href={entry.url} target="_blank" rel="noopener noreferrer">Открыть в Пульсе ↗</a>
 }
 
-function Trajectory({roles,minor}: {roles:Hypothesis[];minor:boolean}) {
+const formats = [
+  {name:'PDF',label:'Документ для чтения и печати',load:()=>import('./pdf')},
+  {name:'PPTX',label:'Презентация PowerPoint',load:()=>import('./pptx')},
+  {name:'XLSX',label:'Таблица Excel',load:()=>import('./xlsx')},
+  {name:'CSV',label:'Данные для импорта',load:()=>import('./csv')},
+  {name:'DOCX',label:'Документ Word',load:()=>import('./docx')}
+]
+
+function Trajectory({roles,minor,busy}: {
+  roles:Hypothesis[]; minor:boolean; busy:boolean
+}) {
+  const [selected,select] = useState<string[]>([])
+  const [saving,setSaving] = useState(false)
+  const [notice,setNotice] = useState('')
+  useEffect(()=>{
+    select(roles.map(h=>h.role.id))
+    setNotice('')
+  },[roles])
+  const picker = useRef<HTMLDialogElement>(null)
+  async function save({name:format,load}:typeof formats[number]) {
+    picker.current?.close()
+    setSaving(true)
+    setNotice('Готовим '+format+'…')
+    try {
+      const {downloadMap} = await load()
+      await downloadMap(roles.filter(h=>selected.includes(h.role.id)))
+      setNotice(format+' готов. Проверьте загрузки браузера.')
+    } catch {
+      setNotice('Не удалось скачать '+format+'. Попробуйте ещё раз.')
+    } finally {
+      setSaving(false)
+    }
+  }
   const [cardId,setCardId] = useState('')
   return <section className="trajectory" id="trajectory" tabIndex={-1}>
-    {!!roles.length && <h2>Карта развития</h2>}
+    {!!roles.length && <>
+      <div className="export-bar">
+        <h2>Карта развития</h2>
+        <button type="button" className="download" aria-label="Скачать выбранные траектории" aria-haspopup="dialog"
+          title="Выбрать формат скачивания" disabled={!selected.length || saving || busy} onClick={()=>picker.current?.showModal()}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+        </button>
+      </div>
+      <dialog ref={picker} className="formats" aria-labelledby="format-title">
+        <h3 id="format-title">Скачать карту развития</h3>
+        <p>Выберите формат файла</p>
+        {formats.map(format=><button type="button" key={format.name} onClick={()=>save(format)}>
+          <strong>{format.name}</strong>{format.label}
+        </button>)}
+        <button type="button" onClick={()=>picker.current?.close()}>Отмена</button>
+      </dialog>
+      <p role="status">{notice || ('Выбрано для экспорта: ' + selected.length + ' из ' + roles.length)}</p>
+    </>}
     <div id="map" aria-live="polite">
       {!roles.length && <Orbit minor={minor}/>}
       {roles.map((hypothesis,i) => <article key={i}>
         <h3><span>0{i+1}</span>{hypothesis.role.title}</h3>
+        <label className="export-choice"><input type="checkbox" disabled={saving}
+          checked={selected.includes(hypothesis.role.id)}
+          aria-label={'Включить в экспорт: ' + hypothesis.role.title}
+          onChange={e=>{
+            setNotice('')
+            const id = hypothesis.role.id
+            select(e.target.checked ? [...selected,id] : selected.filter(value=>value!==id))
+          }}/>Включить в экспорт</label>
         <p>{hypothesis.reason}</p>
         <CatalogLink entry={hypothesis.role} open={setCardId}/>
         <b>Что подтянуть</b><p>{hypothesis.skill_gaps.join(' · ') || 'Пробелы не указаны'}</p>
@@ -87,16 +145,26 @@ function App() {
       <button aria-pressed={paused} onClick={()=>pause(!paused)}>Без движения</button>
     </header>
     {minor === undefined ? <main><Access start={start}/><Orbit/></main> :
-      <Conversation minor={minor}/>}
+      <Conversation minor={minor} paused={paused}/>}
   </div>
 }
 
-function Conversation({minor}:{minor:boolean}) {
+function Conversation({minor,paused}:{minor:boolean;paused:boolean}) {
+  const [gift,setGift] = useState(false)
+  const [theme,setTheme] = useState(() => minor ? 0 : savedTheme())
+  function applyTheme(value:number) {
+    setTheme(value)
+    if (!minor) {
+      try { localStorage.setItem('pulse-theme', String(value)) } catch { /* Только в этой вкладке */ }
+    }
+    setGift(false)
+  }
   const first = minor ? {text:'Что тебе нравится делать? Расскажи об одном занятии.',mine:false} : greeting
   const [messages,setMessages] = useState([first])
   const [text,setText] = useState('')
   const voice = useVoice(words => setText(prev => [prev.trimEnd(), words].filter(Boolean).join(' ').slice(0,4000)))
   const [session,setSession] = useState('')
+  const server = voice.server
   const [demo,setDemo] = useState(!minor && useSample)
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState<ApiError>()
@@ -140,7 +208,7 @@ function Conversation({minor}:{minor:boolean}) {
 
   async function send() {
     const message = text.trim()
-    if (!message || lock.current || voice.listening || expired) return
+    if (!message || lock.current || voice.blocked || expired) return
     voice.clear()
     if (healthReference(message)) {
       setError(new ApiError('private','Сообщение не отправлено. Убери сведения о здоровье. Напиши об интересах и навыках.'))
@@ -175,13 +243,19 @@ function Conversation({minor}:{minor:boolean}) {
 
   return <>
     <main>
-      <section className="chat">
+      <section className="chat" style={{'--accent':themes[theme][1]} as React.CSSProperties}>
         <h1>Карьерный помощник</h1>
         {roles.length > 0 && <a className="jump" href="#trajectory">К карте развития ↓</a>}
         <div id="log" ref={log} role="log" tabIndex={0} aria-label="История беседы">{messages.map((m,i) =>
           <p key={i} className={m.mine ? 'mine' : ''}>
             {!m.mine && <strong>{i ? m.text.split('\n')[0] : 'Пульс'}</strong>}
             {m.mine || !i ? m.text : m.text.slice(m.text.indexOf('\n')+1)}</p>)}</div>
+        {roles.length > 0 && !expired && <button className="reward" disabled={busy || voice.blocked}
+          onClick={() => setGift(true)} aria-haspopup="dialog">
+          <span aria-hidden="true">🎁</span>Открыть подарок · Цвет чата <span aria-hidden="true">→</span>
+        </button>}
+        {gift && <Gift paused={paused} close={() => setGift(false)} apply={applyTheme}
+          color={matchTheme(messages.filter(m => m.mine).map(m => m.text), roles.map(h => h.role.title))}/>}
         <p id="privacy" className="hint">{minor ? 'Не пиши имя, контакты и сведения о здоровье.' :
           'Не указывайте имя, контакты и сведения о здоровье. При диктовке браузер может передавать звук сервису распознавания.'}</p>
         <form onSubmit={e => {e.preventDefault(); send()}}>
@@ -194,8 +268,30 @@ function Conversation({minor}:{minor:boolean}) {
               }
             }}/>
             <span className="voice-status" role="status">{voice.listening ? 'Слушаю…' : voice.notice}</span>
+          {!minor && voice.offer && <div className="dictation">
+            {server.state === 'idle' ? <>
+              <button type="button" disabled={busy || expired || server.wait > 0} onClick={server.ask}>
+                Продиктовать через сервер
+              </button>
+              {server.wait > 0 && <p>Повтор через {server.wait} с.</p>}
+            </> : <>
+              {server.state === 'consent' && <>
+                <p id="voice-consent">Записать до 30 секунд и отправить звук через Cloudflare на сервер проекта для распознавания?
+                  Сервис не сохраняет запись. Вы сможете исправить текст до отправки в чат.</p>
+                <button type="button" aria-describedby="voice-consent" onClick={server.start}>Согласен, начать запись</button>
+              </>}
+              <span role="status">{server.state === 'opening' ? 'Ожидаем доступ к микрофону…' :
+                server.state === 'processing' ? 'Распознаём речь…' : server.state === 'recording' ? 'Идёт запись' : ''}</span>
+              {server.state === 'recording' && <>
+                <strong role="timer">00:{String(server.seconds).padStart(2,'0')} / 00:30</strong>
+                <button type="button" onClick={server.stop}>Остановить и распознать</button>
+              </>}
+              <button type="button" onClick={voice.clear}>Отменить</button>
+            </>}
+          </div>}
           <footer>
-            {!minor && <button type="button" className="mic" disabled={busy || expired}
+            {!minor && voice.listening && <button type="button" className="cancel-voice" onClick={voice.clear}>Отменить</button>}
+            {!minor && server.state === 'idle' && <button type="button" className="mic" disabled={busy || expired}
               aria-pressed={voice.listening} aria-label={voice.listening ? 'Остановить запись' : 'Голосовой ввод'}
               onClick={voice.toggle}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -203,7 +299,7 @@ function Conversation({minor}:{minor:boolean}) {
                   <><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></>}
               </svg>
             </button>}
-            <button disabled={busy || expired || voice.listening || !text.trim()} className="primary"
+            <button disabled={busy || expired || voice.blocked || !text.trim()} className="primary"
               aria-busy={busy} aria-label={busy ? 'Ждём ответ' : 'Отправить'}>
               {!busy && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>}
             </button>
@@ -215,7 +311,7 @@ function Conversation({minor}:{minor:boolean}) {
           Начать новую беседу с этим текстом
         </button>}
       </section>
-      <Trajectory roles={roles} minor={minor}/>
+      <Trajectory roles={roles} minor={minor} busy={busy}/>
     </main>
   </>
 }
