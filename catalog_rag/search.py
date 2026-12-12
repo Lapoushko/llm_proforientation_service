@@ -13,7 +13,7 @@ _STOP = set("""
 работать работа работы найти стать могу где можно меня бы подбери покажи
 ищу про со какие какой какая подходит чем заниматься моя мой учиться
 стажер стажировка стажировки студент нужно изучить занимаюсь материал материалы
-курс курсы изучать статью учусь интересуюсь очень больше
+курс курсы изучать статью учусь интересуюсь очень больше под писать приложения через над между при после перед без для с помощью
 """.split())
 
 
@@ -30,6 +30,14 @@ _ALIASES = {
     "дизайн интерфейсов": "ui ux",
     "тестировщик": "qa",
     "питон": "python",
+    "андроид": "android",
+    "девопс": "devops",
+    "тестирование по": "qa",
+    "дата сайенс": "data science",
+    "фронтенд": "javascript",
+    "джаву": "java",
+    "джаве": "java",
+    "джаваскрипт": "javascript",
 }
 
 
@@ -55,6 +63,8 @@ class Reranker(Protocol):
 class Catalog:
     def __init__(self, items: list[Item], reranker: Reranker | None = None):
         self.items = {item.id: item for item in items}
+        if len(self.items) != len(items):
+            raise ValueError("Повторный ID карточки")
         self.reranker = reranker
         self.postings = defaultdict(dict)
         for key, item in self.items.items():

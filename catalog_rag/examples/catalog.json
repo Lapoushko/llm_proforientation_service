@@ -1,0 +1,146 @@
+[
+  {
+    "title": "Стажёр Data Analyst",
+    "type": "role",
+    "description": "SQL и визуализация в Power BI",
+    "source": "Синтетический пример / 1"
+  },
+  {
+    "title": "Соберите отчёт о продажах в Power BI",
+    "type": "course",
+    "description": "Стажёр Data Analyst. SQL и визуализация в Power BI",
+    "source": "Синтетический пример / 1"
+  },
+  {
+    "title": "Стажёр Android",
+    "type": "role",
+    "description": "Kotlin и Android Studio",
+    "source": "Синтетический пример / 2"
+  },
+  {
+    "title": "Создайте экран заметок на Kotlin",
+    "type": "course",
+    "description": "Стажёр Android. Kotlin и Android Studio",
+    "source": "Синтетический пример / 2"
+  },
+  {
+    "title": "Стажёр DevOps",
+    "type": "role",
+    "description": "Docker и Kubernetes",
+    "source": "Синтетический пример / 3"
+  },
+  {
+    "title": "Разверните контейнер Docker в Kubernetes",
+    "type": "course",
+    "description": "Стажёр DevOps. Docker и Kubernetes",
+    "source": "Синтетический пример / 3"
+  },
+  {
+    "title": "Стажёр QA",
+    "type": "role",
+    "description": "Postman и тестирование API",
+    "source": "Синтетический пример / 4"
+  },
+  {
+    "title": "Проверьте ответы API через Postman",
+    "type": "course",
+    "description": "Стажёр QA. Postman и тестирование API",
+    "source": "Синтетический пример / 4"
+  },
+  {
+    "title": "Стажёр JavaScript",
+    "type": "role",
+    "description": "React и TypeScript",
+    "source": "Синтетический пример / 5"
+  },
+  {
+    "title": "Соберите форму на React и TypeScript",
+    "type": "course",
+    "description": "Стажёр JavaScript. React и TypeScript",
+    "source": "Синтетический пример / 5"
+  },
+  {
+    "title": "Стажёр Java",
+    "type": "role",
+    "description": "Spring и Java",
+    "source": "Синтетический пример / 6"
+  },
+  {
+    "title": "Создайте сервис на Spring",
+    "type": "course",
+    "description": "Стажёр Java. Spring и Java",
+    "source": "Синтетический пример / 6"
+  },
+  {
+    "title": "Стажёр Data Science",
+    "type": "role",
+    "description": "ML и классификация в sklearn",
+    "source": "Синтетический пример / 7"
+  },
+  {
+    "title": "Проверьте точность классификации sklearn",
+    "type": "course",
+    "description": "Стажёр Data Science. ML и классификация в sklearn",
+    "source": "Синтетический пример / 7"
+  },
+  {
+    "title": "Стажёр Data Engineering",
+    "type": "role",
+    "description": "ETL и Apache Spark",
+    "source": "Синтетический пример / 8"
+  },
+  {
+    "title": "Постройте ETL в Spark",
+    "type": "course",
+    "description": "Стажёр Data Engineering. ETL и Apache Spark",
+    "source": "Синтетический пример / 8"
+  },
+  {
+    "title": "Стажёр UI UX",
+    "type": "role",
+    "description": "Figma и дизайн интерфейсов",
+    "source": "Синтетический пример / 9"
+  },
+  {
+    "title": "Сделайте прототип приложения в Figma",
+    "type": "course",
+    "description": "Стажёр UI UX. Figma и дизайн интерфейсов",
+    "source": "Синтетический пример / 9"
+  },
+  {
+    "title": "Стажёр Маркетолог",
+    "type": "role",
+    "description": "SEO и реклама",
+    "source": "Синтетический пример / 10"
+  },
+  {
+    "title": "Сравните источники трафика для SEO",
+    "type": "course",
+    "description": "Стажёр Маркетолог. SEO и реклама",
+    "source": "Синтетический пример / 10"
+  },
+  {
+    "title": "Стажёр Копирайтер",
+    "type": "role",
+    "description": "Редактура и тексты",
+    "source": "Синтетический пример / 11"
+  },
+  {
+    "title": "Отредактируйте тексты для сайта",
+    "type": "course",
+    "description": "Стажёр Копирайтер. Редактура и тексты",
+    "source": "Синтетический пример / 11"
+  },
+  {
+    "title": "Стажёр Финансы",
+    "type": "role",
+    "description": "Бюджетирование и Excel",
+    "source": "Синтетический пример / 12"
+  },
+  {
+    "title": "Составьте бюджет в Excel",
+    "type": "course",
+    "description": "Стажёр Финансы. Бюджетирование и Excel",
+    "source": "Синтетический пример / 12"
+  }
+]
