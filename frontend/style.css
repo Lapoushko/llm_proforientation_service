@@ -36,11 +36,24 @@ footer{display:flex;align-items:center;justify-content:space-between}
 article b{margin-top:14px;color:#565e70}
 article button,article a{display:block;padding:14px 0 0}
 article button:after{content:" →"}
-dialog{margin:auto;width:min(92%,480px);background:white;border:none;color:inherit}
-dialog::backdrop{background:#10193969}
-dialog h3{margin:14px 0}
-dialog small{display:block;margin-top:22px;color:#586172}
-#close{display:block;margin-left:auto;padding:0}
+dialog{margin:auto;width:min(94%,640px);max-height:90dvh;padding:0;background:white;
+  border:none;color:inherit;box-shadow:0 24px 80px #10193933;overscroll-behavior:contain}
+dialog::backdrop{background:#10193970;backdrop-filter:blur(4px)}
+.card-bar{position:sticky;top:0;background:white;display:flex;align-items:center;
+  justify-content:space-between;padding:18px clamp(20px,4vw,36px) 10px;color:var(--blue);
+  font-size:14px;font-weight:700}
+#close{background:var(--fog);color:#44516b;width:40px;height:40px;
+  padding:0;border-radius:50%;font:26px/1 Arial}
+#close:hover{background:#e4eeff;color:var(--blue)}
+dialog article{padding:0 clamp(20px,4vw,36px) 26px}
+dialog h3{display:block;font-size:clamp(25px,4vw,32px);line-height:1.15;letter-spacing:-.03em}
+.description{line-height:1.55;color:#394459}
+.description-block{margin-top:18px}
+.description h4{margin:0 0 4px;color:var(--ink);font-size:17px}
+.description p+p{margin-top:12px}
+.description ul{margin:4px 0 0;padding-left:21px}
+.description li{padding-left:3px;margin-top:5px}
+.description li::marker{color:var(--blue)}
 .jump{display:none}
 .orbit{display:grid;place-items:center;position:relative;aspect-ratio:1;margin:8px auto;width:98%}
 .rings,.rings:before,.rings:after{position:absolute;inset:0;border:2px solid #edf2ff;border-radius:50%}
