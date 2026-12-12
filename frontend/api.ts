@@ -63,9 +63,11 @@ export async function chat(message:string, session:string, demo:boolean) {
   return reply
 }
 
-export async function details(id:string):Promise<Card> {
+export const details = (id:string)=>catalogDetails(id)
+
+export async function catalogDetails(id:string,signal?:AbortSignal):Promise<Card> {
   if (!validId(id)) throw Error()
-  const item:Card = await request('catalog/' + encodeURIComponent(id))
+  const item:Card = await request('catalog/' + encodeURIComponent(id),signal ? {signal} : {})
   if (item.id !== id || !validEntry(item) || !str(item.description) || !str(item.source)) throw Error()
   return item
 }

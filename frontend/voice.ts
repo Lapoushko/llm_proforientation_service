@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react'
 
 import {useServerVoice} from './useServerVoice'
+import {actionTracker} from './events'
 import {permission} from './serverVoice'
 
 type Recognition = {
@@ -41,6 +42,7 @@ export function useVoice(append:(words:string)=>void) {
       setNotice('Браузер не поддерживает распознавание речи.')
       return
     }
+    const report = actionTracker()
     try {
       if (active.current) {
         active.current.stop()
@@ -48,11 +50,19 @@ export function useVoice(append:(words:string)=>void) {
       }
       const mic = new Recognizer()
       mic.lang = 'ru-RU'
+      let done = false
       mic.onresult = e => {
-        if (active.current === mic) append(e.results[0][0].transcript.trim())
+        if (active.current!==mic || done) return
+        const words = e.results[0][0].transcript.trim()
+        if (words) {
+          done = true
+          report('voice_browser_success')
+          append(words)
+        }
       }
       mic.onerror = e => {
         if (active.current !== mic) return
+        if (!done) report('voice_browser_error')
         active.current = undefined
         setListening(false)
         setOffer(e.error === 'network')
@@ -62,6 +72,7 @@ export function useVoice(append:(words:string)=>void) {
       }
       mic.onend = () => {
         if (active.current !== mic) return
+        if (!done) report('voice_browser_error')
         active.current = undefined
         setListening(false)
       }
@@ -69,8 +80,10 @@ export function useVoice(append:(words:string)=>void) {
       active.current = mic
       setNotice('')
       mic.start()
+      report('voice_browser_start')
       setListening(true)
     } catch {
+      report('voice_browser_error')
       clear()
       setNotice('Не удалось включить микрофон.')
     }

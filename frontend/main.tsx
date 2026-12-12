@@ -1,10 +1,12 @@
-import {useEffect, useLayoutEffect, useRef, useState} from 'react'
+import {Metrics} from './Metrics'
+import {consent,track,actionTracker} from './events'
+import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {chat, details, labels, ApiError, type Entry, type Hypothesis} from './api'
 import {Description} from './Description'
 import './style.css'
 import {Gift, matchTheme, savedTheme, themes} from './Gift'
-import {Access, simpleReply} from './Access'
+import {Access, AnalyticsChoice, simpleReply} from './Access'
 import {healthReference, questionableAdvice} from './privacy'
 import {useVoice} from './voice'
 
@@ -49,9 +51,9 @@ function Card({cardId, close}: {cardId:string; close:()=>void}) {
 
 function CatalogLink({entry, open}: {entry:Entry; open:(id:string)=>void}) {
   if (entry.link_kind === 'prototype') {
-    return <button onClick={() => open(entry.id)}>Карточка прототипа</button>
+    return <button onClick={() => {track('card_open');open(entry.id)}}>Карточка прототипа</button>
   }
-  return <a href={entry.url} target="_blank" rel="noopener noreferrer">Открыть в Пульсе ↗</a>
+  return <a onClick={()=>track('platform_click')} href={entry.url} target="_blank" rel="noopener noreferrer">Открыть в Пульсе ↗</a>
 }
 
 const formats = [
@@ -60,28 +62,42 @@ const formats = [
   {name:'XLSX',label:'Таблица Excel',load:()=>import('./xlsx')},
   {name:'CSV',label:'Данные для импорта',load:()=>import('./csv')},
   {name:'DOCX',label:'Документ Word',load:()=>import('./docx')}
-]
+] as const
 
-function Trajectory({roles,minor,busy}: {
+function Trajectory({roles,minor,busy,visible,analytics}: {
+  visible:boolean; analytics:boolean;
   roles:Hypothesis[]; minor:boolean; busy:boolean
 }) {
+  const viewed = useRef<Hypothesis[]>([])
+  const [vote,setVote] = useState('')
+  useEffect(()=>{
+    if (visible && roles.length && viewed.current!==roles) {
+      viewed.current = roles
+      track('map_view')
+    }
+  },[visible,roles])
   const [selected,select] = useState<string[]>([])
   const [saving,setSaving] = useState(false)
   const [notice,setNotice] = useState('')
   useEffect(()=>{
+    setVote('')
     select(roles.map(h=>h.role.id))
     setNotice('')
   },[roles])
   const picker = useRef<HTMLDialogElement>(null)
   async function save({name:format,load}:typeof formats[number]) {
+    const report = actionTracker()
     picker.current?.close()
     setSaving(true)
     setNotice('Готовим '+format+'…')
     try {
       const {downloadMap} = await load()
       await downloadMap(roles.filter(h=>selected.includes(h.role.id)))
+      const events = {PDF:'export_pdf',DOCX:'export_docx',CSV:'export_csv',PPTX:'export_pptx',XLSX:'export_xlsx'} as const
+      report(events[format])
       setNotice(format+' готов. Проверьте загрузки браузера.')
     } catch {
+      report('export_error')
       setNotice('Не удалось скачать '+format+'. Попробуйте ещё раз.')
     } finally {
       setSaving(false)
@@ -117,6 +133,7 @@ function Trajectory({roles,minor,busy}: {
           onChange={e=>{
             setNotice('')
             const id = hypothesis.role.id
+            track(e.target.checked?'role_select':'role_unselect')
             select(e.target.checked ? [...selected,id] : selected.filter(value=>value!==id))
           }}/>Включить в экспорт</label>
         <p>{hypothesis.reason}</p>
@@ -130,29 +147,56 @@ function Trajectory({roles,minor,busy}: {
         </div>)}
       </article>)}
     </div>
+    {!!roles.length && <div className="feedback" role="group" aria-label="Карта полезна?">
+      Карта полезна?
+      {['Да','Нет'].map(value=><button key={value} disabled={!!vote} aria-pressed={vote===value}
+        onClick={()=>{if (!vote) {setVote(value);track(value==='Да'?'feedback_up':'feedback_down')}}}>{value}</button>)}
+      <span role="status">{vote ? 'Ваш выбор — '+vote : !analytics && 'Выбор останется только на экране.'}</span>
+    </div>}
     {cardId && <Card cardId={cardId} close={() => setCardId('')}/>}
   </section>
 }
 
 function App() {
   const [minor,start] = useState<boolean>()
+  const [stats,show] = useState(false)
+  const [analytics,allow] = useState(false)
+  const toggle = useRef<HTMLButtonElement>(null)
+  const close = useCallback(()=>{show(false);toggle.current?.focus()},[])
+  function change(on:boolean) {
+    consent(on)
+    allow(on)
+  }
   const [paused,pause] = useState(false)
   const [large,enlarge] = useState(false)
   return <div className={large ? 'large' : ''} data-paused={paused}>
     <header>
       <div className="brand">пульс<small>для студентов</small></div>
+      <button ref={toggle} id="statistics" onClick={()=>stats?close():show(true)}>
+        {stats ? (minor===undefined?'К началу':'Вернуться в чат') : 'Статистика'}
+      </button>
       <button aria-pressed={large} onClick={()=>enlarge(!large)}>Крупный текст</button>
       <button aria-pressed={paused} onClick={()=>pause(!paused)}>Без движения</button>
     </header>
-    {minor === undefined ? <main><Access start={start}/><Orbit/></main> :
-      <Conversation minor={minor} paused={paused}/>}
+    <div hidden={stats}>
+      {minor === undefined ? <main><Access start={(young,on)=>{
+        change(!young && !!on)
+        track('chat_open')
+        start(young)
+      }}/><Orbit/></main> :
+        <Conversation minor={minor} paused={paused} visible={!stats} analytics={analytics} change={change}/>}
+    </div>
+    {stats && <Metrics close={close}/>}
   </div>
 }
 
-function Conversation({minor,paused}:{minor:boolean;paused:boolean}) {
+function Conversation({minor,paused,visible,analytics,change}:{
+  minor:boolean;paused:boolean;visible:boolean;analytics:boolean;change:(on:boolean)=>void
+}) {
   const [gift,setGift] = useState(false)
   const [theme,setTheme] = useState(() => minor ? 0 : savedTheme())
   function applyTheme(value:number) {
+    track('theme_apply')
     setTheme(value)
     if (!minor) {
       try { localStorage.setItem('pulse-theme', String(value)) } catch { /* Только в этой вкладке */ }
@@ -163,6 +207,11 @@ function Conversation({minor,paused}:{minor:boolean;paused:boolean}) {
   const [messages,setMessages] = useState([first])
   const [text,setText] = useState('')
   const voice = useVoice(words => setText(prev => [prev.trimEnd(), words].filter(Boolean).join(' ').slice(0,4000)))
+  function cancelVoice() {
+    if (voice.listening || ['opening','recording','processing'].includes(voice.server.state)) track('voice_cancel')
+    voice.clear()
+  }
+  useEffect(()=>{if (!visible && voice.blocked) cancelVoice()},[visible])
   const [session,setSession] = useState('')
   const server = voice.server
   const [demo,setDemo] = useState(!minor && useSample)
@@ -183,7 +232,7 @@ function Conversation({minor,paused}:{minor:boolean;paused:boolean}) {
     resize()
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
-  }, [text])
+  }, [text,visible])
   useEffect(() => {
     const node = log.current
     if (!node) return
@@ -191,7 +240,7 @@ function Conversation({minor,paused}:{minor:boolean;paused:boolean}) {
     revealLatest()
     window.addEventListener('resize', revealLatest)
     return () => window.removeEventListener('resize', revealLatest)
-  }, [messages])
+  }, [messages,visible])
   useEffect(() => {
     if (!busy) input.current?.focus({preventScroll:true})
   }, [busy])
@@ -251,7 +300,7 @@ function Conversation({minor,paused}:{minor:boolean;paused:boolean}) {
             {!m.mine && <strong>{i ? m.text.split('\n')[0] : 'Пульс'}</strong>}
             {m.mine || !i ? m.text : m.text.slice(m.text.indexOf('\n')+1)}</p>)}</div>
         {roles.length > 0 && !expired && <button className="reward" disabled={busy || voice.blocked}
-          onClick={() => setGift(true)} aria-haspopup="dialog">
+          onClick={() => {track('gift_open');setGift(true)}} aria-haspopup="dialog">
           <span aria-hidden="true">🎁</span>Открыть подарок · Цвет чата <span aria-hidden="true">→</span>
         </button>}
         {gift && <Gift paused={paused} close={() => setGift(false)} apply={applyTheme}
@@ -286,11 +335,11 @@ function Conversation({minor,paused}:{minor:boolean;paused:boolean}) {
                 <strong role="timer">00:{String(server.seconds).padStart(2,'0')} / 00:30</strong>
                 <button type="button" onClick={server.stop}>Остановить и распознать</button>
               </>}
-              <button type="button" onClick={voice.clear}>Отменить</button>
+              <button type="button" onClick={cancelVoice}>Отменить</button>
             </>}
           </div>}
           <footer>
-            {!minor && voice.listening && <button type="button" className="cancel-voice" onClick={voice.clear}>Отменить</button>}
+            {!minor && voice.listening && <button type="button" className="cancel-voice" onClick={cancelVoice}>Отменить</button>}
             {!minor && server.state === 'idle' && <button type="button" className="mic" disabled={busy || expired}
               aria-pressed={voice.listening} aria-label={voice.listening ? 'Остановить запись' : 'Голосовой ввод'}
               onClick={voice.toggle}>
@@ -307,11 +356,12 @@ function Conversation({minor,paused}:{minor:boolean;paused:boolean}) {
         </form>
         <p id="status" role="status">{busy ? 'Ждём ответ…' : error &&
           <>{error.message} Сообщение сохранено.</>}</p>
-        {expired && !minor && <button onClick={() => {reset(); setText(text)}}>
+        {expired && !minor && <button onClick={() => {track('reset');reset(); setText(text)}}>
           Начать новую беседу с этим текстом
         </button>}
+        {!minor && <AnalyticsChoice enabled={analytics} change={change}/>}
       </section>
-      <Trajectory roles={roles} minor={minor} busy={busy}/>
+      <Trajectory analytics={analytics} visible={visible} roles={roles} minor={minor} busy={busy}/>
     </main>
   </>
 }

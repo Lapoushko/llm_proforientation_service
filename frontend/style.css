@@ -163,7 +163,7 @@ main>.orbit{width:49%}
   main>.orbit{width:90%}
   .brand{flex-basis:100%;transform:none}
   .brand small{text-align:left}
-  header button{padding:10px;font-size:16px}
+  header button,header button:hover{padding:10px;font-size:16px}
   .large .orbit{display:block;aspect-ratio:auto}
   .large .rings{display:none}
   .large .intro{width:100%}
