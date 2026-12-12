@@ -1,5 +1,6 @@
 import asyncio
 import os
+import re
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -24,6 +25,11 @@ load_dotenv(Path(__file__).with_name('.env'), interpolate=False, encoding='utf-8
 
 SESSION_TTL = 3600
 SESSION_LIMIT = 1024
+CHANGE_TOPIC = re.compile(
+    r"\b(?:передумал[аи]?|сменить (?:направление|профессию|сферу)|"
+    r"теперь (?:мне интересн\w*|хочу заниматься|интересует)|вместо этого|давай (?:заново|о другом))\b",
+    re.I,
+)
 
 
 class ChatRequest(BaseModel):
@@ -124,19 +130,28 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
                 try:
                     if catalog is None:
                         raise ProviderUnavailable("Catalog not configured")
+                    changing = CHANGE_TOPIC.search(message)
+                    history = [] if changing else session.history
+                    profile = session.profile
+                    if changing:
+                        profile = {k: v for k, v in profile.items() if k != "interests"}
                     status, reply, hypotheses = await answer(
-                        app.state.model, catalog, session.history, message, session.profile, session.last_map
+                        app.state.model, catalog, history, message, profile,
+                        [] if changing else session.last_map,
                     )
                 except ProviderUnavailable:
                     if first_turn:
                         sessions.pop(session_id, None)
                     raise
+                if changing:
+                    session.last_map = []
+                    session.profile = profile
                 if status == "ready":
                     session.last_map = [
                         [h["role"]["id"], *[step["item"]["id"] for step in h["steps"]]]
                         for h in hypotheses
                     ]
-                session.history = [*session.history[-11:], {"user": message, "assistant": reply}]
+                session.history = [*history[-11:], {"user": message, "assistant": reply}]
                 session.updated = time.monotonic()
         except ProviderUnavailable:
             return unavailable()

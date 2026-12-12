@@ -25,3 +25,25 @@ def test_previous_map_keeps_order_across_clarifications(monkeypatch):
             assert previous[1]["steps"][0]["id"] == "item-2"
         client.post(CHAT, json={"message": "SQL"})
         assert model.inputs[-1]["previous_map"] == []
+
+
+def test_topic_change_replaces_old_interests_but_keeps_test_results(monkeypatch):
+    model = ready_model()
+    queries = []
+    search = demo.search_catalog
+
+    def track(query, types, limit):
+        queries.append(query)
+        return search(query, types, limit)
+
+    monkeypatch.setattr(demo, "search_catalog", track)
+    with TestClient(create_app(model=model, catalog=demo, demo_enabled=True)) as client:
+        sid = client.post(CHAT, json={"message": "Python и SQL",
+                                      "demo_profile_id": "partial-data-profile"}).json()["session_id"]
+        model.decision = Model().decision
+        for text in ["Я передумал, хочу заниматься дизайном интерфейсов", "Какие навыки нужны?"]:
+            client.post(CHAT, json={"message": text, "session_id": sid})
+            assert "дизайном" in queries[-1] and "Python" not in queries[-1]
+            assert "interests" not in model.inputs[-1]["profile"]
+            assert model.inputs[-1]["profile"]["test_results"]
+            assert not model.inputs[-1]["previous_map"]
