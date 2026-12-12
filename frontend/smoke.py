@@ -147,7 +147,7 @@ try:
         page.click(".primary")
         page.wait_for_selector("text=Уточнение")
         assert posts[5] == {"message":"Продолжим"}
-        page.click("#reset")
+        page.goto("http://127.0.0.1:5187/")
         page.click("#adult")
         page.fill("textarea", "Привет")
         page.click(".primary")
@@ -171,7 +171,7 @@ try:
                 return Math.abs(Math.hypot(icon.x + icon.width/2 - box.x - box.width/2,
                     icon.y + icon.height/2 - box.y - box.height/2) - radius) < 1
             }""")
-        page.click("#reset")
+        page.goto("http://127.0.0.1:5187/")
         page.click("text=Крупный текст")
         page.click("text=Без движения")
         page.click("#minor")

@@ -134,8 +134,6 @@ header button[aria-pressed=true]::before{content:"✓ "}
 button,a{min-height:44px;overflow-wrap:anywhere}
 a{text-decoration:underline;text-underline-offset:3px}
 .jump{display:inline-block}
-#reset{width:auto;height:auto;flex:0 1 auto;margin-right:auto;padding:8px 4px;border-radius:8px;text-align:left}
-#reset:hover{background:var(--fog)}
 .voice-status:not(:empty){display:block;margin-bottom:8px}
 .rings{isolation:isolate}
 [data-paused=true] .intro{background:white}

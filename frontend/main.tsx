@@ -78,7 +78,6 @@ function Trajectory({roles,minor}: {roles:Hypothesis[];minor:boolean}) {
 
 function App() {
   const [minor,start] = useState<boolean>()
-  const [sample,setSample] = useState(useSample)
   const [paused,pause] = useState(false)
   const [large,enlarge] = useState(false)
   return <div className={large ? 'large' : ''} data-paused={paused}>
@@ -88,17 +87,17 @@ function App() {
       <button aria-pressed={paused} onClick={()=>pause(!paused)}>Без движения</button>
     </header>
     {minor === undefined ? <main><Access start={start}/><Orbit/></main> :
-      <Conversation minor={minor} sample={sample} leave={()=>{setSample(false);start(undefined)}}/>}
+      <Conversation minor={minor}/>}
   </div>
 }
 
-function Conversation({minor,leave,sample}:{minor:boolean;leave:()=>void;sample:boolean}) {
+function Conversation({minor}:{minor:boolean}) {
   const first = minor ? {text:'Что тебе нравится делать? Расскажи об одном занятии.',mine:false} : greeting
   const [messages,setMessages] = useState([first])
   const [text,setText] = useState('')
   const voice = useVoice(words => setText(prev => [prev.trimEnd(), words].filter(Boolean).join(' ').slice(0,4000)))
   const [session,setSession] = useState('')
-  const [demo,setDemo] = useState(!minor && sample)
+  const [demo,setDemo] = useState(!minor && useSample)
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState<ApiError>()
   const expired = error?.code === 'session_not_found'
@@ -196,7 +195,6 @@ function Conversation({minor,leave,sample}:{minor:boolean;leave:()=>void;sample:
             }}/>
             <span className="voice-status" role="status">{voice.listening ? 'Слушаю…' : voice.notice}</span>
           <footer>
-            <button type="button" id="reset" disabled={busy} onClick={() => {reset(); leave()}}>Новая беседа</button>
             {!minor && <button type="button" className="mic" disabled={busy || expired}
               aria-pressed={voice.listening} aria-label={voice.listening ? 'Остановить запись' : 'Голосовой ввод'}
               onClick={voice.toggle}>
