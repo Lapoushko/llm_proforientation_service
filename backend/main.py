@@ -5,21 +5,24 @@ import os
 import re
 import time
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from importlib import import_module
 from pathlib import Path
-
-from dotenv import load_dotenv
 from uuid import uuid4
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
 
 from . import demo, metrics, next_step, observability
 from .observability import event
+from .analytics import SQLiteStorage, Snapshot, persist
+from .context import update_profile
+from .search_cache import SearchCache, Searches
 from .catalog import CatalogRecord
 from .dialog import answer, redact
 from .gigachat import GigaChat, ProviderUnavailable
@@ -47,6 +50,8 @@ class ChatRequest(BaseModel):
 @dataclass
 class Session:
     profile: dict
+    analytics: Snapshot = field(default_factory=Snapshot)
+    scope: str = field(default_factory=lambda: uuid4().hex)
     cohort: int = field(default_factory=lambda: metrics.hour())
     created: float = field(default_factory=time.monotonic)
     turns: int = 0
@@ -65,7 +70,7 @@ def unavailable():
     return error(503, "provider_unavailable", "Сервис временно недоступен. Попробуйте ещё раз.")
 
 
-def create_app(*, model=None, catalog=None, demo_enabled=None):
+def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     if demo_enabled is None:
         demo_enabled = os.getenv("CAREER_DEMO_MODE") == "1"
     if catalog is None:
@@ -91,6 +96,8 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
     observability.configure()
     metrics.install(app)
     next_step.install(app, demo_enabled)
+    store = analytics if analytics is not None else SQLiteStorage()
+    cache = SearchCache()
     contract = Path(__file__).resolve().parents[1] / "API-CONTRACT.json"
     schema = json.loads(contract.read_text(encoding="utf-8"))
     # Swagger requests should follow the host and port serving this instance.
@@ -175,6 +182,8 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
                 return error(404, "session_not_found", "Начните новую сессию.")
 
         message = redact(request.message)
+        searches = Searches()
+        issued = False
         phase = "queue"
         outcome = "cancelled"
         try:
@@ -184,13 +193,13 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
                     if catalog is None:
                         raise ProviderUnavailable("Catalog not configured")
                     changing = CHANGE_TOPIC.search(message)
-                    history = [] if changing else session.history
-                    profile = session.profile
-                    if changing:
-                        profile = {k: v for k, v in profile.items() if k != "interests"}
+                    profile, revised = update_profile(session.profile, message, bool(changing))
+                    history = [] if revised else session.history
+                    scope = uuid4().hex if profile != session.profile or revised else session.scope
                     status, reply, hypotheses = await answer(
                         app.state.model, catalog, history, message, profile,
-                        [] if changing else session.last_map,
+                        [] if revised else session.last_map,
+                        cache=cache, scope=scope, searches=searches,
                     )
                 if not session.turns:
                     metrics.count("sessions", at=session.cohort)
@@ -200,8 +209,11 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
                 metrics.count("chat." + status)
                 if changing:
                     metrics.count("topic_changes")
+                if revised:
                     session.last_map = []
-                    session.profile = profile
+                session.profile = profile
+                session.scope = scope
+                issued = status == "ready" and bool(hypotheses)
                 if status == "ready":
                     if not session.mapped:
                         session.mapped = True
@@ -232,8 +244,11 @@ def create_app(*, model=None, catalog=None, demo_enabled=None):
             raise
         finally:
             event("chat.turn", outcome=outcome, duration_ms=round(1000 * (time.monotonic() - now)))
+            # No await between increment and copy. Late writes cannot roll back counters.
+            session.analytics.record(outcome, session.profile, searches, issued)
             if first_turn and not session.history:
                 sessions.pop(session_id, None)
+            await run_in_threadpool(persist, store, replace(session.analytics))
 
         result = {"session_id": session_id, "status": status, "message": reply, "hypotheses": hypotheses}
         if status == "ready":

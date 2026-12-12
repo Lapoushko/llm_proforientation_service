@@ -13,7 +13,10 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    volumes:
+      - dialogs:/var/lib/puls
     environment:
+      CAREER_ANALYTICS_DB: /var/lib/puls/dialogs.sqlite3
       CAREER_CATALOG_DB: /app/demo.sqlite3
       CAREER_DEMO_MODE: "1"
       CAREER_UI_ORIGINS: https://${SITE_HOST:?Set SITE_HOST}${PUBLIC_SUFFIX:-}
@@ -43,5 +46,6 @@ services:
       - certificates:/data
       - config:/config
 volumes:
+  dialogs:
   certificates:
   config:

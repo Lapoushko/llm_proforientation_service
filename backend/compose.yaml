@@ -5,7 +5,10 @@ services:
       dockerfile: backend/Dockerfile
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8001}:8000"
+    volumes:
+      - dialogs:/var/lib/puls
     environment:
+      CAREER_ANALYTICS_DB: /var/lib/puls/dialogs.sqlite3
       CAREER_CATALOG_DB: /app/demo.sqlite3
       CAREER_DEMO_MODE: "1"
     logging:
@@ -22,3 +25,6 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+
+volumes:
+  dialogs:

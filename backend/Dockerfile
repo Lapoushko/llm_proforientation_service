@@ -18,6 +18,7 @@ RUN python -m pytest -q backend/tests catalog_rag/tests/test_backend.py && \
 
 FROM base AS runtime
 COPY --from=checks /tmp/demo.sqlite3 /app/demo.sqlite3
+RUN mkdir -p /var/lib/puls && chown 10001:10001 /var/lib/puls
 USER 10001:10001
 EXPOSE 8000
 CMD ["python", "-m", "backend.local", "--container"]

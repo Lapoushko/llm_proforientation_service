@@ -8,6 +8,8 @@ from starlette.concurrency import run_in_threadpool
 from time import perf_counter
 
 from .metrics import count
+from .context import compact, search_text
+from .search_cache import normalized
 from .catalog import CatalogRecord, STEP_TYPES
 from .gigachat import InvalidModelOutput, ProviderUnavailable
 
@@ -227,7 +229,7 @@ def no_new_detail(history, message):
     return False
 
 
-async def answer(model, catalog, history, message, profile, last_map=()):
+async def answer(model, catalog, history, message, profile, last_map=(), *, cache=None, scope=None, searches=None):
     refining = bool(history and history[-1].get("status") == "insufficient_catalog")
     if refining and no_new_detail(history, message):
         return missing(history, "Пока нет новых деталей для поиска.")
@@ -245,23 +247,35 @@ async def answer(model, catalog, history, message, profile, last_map=()):
         and not re.search(r"предлож|подбер|покаж|порекомендуй|сразу|без вопросов|только", message, re.I)
     )
     recent = []
-    for turn in reversed(history[-3:]):
+    seen = {normalized(message)}
+    for turn in reversed(history):
         if turn.get("status") == "insufficient_catalog":
             break
-        recent.append(turn["user"])
-    query = message if refining else " ".join(
-        [*profile.get("interests", []), *reversed(recent), message]
-    )[-8000:]
+        key = normalized(turn["user"])
+        if key not in seen:
+            seen.add(key)
+            recent.append(turn["user"])
+        if len(recent) == 3:
+            break
+    query = message if refining else search_text(profile, reversed(recent), message)
     types = material_types(message)
     try:
+        if hasattr(catalog, "snapshot"):
+            catalog = await run_in_threadpool(catalog.snapshot)
+
+        def search(types, limit):
+            if cache is None:
+                return catalog.search_catalog(query, types, limit)
+            return cache.search(catalog, query, types, limit, scope, searches)
+
         previous = await run_in_threadpool(recall_map, catalog, last_map)
         if len(types) == len(STEP_TYPES):
             discussion = discuss_role(message, previous)
             if discussion and (not history or history[-1]["assistant"] != discussion):
                 return "clarify", discussion, []
         search_start = perf_counter()
-        roles = [] if explore else await run_in_threadpool(catalog.search_catalog, query, ["role"], 8)
-        steps = [] if explore else await run_in_threadpool(catalog.search_catalog, query, types, 18)
+        roles = [] if explore else await run_in_threadpool(search, ["role"], 8)
+        steps = [] if explore else await run_in_threadpool(search, types, 18)
         if not explore:
             elapsed = round((perf_counter() - search_start) * 1000)
             count("rag.ms", elapsed)
@@ -290,16 +304,17 @@ async def answer(model, catalog, history, message, profile, last_map=()):
         "previous_map": previous,
         "history": history,
         "message": message,
-        "profile": profile,
+        "profile": {k: v for k, v in profile.items() if v and k != "missing_fields"},
         "roles": [],
         "materials": [],
     }
-    for r in candidates.values():
-        group = 'roles' if r.type == 'role' else 'materials'
-        model_input[group].append(
-            {"id": r.id, "type": r.type, "title": redact(r.title),
-             "description": redact(r.description[:680])}
-        )
+    if model_input["profile"]:
+        model_input["profile"]["missing_fields"] = profile.get("missing_fields", [])
+    selected = compact(model_input, candidates, redact)
+    if selected is None:
+        return "clarify", "Сократите сообщение, пожалуйста. Какую задачу вы хотите решать?", []
+    # Local recovery uses the original retrieval order, limited to visible IDs.
+    candidates = {key: row for key, row in candidates.items() if key in selected}
     prompt = EXPLORE if explore else DECIDE
     for attempt in range(2):
         try:

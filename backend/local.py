@@ -18,7 +18,7 @@ def main():
     if not args.container:
         subprocess.run(
             [sys.executable, "-m", "pytest", "-q", "backend/tests", "catalog_rag/tests/test_backend.py"],
-            check=True,
+            check=True, env={**os.environ, "CAREER_ANALYTICS_DB": ":memory:", "CAREER_METRICS_DB": ":memory:"},
         )
     if args.env_file:
         from dotenv import load_dotenv
