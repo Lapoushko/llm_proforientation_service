@@ -338,6 +338,8 @@ try:
         assert not page.locator("input[type=password]").count()
         assert not metric_requests
         page.close()
+        from next_step_smoke import check_next_step
+        check_next_step(browser, example(200, "ready"), example(200, "clarify"))
         from metrics_smoke import check_metrics
         check_metrics(browser, root, contract, example(200, "ready"))
         browser.close()

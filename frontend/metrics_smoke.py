@@ -48,6 +48,8 @@ def exercise(page, contract, ready):
             assert all(name in allowed for name in batch["events"])
             batches.append(batch["events"])
             return route.abort() if mode == "fail-events" else route.fulfill(status=204)
+        if url.path == "/api/v1/events/next":
+            return route.fulfill(json={"event":None,"demo":False})
         if url.path.endswith("/chat"):
             return route.fulfill(json=ready)
         if "/catalog/" in url.path:

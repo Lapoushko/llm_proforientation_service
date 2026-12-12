@@ -10,7 +10,8 @@ export const labels = {
   ready: 'Карта готова',
   insufficient_catalog: 'В каталоге нет подходящего элемента'
 }
-type Reply = {session_id:string; message:string; status:keyof typeof labels; hypotheses:Hypothesis[]}
+export type Task = {role_id:string; item_id:string; title:string; action:'step'|'practice'}
+type Reply = {checklist?:Task[]; session_id:string; message:string; status:keyof typeof labels; hypotheses:Hypothesis[]}
 export class ApiError extends Error {
   code: string
   constructor(code:string, message:string) {

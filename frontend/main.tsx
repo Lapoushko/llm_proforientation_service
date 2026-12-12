@@ -1,3 +1,5 @@
+import {NextEvent} from './NextEvent'
+import {bindTasks,type Tasks} from './nextStep'
 import {Metrics} from './Metrics'
 import {consent,track,actionTracker} from './events'
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
@@ -5,6 +7,7 @@ import {createRoot} from 'react-dom/client'
 import {chat, details, labels, ApiError, type Entry, type Hypothesis} from './api'
 import {Description} from './Description'
 import './style.css'
+import './nextStep.css'
 import {Gift, matchTheme, savedTheme, themes} from './Gift'
 import {Access, AnalyticsChoice, simpleReply} from './Access'
 import {healthReference, questionableAdvice} from './privacy'
@@ -64,10 +67,34 @@ const formats = [
   {name:'DOCX',label:'Документ Word',load:()=>import('./docx')}
 ] as const
 
-function Trajectory({roles,minor,busy,visible,analytics}: {
+function NextStep({tasks,open}:{tasks:Tasks;open:(id:string)=>void}) {
+  const [done,setDone] = useState<string[]>([])
+  return <section className="next-step" aria-label="Следующий шаг">
+    <div>
+      <h3>Следующий шаг</h3>
+      <p className="progress" aria-live="polite">Выполнено {done.length} из {tasks.length}</p>
+      <ul>{tasks.map(({key,action,title,item,role})=>
+        <li key={key}>
+          <label>
+            <input type="checkbox" checked={done.includes(key)} onChange={e=>{
+              setDone(e.target.checked ? [...done,key] : done.filter(k=>k!==key))
+            }}/>
+            <span>{title}<small>{role.title}</small></span>
+          </label>
+          {action==='practice' && <p>Практика по материалу «{item.title}»</p>}
+          <CatalogLink entry={item} open={open}/>
+        </li>)}</ul>
+    </div>
+    <NextEvent/>
+  </section>
+}
+
+function Trajectory({roles,tasks,version,minor,busy,visible,analytics}: {
+  tasks:Tasks; version:number
   visible:boolean; analytics:boolean;
   roles:Hypothesis[]; minor:boolean; busy:boolean
 }) {
+  const practice = tasks.find(t=>t.action==='practice')
   const viewed = useRef<Hypothesis[]>([])
   const [vote,setVote] = useState('')
   useEffect(()=>{
@@ -113,6 +140,7 @@ function Trajectory({roles,minor,busy,visible,analytics}: {
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
         </button>
       </div>
+      <NextStep key={version} tasks={tasks} open={setCardId}/>
       <dialog ref={picker} className="formats" aria-labelledby="format-title">
         <h3 id="format-title">Скачать карту развития</h3>
         <p>Выберите формат файла</p>
@@ -144,6 +172,8 @@ function Trajectory({roles,minor,busy,visible,analytics}: {
           <strong>{item.title}</strong>
           <p>{skill} · {why}</p>
           <CatalogLink entry={item} open={setCardId}/>
+          {practice && practice.role.id===hypothesis.role.id && practice.item.id===item.id &&
+            <p className="practice"><b>Практика по материалу</b>{practice.title}</p>}
         </div>)}
       </article>)}
     </div>
@@ -218,7 +248,9 @@ function Conversation({minor,paused,visible,analytics,change}:{
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState<ApiError>()
   const expired = error?.code === 'session_not_found'
-  const [roles,setRoles] = useState<Hypothesis[]>([])
+  const [{roles,tasks,version},setMap] = useState<{roles:Hypothesis[];tasks:Tasks;version:number}>({
+    roles:[],tasks:[],version:0
+  })
   const log = useRef<HTMLDivElement>(null)
   const lock = useRef(false)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -249,7 +281,7 @@ function Conversation({minor,paused,visible,analytics,change}:{
     voice.clear()
     setSession('')
     setMessages([first])
-    setRoles([])
+    setMap(prev=>({roles:[],tasks:[],version:prev.version+1}))
     setError(undefined)
     setDemo(false)
     setText('')
@@ -280,7 +312,10 @@ function Conversation({minor,paused,visible,analytics,change}:{
       setMessages(prev => [...prev, {text:message,mine:true},
         {text:(minor ? (reply.status === 'clarify' ? 'Вопрос' : 'Пульс') : labels[reply.status]) + '\n' +
           (minor ? simpleReply(reply.status,reply.message) : reply.message),mine:false}])
-      setRoles(reply.hypotheses)
+      if (reply.status!=='clarify') {
+        const tasks = bindTasks(reply.hypotheses,reply.checklist)
+        setMap(prev=>({roles:reply.hypotheses,tasks,version:prev.version+1}))
+      }
       setText('')
     } catch (e) {
       setError(e instanceof ApiError ? e : new ApiError('network', 'Не удалось получить ответ.'))
@@ -361,7 +396,7 @@ function Conversation({minor,paused,visible,analytics,change}:{
         </button>}
         {!minor && <AnalyticsChoice enabled={analytics} change={change}/>}
       </section>
-      <Trajectory analytics={analytics} visible={visible} roles={roles} minor={minor} busy={busy}/>
+      <Trajectory tasks={tasks} version={version} analytics={analytics} visible={visible} roles={roles} minor={minor} busy={busy}/>
     </main>
   </>
 }
