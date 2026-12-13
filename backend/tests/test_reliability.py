@@ -153,3 +153,17 @@ def test_capacity_restores_evicted_dialog(tmp_path, monkeypatch):
         assert c.post(CHAT, json={"message": "Java"}).status_code == 200
         assert c.post(CHAT, json={"session_id": sid, "message": "Excel"}).status_code == 200
         assert model.inputs[-1]["history"][0]["user"] == "SQL"
+
+
+def test_persistent_admin(tmp_path, monkeypatch):
+    from backend.admin import BASE, COOKIE
+    monkeypatch.setenv("CAREER_ADMIN_PASSWORD", "test")
+    monkeypatch.setenv("CAREER_ANALYTICS_DB", str(tmp_path / "admin.db"))
+    with TestClient(main.create_app(model=Model())) as c:
+        c.post(BASE + "/session", data={"password": "test"})
+        token = c.cookies[COOKIE]
+    with TestClient(main.create_app(model=Model())) as c:
+        c.cookies.set(COOKIE, token)
+        assert c.get(BASE + "/budget").status_code == 200
+        c.post(BASE + "/session", data={"logout": "1"})
+        assert c.get(BASE + "/budget").status_code == 401

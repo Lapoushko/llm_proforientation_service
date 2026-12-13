@@ -116,5 +116,5 @@ def test_real_chat_route_and_unavailable_storage(env):
     with open(env.path, "wb") as f:
         f.write(b"invalid data" * 100)
     with TestClient(create_app(model=Model())) as c:
-        login(c)
-        assert get(c).status_code == 503
+        assert c.post(BASE + "/session", data={"password": PASSWORD}).status_code == 503
+        assert get(c).status_code == 401

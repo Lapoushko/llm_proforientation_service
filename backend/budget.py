@@ -86,6 +86,8 @@ class Ledger:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.row_factory = sqlite3.Row
         self.db.executescript("""
+        CREATE TABLE IF NOT EXISTS admin_tokens(digest BLOB PRIMARY KEY, expires REAL);
+        CREATE TABLE IF NOT EXISTS admin_errors(ts REAL);
         CREATE TABLE IF NOT EXISTS checkpoints(
           id BLOB PRIMARY KEY, saved REAL, revision INTEGER, payload BLOB);
         CREATE INDEX IF NOT EXISTS checkpoint_time ON checkpoints(saved);
