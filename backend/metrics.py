@@ -68,9 +68,18 @@ class Store:
                                   check_same_thread=False, timeout=1)
         self.db.execute("CREATE TABLE IF NOT EXISTS counts (h INTEGER, k TEXT, n INTEGER, PRIMARY KEY(h,k))")
 
+        self.db.execute("""CREATE TABLE IF NOT EXISTS daily_counts (
+            day INTEGER, k TEXT, n INTEGER, PRIMARY KEY(day,k))""")
+
     def add(self, counters):
         with self.lock, self.db:
-            self.db.execute("DELETE FROM counts WHERE h <= ?", (hour() - 720,))
+            cutoff = hour() - 720
+            # Keep days aligned with the dashboard (UTC+5). Archive and prune atomically.
+            self.db.execute("""INSERT INTO daily_counts(day,k,n)
+                SELECT ((h+5)/24)*24-5,k,SUM(n) FROM counts WHERE h<=? GROUP BY 1,2
+                ON CONFLICT(day,k) DO UPDATE SET n=n+excluded.n""", (cutoff,))
+            self.db.execute("DELETE FROM counts WHERE h<=?", (cutoff,))
+            self.db.execute("DELETE FROM daily_counts WHERE day<?", (hour() - 367*24,))
             self.db.executemany(
                 "INSERT INTO counts VALUES(?,?,?) ON CONFLICT(h,k) DO UPDATE SET n=n+excluded.n",
                 [(h, k, v) for (h, k), v in counters.items()],

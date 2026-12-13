@@ -167,3 +167,18 @@ def test_persistent_admin(tmp_path, monkeypatch):
         assert c.get(BASE + "/budget").status_code == 200
         c.post(BASE + "/session", data={"logout": "1"})
         assert c.get(BASE + "/budget").status_code == 401
+
+
+def test_archive_rollover(monkeypatch):
+    from backend.admin import usage
+    clock = [24019]
+    monkeypatch.setattr(main.metrics, "hour", lambda: clock[0])
+    store = main.metrics.Store()
+    key = "llm.decision.requests"
+    store.add({(24019, key): 3, (24020, key): 2})
+    for delta in (720, 721, 722):
+        clock[0] = 24019 + delta
+        store.add({(clock[0], key): 1})
+        assert usage(store, 24019 * 3600, 24043 * 3600)["decisions"] == 5
+    assert store.db.execute("SELECT COUNT(*) FROM daily_counts").fetchone()[0] == 1
+    store.db.close()

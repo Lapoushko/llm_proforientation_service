@@ -36,15 +36,19 @@ def usage(store, start, end):
     """Request timestamps are independent of the cohort. Never extrapolate missing hours."""
     keys = ("llm.decision.requests", "llm.review.requests")
     with store.lock:
-        rows = store.db.execute(
-            "SELECT k,SUM(n) FROM counts WHERE h>=? AND h<? AND k IN (?,?) GROUP BY k",
-            (max(start // 3600, hour() - 719), end // 3600, *keys)).fetchall()
-        first = store.db.execute("SELECT MIN(h) FROM counts").fetchone()[0]
+        rows = store.db.execute("""
+            SELECT k,SUM(n) FROM (
+                SELECT h,k,n FROM counts WHERE h>=? AND h<?
+                UNION ALL SELECT day,k,n FROM daily_counts WHERE day>=? AND day<?
+            ) WHERE k IN (?,?) GROUP BY k""", (start // 3600, end // 3600,
+                                                start // 3600, end // 3600, *keys)).fetchall()
+        first = store.db.execute("""SELECT MIN(t) FROM
+            (SELECT MIN(h) t FROM counts UNION ALL SELECT MIN(day) FROM daily_counts)""").fetchone()[0]
     if not rows:
         return None
     counts = dict(rows)
     return dict(decisions=counts.get(keys[0], 0), reviews=counts.get(keys[1], 0),
-                since=max(start, first * 3600, (hour() - 719) * 3600))
+                since=max(start, first * 3600), hourly_since=max(start, (hour() - 719) * 3600))
 
 
 def report(path, metrics, start_day, end_day, ttl):
