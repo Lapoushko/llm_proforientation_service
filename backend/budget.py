@@ -251,7 +251,14 @@ class Ledger:
             raise Blocked
         return ticket, maximum
 
-    def finish(self, ticket, usage, status):
+    def reconcile(self, ticket, prompt, completion):
+        """Operator-only correction from confirmed provider data. No automatic release."""
+        if any(type(n) is not int or not 0 <= n < 10**9 for n in (prompt, completion)):
+            raise ValueError("invalid usage")
+        return self.finish(ticket, {"prompt_tokens": prompt, "completion_tokens": completion},
+                           None, reconcile=True)
+
+    def finish(self, ticket, usage, status, *, reconcile=False):
         def read(k):
             n = usage.get(k) if isinstance(usage, dict) else None
             return n if type(n) is int and 0 <= n < 10**9 else None
@@ -263,10 +270,15 @@ class Ledger:
             a = b = total = 0
         with self.transaction() as db:
             r = db.execute(
-                "SELECT * FROM llm_usage WHERE id=? AND state='pending'", (ticket,)
+                "SELECT * FROM llm_usage WHERE id=? AND state=?", (ticket, "unknown" if reconcile else "pending")
             ).fetchone()
             if not r:
-                return
+                return False
+            if reconcile:
+                db.execute("""CREATE TABLE IF NOT EXISTS adjustments(
+                    id TEXT PRIMARY KEY, changed REAL, previous_hold INTEGER)""")
+                db.execute("INSERT INTO adjustments VALUES (?,?,?)", (ticket, time.time(), r["held"]))
+                status = r["http"]
             price = db.execute(
                 "SELECT input,output FROM model_pricing WHERE version=? AND model=?",
                 (r["version"], r["model"]),
@@ -287,6 +299,7 @@ class Ledger:
                     ticket,
                 ),
             )
+            return True
 
 
 @contextmanager

@@ -74,3 +74,16 @@ def test_map_review_keeps_share_of_reserve():
         db.reserve(turn, "A", phase, kind, [], 100)
         assert db.used(turn.sid) == expected
     db.db.close()
+
+
+def test_reconcile_once():
+    ledger = main.budget.Ledger(":memory:")
+    turn = ledger.begin(main.Snapshot())
+    ticket, _ = ledger.reserve(turn, "A", "guide", "decision", [], 100)
+    assert not ledger.reconcile(ticket, 2, 1)
+    ledger.finish(ticket, None, 504)
+    assert ledger.used(turn.sid) == 102
+    assert ledger.reconcile(ticket, 2, 1)
+    assert not ledger.reconcile(ticket, 0, 0)
+    assert ledger.used(turn.sid) == 3
+    ledger.db.close()

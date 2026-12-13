@@ -10,10 +10,15 @@ class Totals:
         self.calls = self.input = self.output = self.tokens = self.missing = (
             self.unpriced
         ) = 0
+        self.pending = self.unknown = self.held = 0
         self.cost = Decimal(0)
 
     def add(self, r):
         self.calls += 1
+        if r["state"] in ("unknown", "pending"):
+            self.held += r["held"]
+            self.pending += int(r["state"] == "pending")
+            self.unknown += int(r["state"] == "unknown")
         self.input += r["prompt"] or 0
         self.output += r["completion"] or 0
         self.tokens += r["total"] or 0
