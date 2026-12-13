@@ -22,6 +22,7 @@ export function NextEvent() {
   const [schedule,setSchedule] = useState<Schedule>()
   const [busy,setBusy] = useState(true)
   const [failed,setFailed] = useState(false)
+  const [denied,setDenied] = useState(false)
   const [expired,setExpired] = useState(false)
   const [saved,setSaved] = useState(false)
   const active = useRef<AbortController|null>(null)
@@ -33,11 +34,12 @@ export function NextEvent() {
     const signal = AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])
     setBusy(true)
     setFailed(false)
+    setDenied(false)
     setSaved(false)
     try {
       const path = event ? encodeURIComponent(event.id)+'.ics' : 'next'
       const response = await fetch(new URL('/api/v1/events/'+path,base),{
-        signal,redirect:'error',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'
+        signal,redirect:'error',cache:'no-store',credentials:'same-origin',referrerPolicy:'no-referrer'
       })
       signal.throwIfAborted()
       if (event && response.status===404) {
@@ -46,7 +48,10 @@ export function NextEvent() {
         active.current = null
         return request()
       }
-      if (!response.ok) throw Error()
+      if (!response.ok) {
+        setDenied(response.status===401 || response.status===403)
+        throw Error()
+      }
       if (!event) {
         const data = validate(await response.json())
         signal.throwIfAborted()
@@ -89,7 +94,7 @@ export function NextEvent() {
     <div role="status">
       {expired && <p>Предыдущая дата недоступна. Проверьте обновлённое расписание.</p>}
       {busy && <p>{event?'Скачиваем файл…':'Загружаем расписание…'}</p>}
-      {failed && <p>{event?'Не удалось скачать файл.':'Не удалось загрузить расписание.'}</p>}
+      {failed && <p>{denied?'Нет доступа к календарю. Проверьте вход на сайт и повторите попытку.':event?'Не удалось скачать файл.':'Не удалось загрузить расписание.'}</p>}
       {saved && <p>Откройте файл в календаре и подтвердите добавление</p>}
       {event===null && <p>В каталоге пока нет предстоящих мероприятий</p>}
     </div>

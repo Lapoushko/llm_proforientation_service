@@ -443,12 +443,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
   return <>
     <main data-panel={roles.length?mode:undefined}>
       <section className="chat" hidden={mode==='full'} style={{'--accent':themes[theme][1]} as React.CSSProperties}>
-        <div className="chat-heading">
-          <h1>Карьерный помощник</h1>
-          {roles.length > 0 && !expired && <button className="reward" disabled={busy || voice.blocked}
-            aria-label="Открыть подарок · Цвет чата" title="Открыть подарок · Цвет чата"
-            onClick={()=>{track('gift_open');setGift(true)}} aria-haspopup="dialog">🎁</button>}
-        </div>
+        <h1>Карьерный помощник</h1>
         {(mock || demo) && <p className="sample-note">{mock ? 'Учебный режим. Ответы и каталог синтетические.' : 'Учебный профиль с примером результата теста.'}</p>}
         {roles.length > 0 && <button className="jump" ref={launch} aria-controls="trajectory"
           onClick={()=>changeMode(matchMedia('(max-width:850px)').matches?'full':'split')}>Открыть карту развития →</button>}
@@ -464,6 +459,10 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
             input.current?.focus()
           }}>{noMatch ? 'Спросить о тесте' : 'Как начать ответ'} · в черновик</button>
         </div>}
+        {roles.length > 0 && !expired && <button className="reward" disabled={busy || voice.blocked}
+          onClick={() => {track('gift_open');setGift(true)}} aria-haspopup="dialog">
+          <span aria-hidden="true">🎁</span>Открыть подарок · Цвет чата <span aria-hidden="true">→</span>
+        </button>}
         {gift && <Gift paused={paused} close={() => setGift(false)} apply={applyTheme}
           color={matchTheme(messages.filter(m => m.mine).map(m => m.text), roles.map(h => h.role.title))}/>}
         <p id="privacy" className="hint">{minor ? 'Не пиши имя, контакты и сведения о здоровье.' :

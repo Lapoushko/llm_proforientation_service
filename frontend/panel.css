@@ -1,7 +1,4 @@
-.chat-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}
 main[data-panel] #log{max-height:clamp(240px,44vh,540px)}
-.chat-heading h1{margin:0}
-.chat .chat-heading .reward{display:grid;place-items:center;flex:none;width:44px;height:44px;margin:0;padding:0;border-radius:50%;font-size:21px}
 main[data-panel] .jump{display:none}
 main[data-panel=closed] .jump{display:block}
 main[data-panel=closed] .chat{width:min(100%,720px);margin:auto}
