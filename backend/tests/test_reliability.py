@@ -63,3 +63,14 @@ def test_estimate_uses_comparable_model_only():
     assert ledger.estimate("B", "guide", "decision", 1000) == 1000
     assert ledger.estimate("A", "guide", "review", 1000) == 1000
     ledger.db.close()
+
+
+def test_map_review_keeps_share_of_reserve():
+    db = main.budget.Ledger(":memory:")
+    db.save(main.budget.Settings(**{**db.config(), "limit": 100, "reserve": 60}))
+    turn = db.begin(main.Snapshot())
+    for phase, kind, expected in [("guide", "decision", 40), ("map", "decision", 80),
+                                  ("guide", "review", 100)]:
+        db.reserve(turn, "A", phase, kind, [], 100)
+        assert db.used(turn.sid) == expected
+    db.db.close()

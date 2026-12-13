@@ -61,6 +61,7 @@ class Turn:
     mode: str
     map_pending: bool = True
     deadline: float | None = None
+    can_use_reserve: bool = False
 
 
 def mode():
@@ -219,10 +220,15 @@ class Ledger:
             available = cfg["limit"]
             if available is not None:
                 available -= spent
-                if phase != "guide" and turn.map_pending:
-                    available -= cfg["reserve"]
+                if turn.map_pending:
+                    if phase == "map" and kind == "decision":
+                        available -= (cfg["reserve"] + 2) // 3
+                    elif not (kind == "review" and phase == "guide"):
+                        available -= cfg["reserve"]
                 maximum = min(maximum, available - size)
             denied = maximum <= 0
+            turn.can_use_reserve = bool(denied and cfg["reserve"] and turn.map_pending
+                                       and phase == "guide" and kind == "decision")
             db.execute(
                 """INSERT INTO llm_usage(id,sid,ts,model,phase,kind,mode,state,version,held,dialog_stage,input_bytes)
                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",

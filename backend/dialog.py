@@ -346,7 +346,15 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
         try:
             decision = Decision.model_validate(await model.complete(prompt, model_input))
             break
-        except (ProviderTimeout, budget.Blocked):
+        except budget.Blocked:
+            if (not attempt and not explore and budget.current.get()
+                    and budget.current.get().can_use_reserve and matched_plan(message, candidates)
+                    and model_input["stage"] == "guide"):
+                model_input["stage"] = "map"
+                prompt += "\nСоставь итоговую карту по подтверждённым совпадениям без уточняющих вопросов."
+                continue
+            return offline()
+        except ProviderTimeout:
             return offline()
         except (ValidationError, InvalidModelOutput):
             count("llm.invalid_decision")
@@ -365,6 +373,8 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
                 "status, message, hypotheses. Для каждой роли один или два шага с item_id, skill, why."
             )
 
+    if model_input["stage"] == "map" and decision.status != "ready":
+        return offline()
     if explore and decision.status != "clarify":
         return "clarify", next_question(history, message), []
     if decision.status == "insufficient_catalog":
