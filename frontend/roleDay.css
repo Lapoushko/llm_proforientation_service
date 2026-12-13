@@ -1,0 +1,19 @@
+.trajectory button.tryRole{background:#eaf2ff;color:#0054cf;border-radius:14px;padding:13px 18px;margin:0 0 14px}
+.trajectory button.tryRole:hover{background:#d8eaff}
+dialog.workday{width:min(550px,94vw);max-height:90dvh;border:0;padding:0;border-radius:25px;color:#17243b;background:white;text-align:left;box-shadow:0 20px 80px #122a5533;overscroll-behavior:contain}
+.workday::backdrop{background:#11264988;backdrop-filter:blur(5px)}
+.dayHead{padding:24px 26px 14px;background:repeating-radial-gradient(circle at 110% 75%,transparent 0 18px,#ffffff12 19px 20px),linear-gradient(120deg,#054acc,#0775ed);color:white}
+.workday .dayHead button{float:right;font-size:28px;padding:0;width:34px;height:34px;background:#ffffff22;color:white}
+.workday .dayHead h2{font-size:24px;color:white;line-height:1.2;margin:16px 0}
+.dayHead span{float:right}
+.dayHead progress{width:100%;height:9px;accent-color:#74efcb}
+.dayBody{padding:20px 26px;display:grid;gap:12px;line-height:1.45}
+.workday .dayBody p{font-size:16px;color:inherit;margin:0}
+.dayBody button{padding:10px;font-size:15px}
+.dayBody .option,.dayBody .reactions button{background:#f4f7fc;border:1px solid #d7e4fa;text-align:left;padding:13px;border-radius:14px}
+.dayBody .option:hover,.dayBody .reactions button[aria-pressed=true]{background:#e3efff;box-shadow:inset 0 0 0 2px #0864f3}
+.myDecision{background:#0864f3;color:white;padding:11px 15px;border-radius:16px 16px 3px 16px;justify-self:end;max-width:88%}
+.dayNext{background:#e5f9f2;color:#105c4a;border-radius:14px;padding:14px}
+.reactions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.workday .reactions button{font-size:14px;padding:10px}
+@media(max-width:480px){.dayBody,.dayHead{padding:16px}.workday .dayHead h2{font-size:20px}}

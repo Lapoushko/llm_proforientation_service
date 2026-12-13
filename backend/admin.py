@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 
 from starlette.concurrency import run_in_threadpool
 from . import budget, economy
+from .role_day import summary
 from .metrics import hour, ratio
 
 BASE = "/admin/analytics"
@@ -113,7 +114,7 @@ def report(path, metrics, start_day, end_day, ttl):
         giga = usage(metrics, start, end)
     except sqlite3.Error:
         giga = None
-    return dict(dialogs=n, maps=maps, without=n - maps, conversion=ratio(maps, n),
+    return dict(role_days=summary(path, start, end), dialogs=n, maps=maps, without=n - maps, conversion=ratio(maps, n),
                 average=ratio(total["length"], n), replies=total["length"], stages=stages, active_stages=active_stages,
                 interests=total["interests"], filled=total["filled"], via=total["via"],
                 hits=total["hits"], misses=total["misses"], local=total["local"],

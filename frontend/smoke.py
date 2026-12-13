@@ -253,6 +253,28 @@ try:
         page.emulate_media(reduced_motion="no-preference")
         page.set_viewport_size({"width":1280,"height":850})
         assert "Закрепить навык на практике" in page.inner_text("#map")
+        # The UI follows the supplied tree and persists only the chosen indices.
+        def scene(route):
+            body = route.request.post_data_json
+            tree = dict(morning="Начало дня", branches=[
+                dict(action="Вариант "+str(i), consequence="Эффект "+str(i), task="Что дальше?",
+                     options=[dict(action="Шаг "+str(j), result=f"Итог {i}-{j}") for j in range(2)])
+                for i in range(2)])
+            route.fulfill(json=dict(id="example", tree=tree, path=body.get("path", []), rating=body.get("rating")))
+        page.route("**/role-day", scene)
+        assert page.locator(".tryRole").count() == len(example(200, "ready")["hypotheses"])
+        page.locator(".tryRole").first.click()
+        day = page.locator("dialog.workday:visible")
+        day.locator(".option").first.click()
+        day.get_by_text("Шаг 1").click()
+        day.get_by_text("Итог 0-1").wait_for()
+        assert day.evaluate("e => e.scrollWidth <= e.clientWidth")
+        for index in (0, 3):
+            day.locator(".reactions button").nth(index).click()
+            day.locator(f".reactions button:nth-child({index+1})[aria-pressed=true]").wait_for()
+        day.get_by_text("Пройти повторно").click()
+        day.get_by_text("1 из 5").wait_for()
+        page.keyboard.press("Escape")
         for selector, item_id in [("#map button", "role-1"), (".step button", "item-1")]:
             with page.expect_response("**/api/v1/catalog/" + item_id) as response:
                 page.locator(selector).first.click()

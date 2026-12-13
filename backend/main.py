@@ -23,7 +23,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from . import admin, budget, demo, metrics, next_step, observability
+from . import role_day, admin, budget, demo, metrics, next_step, observability
 from .observability import event
 from .quick_replies import choose
 from .analytics import SQLiteStorage, Snapshot, persist
@@ -64,6 +64,8 @@ class Session:
     mapped: bool = False
     durable: bool = False
     history: list = field(default_factory=list)
+    scenes: dict = field(default_factory=dict)
+    recommendations: dict = field(default_factory=dict)
     last_map: list = field(default_factory=list)
     refinement: Refinement = field(default_factory=Refinement)
     updated: float = field(default_factory=time.monotonic)
@@ -173,6 +175,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     capacity = max(1, int(os.getenv("CAREER_SESSION_LIMIT", SESSION_LIMIT)))
     backlog: dict[str, Snapshot] = {}
     sessions: dict[str, Session] = {}
+    role_day.install(app, sessions, store, catalog, SESSION_TTL)
     limit = os.getenv("CAREER_MAX_TURNS")
     active_turns = asyncio.Semaphore(max(1, int(limit)) if limit else MAX_ACTIVE_TURNS)
     origins = os.getenv("CAREER_UI_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
@@ -338,10 +341,16 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                         metrics.count("topic_changes")
                     if revised:
                         session.last_map = []
+                        session.scenes.clear()
+                        session.recommendations.clear()
                     session.profile = profile
                     session.scope = scope
                     issued = status == "ready" and bool(hypotheses)
                 if issued:
+                    current = {h["role"]["id"]: h for h in hypotheses}
+                    if current != session.recommendations:
+                        session.scenes.clear()
+                    session.recommendations = current
                     if not session.mapped:
                         session.mapped = True
                         metrics.count("first_map", at=session.cohort)

@@ -94,11 +94,12 @@ class GigaChat:
             for attempt in range(2):
                 if budget.mode() == "local":
                     raise budget.Blocked
-                stage = "decision" if isinstance(data, dict) and "history" in data else "review"
+                scene = isinstance(data, dict) and data.get("stage") == "role_day"
+                stage = "decision" if scene or isinstance(data, dict) and "history" in data else "review"
                 model = self.review_model if stage == "review" else self.model
                 phase = (data.get("stage", "guide") if stage == "decision"
                          else "guide" if "plans" in data else "explore")
-                maximum = 520 if stage == "decision" else 32
+                maximum = 1600 if scene else 520 if stage == "decision" else 32
                 async with budget.async_attempt(model, phase, stage, messages, maximum) as entry:
                     operation = stage
                     stage = "oauth"

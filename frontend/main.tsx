@@ -1,5 +1,6 @@
 import {NextEvent} from './NextEvent'
 import {bindTasks,type Tasks} from './nextStep'
+import {RoleDay} from './RoleDay'
 import {Metrics} from './Metrics'
 import {consent,track,actionTracker} from './events'
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
@@ -89,11 +90,13 @@ function NextStep({tasks,open}:{tasks:Tasks;open:(id:string)=>void}) {
   </section>
 }
 
-function Trajectory({roles,tasks,version,minor,busy,visible,analytics}: {
-  tasks:Tasks; version:number
+function Trajectory({session,roles,tasks,version,minor,busy,visible,analytics}: {
+  session:string; tasks:Tasks; version:number
   visible:boolean; analytics:boolean;
   roles:Hypothesis[]; minor:boolean; busy:boolean
 }) {
+  const [direction,chooseDirection] = useState('')
+  useEffect(()=>chooseDirection(''),[version])
   const practice = tasks.find(t=>t.action==='practice')
   const viewed = useRef<Hypothesis[]>([])
   const [vote,setVote] = useState('')
@@ -184,6 +187,12 @@ function Trajectory({roles,tasks,version,minor,busy,visible,analytics}: {
           }}/>Включить в экспорт</label>
         <p>{hypothesis.reason}</p>
         <CatalogLink entry={hypothesis.role} open={setCardId}/>
+        <RoleDay key={version+':'+hypothesis.role.id} session={session} h={hypothesis} busy={busy}
+          chosen={direction===hypothesis.role.id} choose={()=>{
+            chooseDirection(hypothesis.role.id)
+            select([hypothesis.role.id])
+            track('role_select')
+          }}/>
         <b>Что подтянуть</b><p>{hypothesis.skill_gaps.join(' · ') || 'Пробелы не указаны'}</p>
         <b>Ближайшие шаги</b>
         {hypothesis.steps.map(({item,skill,why}) => <div className="step" key={item.id}>
@@ -431,7 +440,7 @@ function Conversation({minor,paused,visible,analytics,change}:{
         </button>}
         {!minor && <AnalyticsChoice enabled={analytics} change={change}/>}
       </section>
-      <Trajectory tasks={tasks} version={version} analytics={analytics} visible={visible} roles={roles} minor={minor} busy={busy}/>
+      <Trajectory session={session} tasks={tasks} version={version} analytics={analytics} visible={visible} roles={roles} minor={minor} busy={busy}/>
     </main>
   </>
 }
