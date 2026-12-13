@@ -9,6 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from time import perf_counter
 
 from . import budget
+from .guidance import TEST, INTERESTS, instructions
 from .metrics import count
 from .quick_replies import OPENING
 from .context import compact, search_text
@@ -88,8 +89,49 @@ SENSITIVE = re.compile(
 )
 
 
+PRIVATE = re.compile(
+    r"(?<!\w)@[\w.]+|(?:www\.|t\.me/)\S+|\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b|"
+    r"\b(?:снилс|паспорт|инн|телеграм|telegram|user_?id|id|номер зач[её]тки)\s*[:=№]?\s*[\w.-]+|"
+    r"\b(?:мне \d{1,2} (?:лет|год[а]?)|дата рождения\s*[:=]?\s*[\d./-]+)\b|"
+    r"\b(?:телефон|контакт|логин|никнейм|номер студенческого|дата рождения)\s*[:=]\s*[^,;!\n]+", re.I)
+HEALTH = re.compile(
+    r"\b(?:диагноз|инвалид|заболеван|ограничени\w* (?:по )?здоров|овз\b|аутиз|сдвг|депресси|"
+    r"диабет|астм|эпилепс|дислекси|нарушени\w* (?:слух|зрен)|слабослыш|слабовид|"
+    r"не вижу|не слышу|плохо вижу|плохо слышу|на коляске|проблем\w* со здоровьем|"
+    r"медицинск\w* (?:данн|огранич|справк)|хроническ|у меня (?:мигрен|тревож|аллерги)|"
+    r"дцп\b|расстройств|синдром|глухо|слепот|болею|ограниченн\w+ возможност\w+ здоровья)", re.I)
+GENDER = re.compile(r"\b(?:я\s+(?:девушка|парень|мужчина|женщина)|пол\s*[:=]\s*(?:мужской|женский|м|ж))\b", re.I)
+UNSAFE = re.compile(
+    r"https?://|www\.|\b[\w-]+\.(?:ru|com|org|net|рф)\b|"
+    r"\b(?:женщин|мужчин|девуш|парн|девоч|мальчик|женск|мужск)\w*\b|"
+    r"\b(?:назовите|укажите|пришлите|сообщите|ваш\w*)\s+(?:пол\b|возраст|телефон|адрес|почт|фио|имя\b)|"
+    r"(?:по результат\w* теста|балл\w* теста).{0,55}(?:точно|никогда|не подход|неспособ)", re.I)
+
+
 def redact(text):
-    return SENSITIVE.sub("[скрыто]", text).strip()
+    text = SENSITIVE.sub("[скрыто]", text)
+    text = PRIVATE.sub("[скрыто]", text)
+    text = GENDER.sub("", text)
+    if HEALTH.search(text):
+        parts = re.split(r"[,;.!?\n]+|\s+и\s+(?=я\b|умею|люблю|знаю|хочу|интересуюсь)", text, flags=re.I)
+        text = ". ".join(p.strip() for p in parts if p.strip() and not HEALTH.search(p))
+    return text.strip().lstrip(",;. ").strip()
+
+
+def clean_payload(value):
+    if isinstance(value, dict):
+        return {k: clean_payload(v) if k != "id" else v for k, v in value.items()}
+    if isinstance(value, list):
+        return [clean_payload(v) for v in value]
+    return redact(value) if isinstance(value, str) else value
+
+
+def unsafe(value):
+    if isinstance(value, dict):
+        return any(unsafe(v) for v in value.values())
+    if isinstance(value, list):
+        return any(unsafe(v) for v in value)
+    return isinstance(value, str) and any(p.search(value) for p in (UNSAFE, HEALTH, PRIVATE, GENDER, SENSITIVE))
 
 
 class ProposedStep(BaseModel):
@@ -240,6 +282,21 @@ class Refinement:
 
 async def answer(model, catalog, history, message, profile, last_map=(), *, cache=None, scope=None,
                  searches=None, refinement=Refinement()):
+    if TEST.search(message) and INTERESTS.search(message):
+        try:
+            source = await run_in_threadpool(catalog.snapshot) if hasattr(catalog, "snapshot") else catalog
+            hits = await run_in_threadpool(source.search_catalog, "профориентация профессиональные интересы", ["test"], 12)
+            for hit in hits:
+                row = CatalogRecord.model_validate(hit)
+                if row.type != "test":
+                    continue
+                record = await run_in_threadpool(canonical, row.id, {row.id: row}, source)
+                if (record and not unsafe(record.title)
+                        and INTERESTS.search(record.title + " " + record.description)):
+                    return "clarify", f"В каталоге есть «{redact(record.title)}». Это ориентир для обсуждения. Какие занятия вам хочется попробовать?", []
+        except Exception as exc:
+            raise ProviderUnavailable("Catalog lookup failed") from exc
+        return "clarify", "В каталоге не удалось найти тест для уточнения интересов. Давайте попробуем без теста. Какое занятие вам хотелось бы повторить?", []
     refining = bool(refinement.messages)
     if refining and refinement.repeated(message):
         return "insufficient_catalog", refinement.reason, []
@@ -326,7 +383,10 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
         for field in ("roles", "materials"):
             for item in model_input[field]:
                 item["description"] = item["description"][:48 if mode == "economy" else 100]
-    prompt = EXPLORE if explore else DECIDE
+    if model_input["profile"].get("test_results"):
+        model_input["profile"]["test_results"] = [{"source": "synthetic", "verified": False}]
+    model_input = clean_payload(model_input)
+    prompt = (EXPLORE if explore else DECIDE) + instructions(profile)
     if mode in ("map", "economy"):
         prompt += "\nЕсли есть подтверждённые совпадения, сразу составь карту. Ответь кратко."
 
@@ -411,6 +471,9 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
 
 
 async def allowed(model, content):
+    if unsafe(content):
+        count("llm.review.blocked")
+        return False
     try:
         approved = Review.model_validate(await model.complete(REVIEW, content)).allow
         if not approved:

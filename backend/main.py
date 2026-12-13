@@ -26,6 +26,7 @@ from starlette.concurrency import run_in_threadpool
 from . import role_day, admin, budget, demo, metrics, next_step, observability
 from .observability import event
 from .quick_replies import STARTERS, choose
+from .guidance import study
 from .analytics import SQLiteStorage, Snapshot, persist
 from .context import update_profile
 from .search_cache import SearchCache, Searches
@@ -317,9 +318,13 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                         return unavailable()
                     local = choose(message, previous=session.history[-1]["assistant"] if session.history else None,
                                    has_map=bool(session.last_map))
+                    if not message:
+                        local = ("privacy", "Личные сведения не нужны. Какие задачи или предметы вам интересны?")
                     if local:
                         # A fresh ready response would reset the student's checklist.
                         _, reply = local
+                        if local[0] == "opening" and session.profile.get("interests"):
+                            reply = "Вы уже обозначили интересы. Какие инструменты вы пробовали в учебном проекте?"
                         status, hypotheses = "clarify", []
                         history = session.history
                     else:
@@ -330,7 +335,8 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                         history = [] if revised else session.history
                         scope = uuid4().hex if profile != session.profile or revised else session.scope
                         refinement = Refinement() if revised else session.refinement
-                        status, reply, hypotheses = await answer(
+                        question = study(profile, message)
+                        status, reply, hypotheses = ("clarify", question, []) if question else await answer(
                             app.state.model, catalog, history, message, profile,
                             [] if revised else session.last_map,
                             cache=cache, scope=scope, searches=searches, refinement=refinement,
@@ -339,6 +345,13 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                             session.refinement, status, reply = refinement.ask(message, reply, profile)
                         else:
                             session.refinement = Refinement()
+                # Count a delivery only after the entire ready payload can be built.
+                if status == "ready":
+                    checklist = next_step.checklist(hypotheses)
+                if re.search(r"\b(?:хочу|покажи|составь|построй|сформируй|создай)\b[^.!?]{0,40}\bкарту\b", message, re.I):
+                    metrics.count("chat.map_requested")
+                if status != "ready" and re.search(r"\b(?:составлю|построю|сформирую|подготовлю|соберу)\b[^.!?]{0,40}\bкарту\b", reply, re.I):
+                    metrics.count("chat.map_promised")
                 if not session.turns:
                     metrics.count("sessions", at=session.cohort)
                     if session.profile:
@@ -426,7 +439,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
 
         result = {"session_id": session_id, "status": status, "message": reply, "hypotheses": hypotheses}
         if status == "ready":
-            result["checklist"] = next_step.checklist(hypotheses)
+            result["checklist"] = checklist
         return result
 
     return app

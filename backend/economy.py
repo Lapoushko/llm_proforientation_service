@@ -30,7 +30,7 @@ class Totals:
             self.cost += Decimal(r["cost"])
 
     def amount(self, n=1):
-        return None if self.unpriced or not n else float(self.cost / n)
+        return None if self.unpriced or self.missing or not n else float(self.cost / n)
 
     def public(self):
         return {**vars(self), "known": float(self.cost), "cost": self.amount()}
@@ -44,7 +44,7 @@ def compute(ledger, metrics, start, end, ttl):
     }
     hours = defaultdict(Totals)
     blocked, limited = 0, set()
-    cohort, direct, incomplete, active = (Totals() for _ in range(4))
+    cohort, direct, after, incomplete, active = (Totals() for _ in range(5))
     with ledger.reader() as db:
         since = db.execute(
             "SELECT changed FROM budget_settings WHERE version=0"
@@ -99,6 +99,8 @@ def compute(ledger, metrics, start, end, ttl):
                 if first is not None:
                     if r["ts"] <= first:
                         direct.add(r)
+                    else:
+                        after.add(r)
                 elif last <= time.time() - ttl:
                     incomplete.add(r)
                 else:
@@ -141,6 +143,7 @@ def compute(ledger, metrics, start, end, ttl):
         "avg_session": cohort.amount(n),
         "incomplete": incomplete.amount(),
         "active": active.amount(),
-        "direct": direct.amount(maps),
-        "full": cohort.amount(maps),
+        "direct": direct.amount(maps) if not cohort_counts["missing_snapshot"] else None,
+        "after_map": after.amount() if not cohort_counts["missing_snapshot"] else None,
+        "full": cohort.amount(maps) if not cohort_counts["missing_snapshot"] else None,
     }
