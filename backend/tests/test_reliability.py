@@ -87,3 +87,18 @@ def test_reconcile_once():
     assert not ledger.reconcile(ticket, 0, 0)
     assert ledger.used(turn.sid) == 3
     ledger.db.close()
+
+
+def test_session_definitions(tmp_path):
+    from backend.economy import compute
+    db = main.budget.Ledger(tmp_path / "c.db")
+    store = main.SQLiteStorage(db.path)
+    for count in (0, 1):
+        row = main.Snapshot(assistant_messages=count, status="clarify" if count else "timeout")
+        db.begin(row)
+        store.save(row)
+    metrics = main.metrics.Store()
+    counts = compute(db, metrics, 0, 2100000000, 3600)["cohort_counts"]
+    assert counts["started"] == 2 and counts["answered"] == counts["failed_last_turn"] == 1
+    db.db.close()
+    metrics.db.close()
