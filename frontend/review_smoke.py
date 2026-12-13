@@ -112,8 +112,12 @@ def check_export(browser, ready):
     with page.expect_request("**/chat") as first:
         field.press("Enter")
     assert first.value.post_data_json == {"message":"Первая карта"}
+    page.click(".about")
     page.wait_for_selector(".map-note")
-    check_contrast(page, [".map-note", ".next-step .progress"])
+    check_contrast(page, [".map-note"])
+    page.keyboard.press("Escape")
+    page.click("#tab-1")
+    check_contrast(page, [".next-step .progress"])
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.click(".download")
     page.evaluate("""() => {

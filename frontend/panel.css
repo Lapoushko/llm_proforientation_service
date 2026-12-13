@@ -1,0 +1,75 @@
+.chat-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}
+main[data-panel] #log{max-height:clamp(240px,44vh,540px)}
+.chat-heading h1{margin:0}
+.chat .chat-heading .reward{display:grid;place-items:center;flex:none;width:44px;height:44px;margin:0;padding:0;border-radius:50%;font-size:21px}
+main[data-panel] .jump{display:none}
+main[data-panel=closed] .jump{display:block}
+main[data-panel=closed] .chat{width:min(100%,720px);margin:auto}
+.panel[hidden],main[data-panel] [hidden]{display:none}
+.panel{padding:24px;border:1px solid #dfe7f5;border-radius:26px;box-shadow:0 10px 40px #1939640c;background:white}
+.panel .export-bar{gap:4px;justify-content:flex-start;flex-wrap:wrap}
+.panel h2{font-size:clamp(23px,2.1vw,30px)}
+.panel .panel-icon,.panel .download{flex:none;padding:0;width:44px;height:44px;display:grid;place-items:center;border-radius:13px}
+.panel-icon svg,.panel summary svg{width:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.panel-icon{color:#425876}
+.panel-icon:hover{background:#edf4ff}
+.panel .expand{margin-left:auto}
+.map-tabs{display:flex;gap:24px;border-bottom:1px solid #d9e3f2;margin:10px 0 20px}
+.map-tabs button{border-radius:0;color:#52617a;border-bottom:3px solid transparent;padding:12px 2px}
+.map-tabs [aria-selected=true]{border-color:var(--blue);color:var(--blue)}
+.panel #map{display:grid;gap:14px}
+.panel #map article{padding:18px;margin:0;border-radius:18px;background:#f4f7fc;min-width:0}
+.panel #map article:has(details[open]){background:white;box-shadow:inset 0 0 0 1px #cadbf5}
+.panel summary{display:flex;align-items:flex-start;gap:14px;cursor:pointer;list-style:none;border-radius:8px}
+.panel summary::-webkit-details-marker{display:none}
+.panel summary svg{flex:none;margin-top:8px;color:var(--blue)}
+.panel details[open] summary svg{transform:rotate(180deg)}
+.panel summary:hover strong{color:var(--blue)}
+.role-number{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:14px;background:#e1ebff;color:#0046b3;font-weight:700}
+.role-copy{flex:1;min-width:0;color:#40516d;font-size:.95em}
+.role-copy strong{font-size:1.26em;line-height:1.25;color:#111d31;letter-spacing:-.025em;margin:2px 0 6px}
+.panel .next-step{display:block;margin:0;padding:0;border:none}
+.panel .next-event button{width:100%;max-width:290px;white-space:normal}
+.panel .next-event h4{margin:0;font-size:1.2em}
+.panel .feedback{margin-top:20px}
+.panel .feedback span{font-size:.875em;color:#485874}
+.panel .feedback span:empty{display:none}
+.panel .formats .export-choice{font-size:1em;margin:0;line-height:1.3}
+.panel .formats .export-choice input{flex:none}
+.map-info{padding:24px;width:min(92%,460px)}
+.map-info h3{font-size:24px}
+.panel .formats p{margin:10px 0}
+.panel .formats button:disabled{opacity:.6}
+@media(min-width:851px){
+  main[data-panel=split]{gap:5%}
+  main[data-panel=split] .chat{width:43%}
+  main[data-panel=split] .panel{width:52%;margin-top:-16px;max-height:calc(100dvh - 64px);overflow:auto;position:sticky;top:24px}
+}
+body:has(div:not([hidden]) > main[data-panel=full]) header{display:none}
+main[data-panel=full]{width:100%;padding:0}
+main[data-panel=full] .panel{width:100%;margin:0;padding:clamp(18px,4vw,48px) max(5%,(100% - 1040px)/2);border:0;border-radius:0;min-height:100dvh;box-shadow:none}
+main[data-panel=full] #map{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}
+main[data-panel=full] :is(#pane-1,#pane-2){max-width:760px;margin:auto}
+@media(max-width:850px){
+  main[data-panel] .jump{display:block;margin-bottom:8px}
+  .panel{padding:16px}
+}
+@container (max-width:440px){
+  .panel .export-bar{gap:0}
+  .panel .export-bar h2{flex:1;min-width:145px;font-size:21px}
+  .panel .export-bar{justify-content:flex-end}
+  main[data-panel=full] .panel .expand{display:none}
+  .panel .expand{margin-left:0}
+  .panel .close-panel{margin-left:0}
+  .map-tabs{gap:4px;justify-content:space-between;flex-wrap:wrap}
+  .map-tabs button{font-size:15px}
+  .panel #map article{padding:14px}
+  .panel summary{gap:8px}
+  .role-number{width:32px;height:32px;border-radius:10px;font-size:14px}
+  .role-copy strong{font-size:1.15em}
+}
+@media(prefers-reduced-motion:no-preference){
+  [data-paused=false] .panel{animation:panel-in .32s ease-out}
+  [data-paused=false] .panel summary svg{transition:transform .18s}
+}
+@keyframes panel-in{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}
