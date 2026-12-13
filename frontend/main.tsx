@@ -353,6 +353,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
       return
     }
     lock.current = true
+    if(starter)setText(message)
     setBusy(true)
     setError(undefined)
     try {
@@ -375,6 +376,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
       }
       setText('')
     } catch (e) {
+      if(starter)setText('')
       setError(e instanceof ApiError ? e : new ApiError('network', 'Не удалось получить ответ.'))
     } finally {
       lock.current = false
@@ -392,10 +394,6 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
           <p key={i} className={m.mine ? 'mine' : ''}>
             {!m.mine && <strong>{i ? m.text.split('\n')[0] : 'Пульс'}</strong>}
             {m.mine || !i ? m.text : m.text.slice(m.text.indexOf('\n')+1)}</p>)}</div>
-        {!session && messages.length===1 && !expired && <div className="starters" role="group" aria-label="Начать с вопроса">
-          {starters.map((question,i)=><button key={question} type="button"
-            disabled={busy || voice.blocked || !!text} onClick={()=>send(i+1)}>{question}</button>)}
-        </div>}
         {!expired && (noMatch || (stage && !session)) && <div className="suggestion">
           {noMatch && <p>Пока данных мало. Можно уточнить интересы или спросить, есть ли в каталоге дополнительный тест.</p>}
           <button type="button" disabled={busy || voice.blocked || !!text} onClick={()=>{
@@ -460,8 +458,12 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
             </button>
           </footer>
         </form>
+        {!session && messages.length===1 && !expired && <div className="starters" role="group" aria-label="Начать с вопроса">
+          {starters.map((question,i)=><button key={question} type="button"
+            disabled={busy || voice.blocked || !!text} onClick={()=>send(i+1)}>{question}</button>)}
+        </div>}
         <p id="status" role="status">{busy ? 'Ждём ответ…' : error &&
-          <>{error.message} Сообщение сохранено.</>}</p>
+          <>{error.message} {text ? 'Сообщение сохранено.' : 'Попробуйте снова.'}</>}</p>
         {renew ? <div className="access">
           <h2>Согласие представителя на новую беседу</h2>
           <Consent accept={reset} decline={()=>{setRenew(false);input.current?.focus()}}/>

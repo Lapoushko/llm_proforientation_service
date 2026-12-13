@@ -155,7 +155,14 @@ function note(parent,title,item,field){
 }
 function render(){
   setup.hidden=!!study
+  $('#invite').hidden=!!study
+  $('#archive').hidden=!records.length
+  $('#heading').textContent=study?'Замеры':'Новое исследование'
+  for(const id of ['active','reports','csv','print'])$('#'+id).hidden=!study
+  for(const el of document.querySelectorAll('#reports details'))el.open=false
+  $('#people').replaceChildren()
   setup.reset()
+  setup.elements.namedItem('day').value=new Date(Date.now()+18000000).toISOString().slice(0,10)
   setup.querySelector('button').disabled=false
   $('#csv').disabled=$('#print').disabled=!study
   for(const id of ['meta','attempts','notes','ideas'])$('#'+id).replaceChildren()
@@ -167,14 +174,20 @@ function render(){
     link.target='_blank'
     link.rel='noopener noreferrer'
     study.participants.forEach((p,i)=>{
-      text($('#attempts'),'h3',code(i)+'　'+order(p))
       const pair=text($('#attempts'),'div','','pair')
+      const tab=text($('#people'),'button',code(i)+' · '+order(p))
+      tab.onclick=()=>{
+        for(const group of $('#attempts').children)group.hidden=group!==pair
+        for(const b of $('#people').children)b.setAttribute('aria-pressed',String(b===tab))
+      }
       for(const k of p.order)attempt(pair,i,k,p[k])
       note($('#notes'),code(i)+' · Наблюдения',p,'notes')
     })
+    const running=study.participants.findIndex(p=>p.A.started||p.B.started)
+    $('#people').children[Math.max(0,running)].click()
     study.improvements.forEach((idea,i)=>{
-      const card=text($('#ideas'),'div','','idea')
-      text(card,'strong','Улучшение '+(i+1))
+      const card=text($('#ideas'),'details','','idea')
+      text(card,'summary','Улучшение '+(i+1))
       for(const [key,label] of Object.entries(fields))note(card,label,idea,key)
       const select=text(text(card,'label','Статус'),'select','')
       for(const [v,title] of Object.entries(statuses))select.add(new Option(title,v))

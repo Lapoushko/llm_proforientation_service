@@ -30,8 +30,8 @@ def verify(p):
         if len(posts)==1:
             route.abort()
         else:
-            route.fulfill(response=route.fetch(url=url+"/api/v1/chat"),
-                          headers={"Access-Control-Allow-Origin":url,"Content-Type":"application/json"})
+            assert route.request.url == url+"/api/v1/chat"
+            route.continue_()
     p.route("**/api/v1/chat", chat)
     for i in range(4):
         p.goto(url)
@@ -39,6 +39,7 @@ def verify(p):
         p.set_viewport_size(dict(width=390 if i%2 else 1360, height=900))
         buttons=p.locator(".starters button")
         assert buttons.count()==4
+        assert buttons.first.bounding_box()["y"] >= p.locator(".chat form").evaluate("e=>e.getBoundingClientRect().bottom")
         assert (buttons.nth(0).bounding_box()["y"]==buttons.nth(1).bounding_box()["y"]) == (i%2==0)
         if not i:
             p.fill("textarea","Черновик")
@@ -58,10 +59,11 @@ def verify(p):
             assert p.is_visible("#log .mine") and not buttons.count()
     p.goto(url)
     p.click("#adult")
-    p.fill("textarea","Привет")
+    p.fill("textarea","Мне нравится писать программы на Python")
     p.press("textarea","Enter")
     p.wait_for_selector("#log .mine")
-    assert posts[-1]=={"message":"Привет"}
+    assert posts[-1]=={"message":"Мне нравится писать программы на Python"}
+    assert "SQL" in p.inner_text("#log")
     p.set_viewport_size(dict(width=1360,height=900))
     p.goto(url+"/admin/analytics")
     p.fill("input[type=password]","fixture")
@@ -79,11 +81,13 @@ def verify(p):
     def saved():
         p.locator("#notice").get_by_text("Сохранено в протоколе").wait_for()
     for i,seconds in enumerate([300,180,300,180,0,15]):
+        p.locator("#people button").nth(i//2).click()
         item=p.locator(".attempt").nth(i)
         item.locator("input[type=number]").fill(str(seconds))
         for j in range(3):
             item.locator("input[type=checkbox]").nth(j).check()
     saved()
+    p.locator("#reports summary").first.click()
     rows=p.locator("#rows tr")
     assert rows.nth(0).locator("td").all_text_contents()[-2:]==["120","40%"]
     assert rows.nth(1).locator("td").all_text_contents()[-2:]==["-120","-66,67%"]
@@ -91,6 +95,8 @@ def verify(p):
     assert p.locator("#results strong").last.inner_text()=="-15 с"
     p.locator(".attempt").last.locator("input").last.check()
     assert p.locator("#results strong").last.inner_text()=="0 с"
+    p.click("#protocol > summary")
+    p.locator(".idea summary").first.click()
     p.locator(".idea select").first.select_option("confirmed")
     assert p.locator(".idea select").first.input_value()=="draft"
     p.locator("#notes textarea").first.fill("Тестовая запись")
@@ -102,7 +108,7 @@ def verify(p):
     p.wait_for_selector(".attempt")
     assert p.locator("#notes textarea").first.input_value()=="Тестовая запись"
     assert p.locator(".idea select").first.input_value()=="confirmed"
-    assert p.locator(".state").last.inner_text()=="Технический сбой"
+    assert p.locator(".state").last.text_content()=="Технический сбой"
     with p.expect_download() as file:
         p.click("#csv")
     data=file.value.path().read_text(encoding="utf-8-sig")
