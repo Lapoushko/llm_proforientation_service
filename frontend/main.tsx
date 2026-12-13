@@ -5,12 +5,12 @@ import {Metrics} from './Metrics'
 import {consent,track,actionTracker} from './events'
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {chat, details, labels, ApiError, type Entry, type Hypothesis} from './api'
+import {mock, chat, details, labels, ApiError, type Entry, type Hypothesis} from './api'
 import {Description} from './Description'
 import './style.css'
 import './nextStep.css'
 import {Gift, matchTheme, savedTheme, themes} from './Gift'
-import {Access, Consent, AnalyticsChoice, simpleReply} from './Access'
+import {Access, type Stage, Consent, AnalyticsChoice, simpleReply} from './Access'
 import {healthReference, questionableAdvice} from './privacy'
 import {useVoice} from './voice'
 
@@ -161,6 +161,7 @@ function Trajectory({session,roles,tasks,version,minor,busy,visible,analytics}: 
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
         </button>
       </div>
+      <p className="map-note">{minor ? 'Это возможные направления. Попробуй задание и реши, нравится ли оно тебе.' : 'Это гипотезы по вашим ответам. Попробуйте первый шаг, чтобы проверить, подходит ли вам направление.'}</p>
       <NextStep key={version} tasks={tasks} open={setCardId}/>
       <dialog ref={picker} className="formats" aria-labelledby="format-title">
         <h3 id="format-title">Скачать карту развития</h3>
@@ -215,6 +216,7 @@ function Trajectory({session,roles,tasks,version,minor,busy,visible,analytics}: 
 }
 
 function App() {
+  const [stage,setStage] = useState<Stage>('')
   const [minor,start] = useState<boolean>()
   const [stats,show] = useState(false)
   const [analytics,allow] = useState(false)
@@ -236,18 +238,20 @@ function App() {
       <button aria-pressed={paused} onClick={()=>pause(!paused)}>Без движения</button>
     </header>
     <div hidden={stats}>
-      {minor === undefined ? <main><Access start={(young,on)=>{
+      {minor === undefined ? <main><Access start={(young,level,on)=>{
+        setStage(level)
         change(!young && !!on)
         track('chat_open')
         start(young)
       }}/><Orbit/></main> :
-        <Conversation minor={minor} paused={paused} visible={!stats} analytics={analytics} change={change}/>}
+        <Conversation stage={stage} minor={minor} paused={paused} visible={!stats} analytics={analytics} change={change}/>}
     </div>
     {stats && <Metrics close={close}/>}
   </div>
 }
 
-function Conversation({minor,paused,visible,analytics,change}:{
+function Conversation({stage,minor,paused,visible,analytics,change}:{
+  stage:Stage
   minor:boolean;paused:boolean;visible:boolean;analytics:boolean;change:(on:boolean)=>void
 }) {
   const [gift,setGift] = useState(false)
@@ -260,7 +264,12 @@ function Conversation({minor,paused,visible,analytics,change}:{
     }
     setGift(false)
   }
-  const first = minor ? {text:'Что тебе нравится делать? Расскажи об одном занятии.',mine:false} : greeting
+  const [noMatch,setNoMatch] = useState(false)
+  const applicant = stage==='applicant'
+  const first = stage ? {mine:false,text:applicant
+    ? (minor ? 'Какие предметы или занятия тебе нравятся? Что тебе важно при выборе учёбы?' : 'Какие предметы вам нравятся? Что важно при выборе направления учёбы?')
+    : (minor ? 'Какое задание или проект тебе понравился? Чему хочешь научиться?' : 'Какие учебные проекты вам понравились? Что для вас важно в будущей работе?')}
+    : minor ? {text:'Что тебе нравится делать? Расскажи об одном занятии.',mine:false} : greeting
   const [messages,setMessages] = useState([first])
   const [text,setText] = useState('')
   const [overflow,setOverflow] = useState(false)
@@ -279,7 +288,7 @@ function Conversation({minor,paused,visible,analytics,change}:{
   useEffect(()=>{if (!visible && voice.blocked) cancelVoice()},[visible])
   const [session,setSession] = useState('')
   const server = voice.server
-  const [demo,setDemo] = useState(!minor && useSample)
+  const [demo,setDemo] = useState(!minor && useSample && !stage)
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState<ApiError>()
   const [renew,setRenew] = useState(false)
@@ -315,6 +324,7 @@ function Conversation({minor,paused,visible,analytics,change}:{
 
   function reset() {
     voice.clear()
+    setNoMatch(false)
     setSession('')
     setMessages([first])
     setMap(prev=>({roles:[],tasks:[],version:prev.version+1}))
@@ -339,18 +349,20 @@ function Conversation({minor,paused,visible,analytics,change}:{
     setError(undefined)
     try {
       const reply = await chat(message, session, demo)
+      const tasks = bindTasks(reply.hypotheses,reply.checklist)
       const advice = [reply.message, ...reply.hypotheses.flatMap(h =>
-        [h.reason, ...h.skill_gaps, ...h.steps.flatMap(s=>[s.skill,s.why])])]
+        [h.role.title,h.reason, ...h.skill_gaps, ...h.steps.flatMap(s=>[s.item.title,s.skill,s.why])]),
+        ...tasks.map(task=>task.title)]
       if (advice.some(questionableAdvice)) {
         setError(new ApiError('advice','Ответ скрыт. Начни заново с рассказа об интересах и навыках.'))
         return
       }
+      setNoMatch(reply.status==='insufficient_catalog')
       setSession(reply.session_id)
       setMessages(prev => [...prev, {text:message,mine:true},
         {text:(minor ? (reply.status === 'clarify' ? 'Вопрос' : 'Пульс') : labels[reply.status]) + '\n' +
           (minor ? simpleReply(reply.status,reply.message) : reply.message),mine:false}])
       if (reply.status!=='clarify') {
-        const tasks = bindTasks(reply.hypotheses,reply.checklist)
         setMap(prev=>({roles:reply.hypotheses,tasks,version:prev.version+1}))
       }
       setText('')
@@ -366,11 +378,20 @@ function Conversation({minor,paused,visible,analytics,change}:{
     <main>
       <section className="chat" style={{'--accent':themes[theme][1]} as React.CSSProperties}>
         <h1>Карьерный помощник</h1>
+        {(mock || demo) && <p className="sample-note">{mock ? 'Учебный режим. Ответы и каталог синтетические.' : 'Учебный профиль с примером результата теста.'}</p>}
         {roles.length > 0 && <a className="jump" href="#trajectory">К карте развития ↓</a>}
         <div id="log" ref={log} role="log" tabIndex={0} aria-label="История беседы">{messages.map((m,i) =>
           <p key={i} className={m.mine ? 'mine' : ''}>
             {!m.mine && <strong>{i ? m.text.split('\n')[0] : 'Пульс'}</strong>}
             {m.mine || !i ? m.text : m.text.slice(m.text.indexOf('\n')+1)}</p>)}</div>
+        {!expired && (noMatch || (stage && !session)) && <div className="suggestion">
+          {noMatch && <p>Пока данных мало. Можно уточнить интересы или спросить, есть ли в каталоге дополнительный тест.</p>}
+          <button type="button" disabled={busy || voice.blocked || !!text} onClick={()=>{
+            setText(noMatch ? 'Есть ли в каталоге тест, который поможет уточнить мои интересы?'
+              : applicant ? 'Я выбираю, куда поступать. Мне интересно ' : 'Я учусь и хочу выбрать профессию. Мне нравится ')
+            input.current?.focus()
+          }}>{noMatch ? 'Спросить о тесте' : 'Как начать ответ'} · в черновик</button>
+        </div>}
         {roles.length > 0 && !expired && <button className="reward" disabled={busy || voice.blocked}
           onClick={() => {track('gift_open');setGift(true)}} aria-haspopup="dialog">
           <span aria-hidden="true">🎁</span>Открыть подарок · Цвет чата <span aria-hidden="true">→</span>
