@@ -1,5 +1,6 @@
 const $ = s => document.querySelector(s)
 const all = s => [...document.querySelectorAll(s)]
+import {renderAI} from './economy.js'
 const base = '/admin/analytics'
 const glyphs = {
   chat:'M20 15a3 3 0 0 1-3 3H9l-6 4V6a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3z M7 9h9M7 13h5',
@@ -62,6 +63,7 @@ function line(name,value,color){
 }
 let data, interval, days=1, sequence=0
 function render(d){
+  renderAI(d)
   const n=d.dialogs
   const cards=[
     ['chat','Диалоги',number(n),'Все диалоги с ответом, начатые за выбранный период. Включены незавершённые.',colors[0],'#eaf2ff'],
@@ -106,7 +108,7 @@ function render(d){
 }
 const plot=$('#plot')
 function chart(){
-  if(!data || $('#content').hidden)return
+  if(!data || $('#content').hidden || $('#overview').hidden)return
   const {series,step,dialogs}=data
   $('#interval').textContent=step===86400?'По дням':step===3600?'По часам':'По '+step/60+' мин'
   if(!dialogs){plot.innerHTML='<div class="empty">За выбранный период нет диалогов</div>';plot.onpointermove=plot.onfocus=plot.onkeydown=null;return}

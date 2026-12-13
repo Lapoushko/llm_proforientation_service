@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import httpx
 
+from . import budget
 from .metrics import count, usage
 
 from .observability import event
@@ -73,21 +74,39 @@ class GigaChat:
         ]
         try:
             for attempt in range(2):
-                stage = "oauth"
-                token = await self._authorize()
+                if budget.mode() == "local":
+                    raise budget.Blocked
                 stage = "decision" if isinstance(data, dict) and "history" in data else "review"
-                started = time.perf_counter()
-                count("llm." + stage + ".requests")
-                response = await self.client.post(
-                    "https://api.giga.chat/v1/chat/completions",
-                    headers={"Authorization": f"Bearer {token}"},
-                    json={
-                        "model": self.review_model if stage == "review" else self.model,
-                        "messages": messages,
-                        "temperature": 0.1,
-                        "max_tokens": 520 if isinstance(data, dict) and "history" in data else 32,
-                    },
-                )
+                model = self.review_model if stage == "review" else self.model
+                phase = (data.get("stage", "guide") if stage == "decision"
+                         else "guide" if "plans" in data else "explore")
+                maximum = 520 if stage == "decision" else 32
+                with budget.attempt(model, phase, stage, messages, maximum) as entry:
+                    operation = stage
+                    stage = "oauth"
+                    token = await self._authorize()
+                    stage = operation
+                    started = time.perf_counter()
+                    count("llm." + stage + ".requests")
+                    entry["sent"] = True
+                    response = await self.client.post(
+                        "https://api.giga.chat/v1/chat/completions",
+                        headers={"Authorization": f"Bearer {token}"},
+                        json={
+                            "model": model,
+                            "messages": messages,
+                            "temperature": 0.1,
+                            "max_tokens": entry["max_tokens"],
+                        },
+                    )
+                    entry["status"] = response.status_code
+                    try:
+                        payload = response.json()
+                    except ValueError:
+                        payload = None
+                    if isinstance(payload, dict):
+                        entry["usage"] = payload.get("usage")
+                        usage(stage, entry["usage"])
                 elapsed = round((time.perf_counter() - started) * 1000)
                 count("llm." + stage + ".ms", elapsed)
                 event("gigachat.response", stage=stage, attempt=attempt + 1,
@@ -100,8 +119,8 @@ class GigaChat:
                             self.expires = 0
                     continue
                 response.raise_for_status()
-                payload = response.json()
-                usage(stage, payload.get("usage"))
+                if not isinstance(payload, dict):
+                    raise ValueError("Invalid response")
                 content = payload["choices"][0]["message"]["content"].strip()
                 if content.startswith("```") and content.endswith("```"):
                     content = content.partition("\n")[2][:-3].strip()

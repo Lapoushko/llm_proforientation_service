@@ -8,6 +8,7 @@ from starlette.concurrency import run_in_threadpool
 
 from time import perf_counter
 
+from . import budget
 from .metrics import count
 from .quick_replies import OPENING
 from .context import compact, search_text
@@ -247,6 +248,9 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
         and len(message.split()) <= 12
         and not re.search(r"предлож|подбер|покаж|порекомендуй|сразу|без вопросов|только", message, re.I)
     )
+    mode = budget.mode()
+    if mode in ("map", "economy", "local"):
+        explore = False
     recent = []
     seen = {normalized(message)}
     for turn in reversed(history):
@@ -316,11 +320,33 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
         return "clarify", "Сократите сообщение, пожалуйста. Какую задачу вы хотите решать?", []
     # Local recovery uses the original retrieval order, limited to visible IDs.
     candidates = {key: row for key, row in candidates.items() if key in selected}
+    if mode != "standard":
+        model_input["history"] = model_input["history"][-1:] if mode != "economy" else []
+        for field in ("roles", "materials"):
+            for item in model_input[field]:
+                item["description"] = item["description"][:48 if mode == "economy" else 100]
     prompt = EXPLORE if explore else DECIDE
+    if mode in ("map", "economy"):
+        prompt += "\nЕсли есть подтверждённые совпадения, сразу составь карту. Ответь кратко."
+
+    def offline():
+        plan = matched_plan(message, candidates)
+        if plan:
+            rows, _ = resolve_hypotheses(plan, candidates, catalog)
+            if len(rows) >= 2:
+                return "ready", plan.message, rows
+        return "clarify", "Сейчас доступен локальный поиск. Назовите знакомые инструменты, например SQL или Python.", []
+
+    if mode == "local":
+        turn = budget.current.get()
+        turn.ledger.local_limit(turn.sid)
+        return offline()
     for attempt in range(2):
         try:
             decision = Decision.model_validate(await model.complete(prompt, model_input))
             break
+        except budget.Blocked:
+            return offline()
         except (ValidationError, InvalidModelOutput):
             count("llm.invalid_decision")
             if explore:
@@ -379,6 +405,8 @@ async def allowed(model, content):
         if not approved:
             count("llm.review.blocked")
         return approved
+    except budget.Blocked:
+        return False
     except ValidationError:
         raise ProviderUnavailable("Invalid moderation response") from None
 
