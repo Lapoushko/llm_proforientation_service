@@ -43,3 +43,11 @@ def test_independent_report_reader(tmp_path):
         ledger.begin(main.Snapshot())
         assert reader.execute("SELECT COUNT(*) FROM llm_usage").fetchone()[0] == 0
     ledger.db.close()
+
+
+def test_short_deadline_uses_local(monkeypatch):
+    monkeypatch.setattr(main, "TURN_TIMEOUT", 3)
+    with TestClient(main.create_app(catalog=demo)) as c:
+        response = c.post(CHAT, json={"message": "SQL"})
+        assert response.status_code == 200
+        assert c.app.state.ledger.db.execute("SELECT COUNT(*) FROM llm_usage WHERE state!='session'").fetchone()[0] == 0

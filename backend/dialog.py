@@ -14,6 +14,7 @@ from .quick_replies import OPENING
 from .context import compact, search_text
 from .search_cache import normalized
 from .catalog import CatalogRecord, STEP_TYPES
+from .gigachat import ProviderTimeout
 from .gigachat import InvalidModelOutput, ProviderUnavailable
 
 from .observability import event
@@ -345,7 +346,7 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
         try:
             decision = Decision.model_validate(await model.complete(prompt, model_input))
             break
-        except budget.Blocked:
+        except (ProviderTimeout, budget.Blocked):
             return offline()
         except (ValidationError, InvalidModelOutput):
             count("llm.invalid_decision")
@@ -405,7 +406,7 @@ async def allowed(model, content):
         if not approved:
             count("llm.review.blocked")
         return approved
-    except budget.Blocked:
+    except (ProviderTimeout, budget.Blocked):
         return False
     except ValidationError:
         raise ProviderUnavailable("Invalid moderation response") from None

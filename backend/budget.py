@@ -59,6 +59,7 @@ class Turn:
     phase: str
     mode: str
     map_pending: bool = True
+    deadline: float | None = None
 
 
 def mode():

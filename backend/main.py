@@ -261,7 +261,9 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                 async with active_turns:
                     phase = "dialog"
                     if app.state.ledger:
+                        deadline = now + TURN_TIMEOUT
                         turn = await run_in_threadpool(app.state.ledger.begin, session.analytics)
+                        turn.deadline = deadline
                         budget_token = budget.current.set(turn)
                     elif isinstance(app.state.model, GigaChat):
                         return unavailable()
