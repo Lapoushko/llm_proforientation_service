@@ -1,6 +1,5 @@
 """Isolated browser checks. All API traffic goes to Playwright fixtures."""
 import os
-import secrets
 import subprocess
 import time
 from urllib.parse import urlsplit, parse_qs
@@ -31,7 +30,6 @@ def check_metrics(browser, root, contract, ready):
 
 
 def exercise(page, contract, ready):
-    key = secrets.token_hex(18)
     seen, batches, calls, catalog, pending = [], [], [], [], []
     mode = "empty"
     path = "/api/v1/metrics"
@@ -61,10 +59,9 @@ def exercise(page, contract, ready):
         hours = int(parse_qs(url.query)["hours"][0])
         private = req.headers.get("x-metrics-key")
         calls.append((hours, bool(private)))
-        if private and mode == "redirect":
+        assert private is None
+        if mode == "redirect":
             return route.fulfill(status=307, headers={"Location": ORIGIN + "/api/forbidden"})
-        if private and private != key:
-            return route.fulfill(status=403)
         if mode == "stall":
             pending.append(route)
             return
@@ -72,12 +69,6 @@ def exercise(page, contract, ready):
                       messages=0, conversion=None, maps=0, roles=0, steps=0)
         if mode != "empty":
             report.update(sessions=8, converted=5, conversion=.625, messages=24, maps=10, roles=21, steps=47)
-        if private:
-            report.update(avg_chat_ms=1200, avg_turns_to_map=3, avg_seconds_to_map=90, error_rate=0,
-                          counters={"role.role-1": 4, "llm.usage_missing": 1, "ui.export_csv": 2,
-                                    "llm.decision.total_tokens": 157, "llm.review.total_tokens": 43},
-                          hourly=[dict(hour=f"2026-01-01T{i:02}:00Z", counters={"sessions": n, "first_map": m})
-                                  for i, (n, m) in enumerate([(1, 0), (3, 2), (1, 1), (3, 2)])])
         route.fulfill(json=report)
 
     page.route("**/api/**", respond)
@@ -99,25 +90,8 @@ def exercise(page, contract, ready):
     assert "62,5" in page.inner_text(".conversion")
     page.click("text=24 ч")
     page.wait_for_selector("text=5 из 8")
-    page.click("text=Для команды")
-    password = page.locator("input[type=password]")
-    password.fill("invalid")
-    password.press("Enter")
-    page.wait_for_selector("text=Ключ не принят")
-    assert password.input_value() == ""
-    password.fill(key)
-    password.press("Enter")
-    page.wait_for_selector(".chart")
-    assert "частичный учёт" in page.inner_text(".metrics") and not catalog
-    assert "200" in page.inner_text(".metric-grid >> nth=0")
-    page.click("text=Загрузить названия")
-    page.wait_for_selector("text=Data Analyst")
-    page.click(".metrics summary")
-    assert page.locator(".hour-table tbody tr").count() == 4
-    page.click(".metrics summary")
-    page.click("text=Обновить")
-    page.wait_for_selector(".metrics button:has-text('Обновить'):enabled")
-    assert len(catalog) == 1 and not page.locator("text=Загрузить названия").count()
+    assert not page.get_by_role("button", name="Для команды").count()
+    assert not page.locator("input[type=password]").count()
     page.set_viewport_size({"width": 360, "height": 740})
     page.click("text=Крупный текст")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -127,12 +101,7 @@ def exercise(page, contract, ready):
     page.wait_for_selector("text=Не удалось загрузить статистику")
     assert not any("/api/forbidden" in url for _, url, _, _ in seen)
     mode = "normal"
-    page.click("text=Выйти из панели")
-    page.wait_for_selector("text=5 из 8")
-    assert not page.locator(".chart").count() and not calls[-1][1]
-    page.click("text=Для команды")
-    assert password.input_value() == ""
-    page.click(".metrics button:has-text('Отмена')")
+    page.click("text=Повторить")
     page.wait_for_selector("text=5 из 8")
     count = len(calls)
     page.evaluate("""() => {Object.defineProperty(document,'hidden',{value:true,configurable:true});
@@ -207,9 +176,4 @@ def exercise(page, contract, ready):
     with page.expect_event("requestfailed", predicate=lambda req: req.url.endswith("/metrics/events")):
         page.evaluate("window.dispatchEvent(new Event('pagehide'))")
     assert batches[-1] == ["map_view"]
-    assert key not in page.evaluate("JSON.stringify([localStorage,sessionStorage])")
-    for method, url, headers, body in seen:
-        if "x-metrics-key" in headers:
-            assert method == "GET" and url.split("?")[0] == ORIGIN + path
-        assert key not in url and key not in (body or "")
-        assert key not in str({k:v for k,v in headers.items() if k != "x-metrics-key"})
+    assert all("x-metrics-key" not in headers for _, _, headers, _ in seen)
