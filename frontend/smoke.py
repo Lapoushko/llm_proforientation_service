@@ -263,15 +263,39 @@ try:
             route.fulfill(json=dict(id="example", tree=tree, path=body.get("path", []), rating=body.get("rating")))
         page.route("**/role-day", scene)
         assert page.locator(".tryRole").count() == len(example(200, "ready")["hypotheses"])
+        for width in (320, 375, 768, 1024, 1440, 1280):
+            page.set_viewport_size({"width":width,"height":850})
+            assert page.locator(".tryRole").evaluate_all("""buttons=>buttons.every(button=>{
+                const card=button.closest('article'), style=getComputedStyle(card)
+                const available=card.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)
+                const b=button.getBoundingClientRect()
+                return Math.abs(b.width-available)<1 && button.scrollWidth<=button.clientWidth &&
+                    button.querySelector('svg').getBoundingClientRect().width===22 &&
+                    b.top>=card.querySelector('.step:last-of-type').getBoundingClientRect().bottom
+            })"""), width
         page.locator(".tryRole").first.click()
         day = page.locator("dialog.workday:visible")
         day.locator(".option").first.click()
         day.get_by_text("Шаг 1").click()
         day.get_by_text("Итог 0-1").wait_for()
         assert day.evaluate("e => e.scrollWidth <= e.clientWidth")
-        for index in (0, 3):
+        for index, width in ((0,1280),(3,375),(1,375)):
+            page.set_viewport_size({"width":width,"height":812})
+            if index == 1:
+                page.emulate_media(reduced_motion="reduce")
             day.locator(".reactions button").nth(index).click()
             day.locator(f".reactions button:nth-child({index+1})[aria-pressed=true]").wait_for()
+            particles = day.locator(".emojiRain span")
+            if index == 1:
+                assert not particles.count()
+                page.emulate_media(reduced_motion="no-preference")
+            else:
+                assert set(particles.all_text_contents()) == {"😕" if index == 0 else "🤩"}
+                assert day.locator(".emojiRain").evaluate("e=>e.clientWidth===innerWidth && e.clientHeight===innerHeight")
+                assert day.locator(".dayPanel").evaluate("""e=>e.scrollWidth<=e.clientWidth &&
+                    e.contains(document.elementFromPoint(innerWidth/2,innerHeight/2)) &&
+                    getComputedStyle(e).zIndex==='1'""")
+        page.set_viewport_size({"width":1280,"height":850})
         day.get_by_text("Пройти повторно").click()
         day.get_by_text("1 из 5").wait_for()
         page.keyboard.press("Escape")

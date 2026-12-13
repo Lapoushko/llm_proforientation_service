@@ -187,12 +187,6 @@ function Trajectory({session,roles,tasks,version,minor,busy,visible,analytics}: 
           }}/>Включить в экспорт</label>
         <p>{hypothesis.reason}</p>
         <CatalogLink entry={hypothesis.role} open={setCardId}/>
-        <RoleDay key={version+':'+hypothesis.role.id} session={session} h={hypothesis} busy={busy}
-          chosen={direction===hypothesis.role.id} choose={()=>{
-            chooseDirection(hypothesis.role.id)
-            select([hypothesis.role.id])
-            track('role_select')
-          }}/>
         <b>Что подтянуть</b><p>{hypothesis.skill_gaps.join(' · ') || 'Пробелы не указаны'}</p>
         <b>Ближайшие шаги</b>
         {hypothesis.steps.map(({item,skill,why}) => <div className="step" key={item.id}>
@@ -202,6 +196,12 @@ function Trajectory({session,roles,tasks,version,minor,busy,visible,analytics}: 
           {practice && practice.role.id===hypothesis.role.id && practice.item.id===item.id &&
             <p className="practice"><b>Практика по материалу</b>{practice.title}</p>}
         </div>)}
+        <RoleDay key={version+':'+hypothesis.role.id} session={session} h={hypothesis} busy={busy}
+          chosen={direction===hypothesis.role.id} choose={()=>{
+            chooseDirection(hypothesis.role.id)
+            select([hypothesis.role.id])
+            track('role_select')
+          }}/>
       </article>)}
     </div>
     {!!roles.length && <div className="feedback" role="group" aria-label="Карта полезна?">
