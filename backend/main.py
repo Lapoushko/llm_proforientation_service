@@ -23,7 +23,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from . import admin, budget, demo, metrics, next_step, observability
+from . import role_day, admin, budget, demo, metrics, next_step, observability
 from .observability import event
 from .quick_replies import choose
 from .analytics import SQLiteStorage, Snapshot, persist
@@ -64,6 +64,8 @@ class Session:
     mapped: bool = False
     durable: bool = False
     history: list = field(default_factory=list)
+    scenes: dict = field(default_factory=dict)
+    recommendations: dict = field(default_factory=dict)
     last_map: list = field(default_factory=list)
     refinement: Refinement = field(default_factory=Refinement)
     updated: float = field(default_factory=time.monotonic)
@@ -246,6 +248,19 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
         metrics.count("sessions.evicted")
         return True
 
+    async def get_session(session_id):
+        session = sessions.get(session_id)
+        if session is None and app.state.ledger:
+            restored = await run_in_threadpool(restore_session, app.state.ledger, session_id)
+            if restored:
+                if session_id not in sessions and not make_room():
+                    raise OverflowError("session capacity")
+                restored.durable = True
+                session = sessions.setdefault(session_id, restored)
+        return session
+
+    role_day.install(app, get_session, store, catalog, SESSION_TTL)
+
     @app.post("/api/v1/chat")
     async def chat(request: ChatRequest):
         if request.demo_profile_id is not None and (
@@ -268,16 +283,10 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
             sessions[session_id] = session
         else:
             session_id = request.session_id
-            session = sessions.get(session_id)
-            if session is None and app.state.ledger:
-                try:
-                    restored = await run_in_threadpool(restore_session, app.state.ledger, session_id)
-                except sqlite3.Error:
-                    return unavailable()
-                if restored:
-                    if session_id not in sessions and not make_room():
-                        return unavailable()
-                    session = sessions.setdefault(session_id, restored)
+            try:
+                session = await get_session(session_id)
+            except (sqlite3.Error, OverflowError):
+                return unavailable()
             if session is None:
                 return error(404, "session_not_found", "Начните новую сессию.")
 
@@ -338,10 +347,16 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                         metrics.count("topic_changes")
                     if revised:
                         session.last_map = []
+                        session.scenes.clear()
+                        session.recommendations.clear()
                     session.profile = profile
                     session.scope = scope
                     issued = status == "ready" and bool(hypotheses)
                 if issued:
+                    current = {h["role"]["id"]: h for h in hypotheses}
+                    if current != session.recommendations:
+                        session.scenes.clear()
+                    session.recommendations = current
                     if not session.mapped:
                         session.mapped = True
                         metrics.count("first_map", at=session.cohort)
@@ -383,7 +398,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
             snapshot = replace(session.analytics)
             if app.state.ledger and session.history and outcome in ("ready", "clarify", "insufficient_catalog"):
                 state = {k: getattr(session, k) for k in
-                         ("profile", "scope", "cohort", "turns", "mapped", "history", "last_map")}
+                         ("profile", "scope", "cohort", "turns", "mapped", "history", "last_map", "recommendations")}
                 state.update(analytics=asdict(snapshot), refinement=asdict(session.refinement))
                 session.durable = False
                 try:

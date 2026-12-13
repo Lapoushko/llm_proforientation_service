@@ -16,6 +16,65 @@
     }
   ],
   "paths": {
+    "/api/v1/role-day": {
+      "post": {
+        "summary": "Примерить роль из текущей карты",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "session_id",
+                  "role_id"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "session_id": {
+                    "type": "string"
+                  },
+                  "role_id": {
+                    "type": "string"
+                  },
+                  "scene_id": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "array",
+                    "maxItems": 2,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2
+                    }
+                  },
+                  "rating": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Сценарий, путь и оценка"
+          },
+          "409": {
+            "description": "Карта изменилась"
+          },
+          "400": {
+            "description": "Недопустимый выбор"
+          },
+          "404": {
+            "description": "Сессия истекла"
+          }
+        }
+      }
+    },
     "/api/v1/metrics": {
       "get": {
         "operationId": "metrics",

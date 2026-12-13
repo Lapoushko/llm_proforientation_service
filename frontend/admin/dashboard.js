@@ -63,6 +63,27 @@ function line(name,value,color){
 }
 let data, interval, days=1, sequence=0
 function render(d){
+  const rows=d.role_days||[]
+  const completed=rows.reduce((s,r)=>s+r.total,0)
+  const totals=rows.flatMap(r=>r.ratings).reduce((s,n)=>s+n,0)
+  const positive=rows.reduce((s,r)=>s+r.ratings[2]+r.ratings[3],0)
+  const panel=$('#impressions')
+  panel.innerHTML='<h2>Впечатления от ролей</h2>'+
+    line('Прохождения',completed)+line('Оценки',totals)+line('Положительные среди оценок',pct(positive,totals))+
+    line('Без оценки',completed-totals)+'<div class="note">Одно прохождение на роль и диалог. Учитывается последняя реакция.</div>'
+  for(const row of rows){
+    const title=document.createElement('h3')
+    title.textContent=row.title
+    panel.append(title)
+    const dist=document.createElement('div')
+    dist.style.cssText='display:flex;gap:16px;flex-wrap:wrap'
+    row.ratings.forEach((n,i)=>{
+      const item=document.createElement('span')
+      item.textContent=['😕 Не понравилось','😐 Нейтрально','🙂 Понравилось','🤩 Очень понравилось'][i]+' · '+n
+      dist.append(item)
+    })
+    panel.append(dist)
+  }
   renderAI(d)
   const n=d.dialogs
   const cards=[
