@@ -201,7 +201,13 @@ function App() {
   const [large,enlarge] = useState(false)
   return <div className={large ? 'large' : ''} data-paused={paused}>
     <header>
-      <div className="brand">пульс<small>для студентов</small></div>
+      <div className="brand">
+        <svg viewBox="0 0 38 38" aria-hidden="true">
+          <rect width="38" height="38" rx="12" fill="#0865f5"/>
+          <path d="M5 20h7l4-11 6 20 4-12 2 3h5" stroke="white" strokeWidth="2.8" strokeLinejoin="round" strokeLinecap="round" fill="none"/>
+        </svg>
+        пульс
+      </div>
       <button ref={toggle} id="statistics" onClick={()=>stats?close():show(true)}>
         {stats ? (minor===undefined?'К началу':'Вернуться в чат') : 'Статистика'}
       </button>
