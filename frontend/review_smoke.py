@@ -2,10 +2,29 @@ from urllib.parse import urlparse
 from pathlib import Path
 
 
+def check_contrast(page, selectors):
+    # Solid text/background pairs only. Gradients and pictures need visual review.
+    for selector in selectors:
+        ratio = page.locator(selector).first.evaluate("""el => {
+            const luminance = color => {
+                const [r,g,b] = color.match(/[0-9]+/g).slice(0,3).map(Number).map(v => {
+                    const x=v/255
+                    return x<=.04045 ? x/12.92 : ((x+.055)/1.055)**2.4
+                })
+                return .2126*r + .7152*g + .0722*b
+            }
+            const fg=luminance(getComputedStyle(el).color)
+            while(el && getComputedStyle(el).backgroundColor==='rgba(0, 0, 0, 0)') el=el.parentElement
+            const bg=el ? luminance(getComputedStyle(el).backgroundColor) : 1
+            return (Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05)
+        }""")
+        assert ratio >= 4.5, (selector, ratio)
+
+
 def check_budget(browser, root):
     page = browser.new_page()
     page.set_default_timeout(5000)
-    config = dict(limit=5000, reserve=100, thresholds=[20,40,70], rates=[], version=1)
+    config = dict(limit=None, reserve=0, thresholds=[20,40,70], rates=[], version=1)
     pending = []
     fail = False
 
@@ -30,7 +49,19 @@ def check_budget(browser, root):
 
     page.route("**/*", serve)
     page.goto("http://localhost/admin/analytics")
+    page.evaluate("""async () => {
+        const {renderAI} = await import('/admin/analytics/assets/economy.js')
+        renderAI({ai:{period:{tokens:100},historic:{},hourly:{},direct:9,full:12,groups:{
+            model:{},kind:{},phase:{},dialog_stage:{},mode:{}
+        }}})
+    }""")
+    assert page.locator("#costStrip strong").all_text_contents() == ["100", "9 ₽", "12 ₽"]
     page.click("[data-page=manage]")
+    page.wait_for_selector("#cap:enabled")
+    assert "Тарифы не заданы" in page.inner_text("#budgetStatus")
+    check_contrast(page, ["#budgetStatus", "#submitBudget", "#cap"])
+    assert "Лимит токенов не задан" in page.inner_text("#budgetStatus")
+    assert "Нет резерва" in page.inner_text("#budgetStatus")
     page.fill("#cap", "5200")
     with page.expect_request("**/budget"):
         page.click("#submitBudget")
@@ -45,6 +76,7 @@ def check_budget(browser, root):
     config.update(version=2, limit=5200)
     page.click("#undo")
     page.wait_for_selector("#submitBudget:enabled")
+    assert "Лимит токенов не задан" not in page.inner_text("#budgetStatus")
     assert page.inner_text("#version") == "Версия 2"
     with page.expect_request("**/budget") as put:
         page.click("#submitBudget")
@@ -62,10 +94,27 @@ def check_export(browser, ready):
     page.on("download", downloads.append)
     page.route("**/chat", lambda r: r.fulfill(json=ready))
     page.goto("http://127.0.0.1:5187/")
+    page.set_viewport_size({"width": 320, "height": 720})
+    page.click("text=Крупный текст")
+    page.click("text=Без движения")
+    page.keyboard.press("Tab")
+    assert page.evaluate("document.activeElement.matches('.study-stage select:focus-visible')")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    check_contrast(page, ["#adult", "#minor", ".study-stage small", "select", "#statistics"])
+    page.select_option(".study-stage select", "student")
     page.click("#adult")
+    assert "проекты" in page.inner_text("#log")
+    check_contrast(page, [".suggestion button", "#privacy", "#log p"])
+    page.click(".suggestion button")
+    assert "Я учусь" in page.input_value("textarea")
     field = page.locator("textarea")
     field.fill("Первая карта")
-    field.press("Enter")
+    with page.expect_request("**/chat") as first:
+        field.press("Enter")
+    assert first.value.post_data_json == {"message":"Первая карта"}
+    page.wait_for_selector(".map-note")
+    check_contrast(page, [".map-note", ".next-step .progress"])
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.click(".download")
     page.evaluate("""() => {
         const original = window.fetch
