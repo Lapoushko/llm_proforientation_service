@@ -130,10 +130,26 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
         except (sqlite3.Error, OSError):
             app.state.ledger = None
             event("budget.unavailable", logging.ERROR)
+        async def flush():
+            for sid, row in list(backlog.items())[:32]:
+                if not await run_in_threadpool(persist, store, row):
+                    break
+                if backlog.get(sid) is row:
+                    backlog.pop(sid)
+
+        async def retry():
+            while True:
+                await asyncio.sleep(10)
+                await flush()
+
+        worker = asyncio.create_task(retry())
         event("service.started")
         try:
             yield
         finally:
+            worker.cancel()
+            await asyncio.gather(worker, return_exceptions=True)
+            await flush()
             event("service.stopping")
             if app.state.ledger:
                 app.state.ledger.db.close()
@@ -153,6 +169,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     # Swagger requests should follow the host and port serving this instance.
     schema["servers"] = [{"url": "/"}]
     app.openapi = lambda **kwargs: schema
+    backlog: dict[str, Snapshot] = {}
     sessions: dict[str, Session] = {}
     limit = os.getenv("CAREER_MAX_TURNS")
     active_turns = asyncio.Semaphore(max(1, int(limit)) if limit else MAX_ACTIVE_TURNS)
@@ -358,7 +375,14 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                                             snapshot.user_messages, snapshot.last_active)
                 except sqlite3.Error:
                     event("checkpoint.failed", logging.ERROR)
-            await run_in_threadpool(persist, store, snapshot)
+            if not await run_in_threadpool(persist, store, snapshot):
+                key = snapshot.anonymous_id
+                if key not in backlog and len(backlog) >= 1024:
+                    metrics.count("analytics.dropped")
+                    backlog.pop(next(iter(backlog)))
+                if key not in backlog or backlog[key].user_messages < snapshot.user_messages:
+                    backlog[key] = snapshot
+                    metrics.count("analytics.queued")
 
         result = {"session_id": session_id, "status": status, "message": reply, "hypotheses": hypotheses}
         if status == "ready":

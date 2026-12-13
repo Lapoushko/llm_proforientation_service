@@ -102,3 +102,20 @@ def test_session_definitions(tmp_path):
     assert counts["started"] == 2 and counts["answered"] == counts["failed_last_turn"] == 1
     db.db.close()
     metrics.db.close()
+
+
+def test_retry_on_shutdown():
+    class Intermittent:
+        calls = 0
+        saved = None
+
+        def save(self, row):
+            self.calls += 1
+            if self.calls <= 3:
+                raise OSError
+            self.saved = row
+
+    store = Intermittent()
+    with TestClient(main.create_app(model=Model(), catalog=demo, analytics=store)) as c:
+        assert c.post(CHAT, json={"message": "SQL"}).status_code == 200
+    assert store.calls == 4 and store.saved.assistant_messages == 1

@@ -89,7 +89,14 @@ class SQLiteStorage:
 
 
 def persist(store: Storage, row: Snapshot):
-    try:
-        store.save(row)
-    except Exception:
-        log.warning("dialog analytics unavailable")
+    from .metrics import count
+    for delay in (0, 0.02, 0.08):
+        if delay:
+            time.sleep(delay)
+        try:
+            store.save(row)
+            return True
+        except Exception:
+            count("analytics.write_failure")
+    log.warning("dialog analytics unavailable")
+    return False
