@@ -108,7 +108,7 @@ async def generate(app, session, role, catalog):
         return fallback
     try:
         async with asyncio.timeout(35):
-            token = budget.current.set(app.state.ledger.begin(session.analytics))
+            token = budget.current.set(await run_in_threadpool(app.state.ledger.begin, session.analytics))
             try:
                 cards = [await run_in_threadpool(catalog.get_catalog_item, item["id"])
                          for item in (role["role"], step["item"])]
@@ -150,10 +150,13 @@ def summary(path, start, end):
             FROM role_days WHERE completed>=? AND completed<? GROUP BY role ORDER BY COUNT(*) DESC""",(start,end))]
 
 
-def install(app, sessions, store, catalog, ttl):
+def install(app, get_session, store, catalog, ttl):
     @app.post("/api/v1/role-day")
     async def play(req: Request):
-        session = sessions.get(req.session_id)
+        try:
+            session = await get_session(req.session_id)
+        except (sqlite3.Error, OverflowError):
+            raise HTTPException(503) from None
         if not session or time.monotonic()-session.updated >= ttl:
             raise HTTPException(404)
         async with session.lock:

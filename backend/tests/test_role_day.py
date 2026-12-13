@@ -63,3 +63,19 @@ def test_all_paths_and_ratings(tmp_path, monkeypatch):
         chat(sid)
         assert c.post(url,json=data).status_code==409
         assert c.post(url,json=dict(session_id=sid,role_id="other")).status_code==409
+
+
+def test_open_role_after_dialog_eviction(tmp_path, monkeypatch):
+    monkeypatch.setenv("CAREER_ANALYTICS_DB", str(tmp_path / "roles.db"))
+    monkeypatch.setenv("CAREER_SESSION_LIMIT", "1")
+    model = Actor()
+    model.decision = dict(status="ready", message="", hypotheses=[
+        proposal("role-1", "item-1"), proposal("role-2", "item-2")])
+    with TestClient(create_app(model=model, catalog=demo)) as client:
+        first = client.post("/api/v1/chat", json={"message": "SQL VBA"}).json()
+        assert client.post("/api/v1/chat", json={"message": "Java"}).status_code == 200
+        response = client.post("/api/v1/role-day", json={
+            "session_id": first["session_id"], "role_id": "role-1"})
+        assert response.status_code == 200
+        assert first["hypotheses"][0]["role"]["title"] in response.json()["tree"]["morning"]
+        assert client.post("/api/v1/chat", json={"message": "SQL"}).status_code == 200

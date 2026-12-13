@@ -175,7 +175,6 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     capacity = max(1, int(os.getenv("CAREER_SESSION_LIMIT", SESSION_LIMIT)))
     backlog: dict[str, Snapshot] = {}
     sessions: dict[str, Session] = {}
-    role_day.install(app, sessions, store, catalog, SESSION_TTL)
     limit = os.getenv("CAREER_MAX_TURNS")
     active_turns = asyncio.Semaphore(max(1, int(limit)) if limit else MAX_ACTIVE_TURNS)
     origins = os.getenv("CAREER_UI_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
@@ -249,6 +248,19 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
         metrics.count("sessions.evicted")
         return True
 
+    async def get_session(session_id):
+        session = sessions.get(session_id)
+        if session is None and app.state.ledger:
+            restored = await run_in_threadpool(restore_session, app.state.ledger, session_id)
+            if restored:
+                if session_id not in sessions and not make_room():
+                    raise OverflowError("session capacity")
+                restored.durable = True
+                session = sessions.setdefault(session_id, restored)
+        return session
+
+    role_day.install(app, get_session, store, catalog, SESSION_TTL)
+
     @app.post("/api/v1/chat")
     async def chat(request: ChatRequest):
         if request.demo_profile_id is not None and (
@@ -271,16 +283,10 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
             sessions[session_id] = session
         else:
             session_id = request.session_id
-            session = sessions.get(session_id)
-            if session is None and app.state.ledger:
-                try:
-                    restored = await run_in_threadpool(restore_session, app.state.ledger, session_id)
-                except sqlite3.Error:
-                    return unavailable()
-                if restored:
-                    if session_id not in sessions and not make_room():
-                        return unavailable()
-                    session = sessions.setdefault(session_id, restored)
+            try:
+                session = await get_session(session_id)
+            except (sqlite3.Error, OverflowError):
+                return unavailable()
             if session is None:
                 return error(404, "session_not_found", "Начните новую сессию.")
 
@@ -392,7 +398,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
             snapshot = replace(session.analytics)
             if app.state.ledger and session.history and outcome in ("ready", "clarify", "insufficient_catalog"):
                 state = {k: getattr(session, k) for k in
-                         ("profile", "scope", "cohort", "turns", "mapped", "history", "last_map")}
+                         ("profile", "scope", "cohort", "turns", "mapped", "history", "last_map", "recommendations")}
                 state.update(analytics=asdict(snapshot), refinement=asdict(session.refinement))
                 session.durable = False
                 try:
