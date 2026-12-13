@@ -129,9 +129,20 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     async def invalid_request(_request: Request, _exc: RequestValidationError):
         return error(400, "invalid_request", "Проверьте поля запроса и длину сообщения.")
 
+    @app.get("/health/live", include_in_schema=False)
+    def live():
+        return {"alive": True}
+
     @app.get("/health/ready", include_in_schema=False)
     def readiness():
         if catalog is None:
+            return unavailable()
+        if app.state.ledger is None:
+            return unavailable()
+        try:
+            with app.state.ledger.transaction() as db:
+                db.execute("UPDATE llm_usage SET held=held WHERE 0")
+        except sqlite3.Error:
             return unavailable()
         probes = getattr(app.state, "probe_ids", ())
         if catalog is demo:
