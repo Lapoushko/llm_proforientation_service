@@ -63,6 +63,14 @@ function line(name,value,color){
 }
 let data, interval, days=1, sequence=0
 function render(d){
+  const starts=d.starts||{}
+  const counts=[1,2,3,4].map(i=>starts[i]||0)
+  const prompted=counts.reduce((a,b)=>a+b,0)
+  const known=prompted+(starts.manual||0)
+  $('#starts').innerHTML='<h2>Начало диалога</h2>'+
+    line('С подсказки',pct(prompted,known))+
+    '<p class="note">'+prompted+' из '+known+' диалогов с известным источником старта. Ручной ввод — '+(starts.manual||0)+'.</p>'+
+    ["Я пока не знаю, кем хочу стать. С чего начать?","Как подобрать профессию по моим увлечениям?","Как понять, в чём мои сильные стороны?","Как сравнить два направления, если мне нравятся оба?"].map((q,i)=>line(q,counts[i])).join('')
   const rows=d.role_days||[]
   const completed=rows.reduce((s,r)=>s+r.total,0)
   const totals=rows.flatMap(r=>r.ratings).reduce((s,n)=>s+n,0)

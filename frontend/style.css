@@ -197,3 +197,16 @@ footer .cancel-voice{margin-right:auto;flex-shrink:1}
 .formats button:not(:last-child){display:flex;align-items:center;gap:14px;text-align:left;background:#eff5ff;padding:14px;margin:10px 0;color:#172842;font-weight:400}
 .formats button:not(:last-child):hover{background:#dceaff}
 .formats strong{margin:0;min-width:56px;padding:10px 0;text-align:center;border-radius:8px;background:#004bb8;color:white}
+
+.starters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:15px 0 16px}
+.starters button{background:#edf4ff;border:1px solid #d5e5ff;border-radius:15px;padding:13px 15px;text-align:left;font-size:15px;line-height:1.4}
+.starters button:enabled:hover{background:#dfecff;border-color:#85b4ff}
+@media(max-width:620px){.starters{grid-template-columns:1fr;gap:6px}.starters button{padding:10px 13px}}
+
+.student-guide{margin:-15px 0 20px;font-size:15px;line-height:1.5}
+.student-guide summary{cursor:pointer;color:#004fc4;font-weight:600;padding:9px 0}
+.student-guide[open]{background:var(--fog);border-radius:14px;padding:4px 16px 14px}
+.student-guide ol{padding-left:20px;margin:4px 0 12px}
+.student-guide li+li{margin-top:6px}
+.student-guide a{font-size:inherit}
+.large .student-guide{font-size:20px}

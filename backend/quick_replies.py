@@ -47,8 +47,24 @@ def key(text):
     return " ".join(value.split()).rstrip(" .!?,;:…")
 
 
+STARTERS = [
+    "Я пока не знаю, кем хочу стать. С чего начать?",
+    "Как подобрать профессию по моим увлечениям?",
+    "Как понять, в чём мои сильные стороны?",
+    "Как сравнить два направления, если мне нравятся оба?"
+]
+FIRST_STEPS = [
+    "Вспомните занятие, за которым вы недавно потеряли счёт времени. Что именно было интересно делать?",
+    "Назовите одно увлечение. Какая часть этого занятия нравится вам больше всего?",
+    "Расскажите об одной задаче, которая у вас хорошо получилась. Что вы сделали сами?",
+    "Назовите два направления, которые хотите сравнить. Что привлекает в каждом из них?",
+]
+
+
 def choose(message, *, previous=None, has_map=False):
     """Use only the preceding turn and confirmed map state, before this turn."""
+    if message in STARTERS:
+        return "starter", FIRST_STEPS[STARTERS.index(message)]
     phrase = key(message)
     active = previous is not None or has_map
     if not active and INTRO.fullmatch(phrase):

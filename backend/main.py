@@ -25,7 +25,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import role_day, admin, budget, demo, metrics, next_step, observability
 from .observability import event
-from .quick_replies import choose
+from .quick_replies import STARTERS, choose
 from .analytics import SQLiteStorage, Snapshot, persist
 from .context import update_profile
 from .search_cache import SearchCache, Searches
@@ -51,6 +51,7 @@ class ChatRequest(BaseModel):
     session_id: str | None = Field(default=None, min_length=1, max_length=128)
     message: str = Field(min_length=1, max_length=4000)
     demo_profile_id: str | None = None
+    starter: int | None = Field(default=None, strict=True, ge=1, le=4)
 
 
 @dataclass
@@ -280,6 +281,12 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                 return unavailable()
             session_id = str(uuid4())
             session = Session(profile=demo.PROFILE if request.demo_profile_id else {})
+            code = request.starter
+            if code and request.message == STARTERS[code - 1]:
+                session.analytics.start_source = "suggestion"
+                session.analytics.start_code = code
+            else:
+                session.analytics.start_source = "manual"
             sessions[session_id] = session
         else:
             session_id = request.session_id

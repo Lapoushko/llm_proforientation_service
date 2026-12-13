@@ -11,7 +11,7 @@ import './style.css'
 import './nextStep.css'
 import './panel.css'
 import {Gift, matchTheme, savedTheme, themes} from './Gift'
-import {Access, type Stage, Consent, AnalyticsChoice, simpleReply} from './Access'
+import {Access, StudentGuide, type Stage, Consent, AnalyticsChoice, simpleReply} from './Access'
 import {healthReference, questionableAdvice} from './privacy'
 import {useVoice} from './voice'
 
@@ -296,6 +296,13 @@ function App() {
   </div>
 }
 
+const starters = [
+  "Я пока не знаю, кем хочу стать. С чего начать?",
+  "Как подобрать профессию по моим увлечениям?",
+  "Как понять, в чём мои сильные стороны?",
+  "Как сравнить два направления, если мне нравятся оба?"
+]
+
 function Conversation({stage,minor,paused,visible,analytics,change}:{
   stage:Stage
   minor:boolean;paused:boolean;visible:boolean;analytics:boolean;change:(on:boolean)=>void
@@ -383,8 +390,9 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
     input.current?.focus()
   }
 
-  async function send() {
-    const message = text.trim()
+  async function send(starter?:number) {
+    if (starter && (text || session || messages.length!==1)) return
+    const message = starter ? starters[starter-1] : text.trim()
     if (!message || lock.current || voice.blocked || expired) return
     voice.clear()
     setOverflow(false)
@@ -393,10 +401,11 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
       return
     }
     lock.current = true
+    if(starter)setText(message)
     setBusy(true)
     setError(undefined)
     try {
-      const reply = await chat(message, session, demo)
+      const reply = await chat(message, session, demo, starter)
       const tasks = bindTasks(reply.hypotheses,reply.checklist)
       const advice = [reply.message, ...reply.hypotheses.flatMap(h =>
         [h.role.title,h.reason, ...h.skill_gaps, ...h.steps.flatMap(s=>[s.item.title,s.skill,s.why])]),
@@ -416,6 +425,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
       }
       setText('')
     } catch (e) {
+      if(starter)setText('')
       setError(e instanceof ApiError ? e : new ApiError('network', 'Не удалось получить ответ.'))
     } finally {
       lock.current = false
@@ -444,6 +454,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
     <main data-panel={roles.length?mode:undefined}>
       <section className="chat" hidden={mode==='full'} style={{'--accent':themes[theme][1]} as React.CSSProperties}>
         <h1>Карьерный помощник</h1>
+        <StudentGuide/>
         {(mock || demo) && <p className="sample-note">{mock ? 'Учебный режим. Ответы и каталог синтетические.' : 'Учебный профиль с примером результата теста.'}</p>}
         {roles.length > 0 && <button className="jump" ref={launch} aria-controls="trajectory"
           onClick={()=>changeMode(matchMedia('(max-width:850px)').matches?'full':'split')}>Открыть карту развития →</button>}
@@ -515,8 +526,12 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
             </button>
           </footer>
         </form>
+        {!session && messages.length===1 && !expired && <div className="starters" role="group" aria-label="Начать с вопроса">
+          {starters.map((question,i)=><button key={question} type="button"
+            disabled={busy || voice.blocked || !!text} onClick={()=>send(i+1)}>{question}</button>)}
+        </div>}
         <p id="status" role="status">{busy ? 'Ждём ответ…' : error &&
-          <>{error.message} Сообщение сохранено.</>}</p>
+          <>{error.message} {text ? 'Сообщение сохранено.' : 'Попробуйте снова.'}</>}</p>
         {renew ? <div className="access">
           <h2>Согласие представителя на новую беседу</h2>
           <Consent accept={reset} decline={()=>{setRenew(false);input.current?.focus()}}/>
