@@ -11,10 +11,11 @@ a:hover,button:hover{color:var(--blue)}
 svg{display:block}svg.ico{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .wrap{width:min(1380px,92%);margin:auto}
 header{background:white;border-bottom:1px solid var(--line)}
-.top,.logo,.row,.title,.toolbar,.stamp,.period,#legend,footer,.details{display:flex;align-items:center}
+.top,.row,.title,.toolbar,.stamp,.period,#legend,footer,.details{display:flex;align-items:center}
 .top{height:72px;gap:24px}
-.logo{font:bold 31px/1 Arial;letter-spacing:-1.6px;color:var(--blue);gap:10px}
-.logo svg{width:36px}
+.logo{width:max-content;flex:none;margin-right:22px;font:bold 32px/.9 Arial;letter-spacing:-2px;color:#004fc4;transform:scaleX(1.25);transform-origin:left}
+.logo small{display:block;text-align:right;font:12px/1.4 Arial;letter-spacing:0;color:#555}
+@media(max-width:850px){.logo{margin-right:0;transform:none}.logo small{text-align:left}}
 .context{border-left:1px solid #d2dbe9;padding-left:22px;font-weight:500}
 .context,.top button,.note,footer,.stamp,.details,.sub,.login p{color:var(--muted)}
 .spacer{flex:1}
@@ -114,7 +115,6 @@ footer{padding:8px 0 30px}
 .layout>section:last-child{grid-column:1/-1}.kpi{padding:12px}.kpi strong{font-size:27px}.kpi .label{line-height:1.3}.context{display:none}}
 @media(max-width:680px){
 .wrap{width:92%}.top{height:60px;gap:12px}.top form{padding-left:10px}.top .ico{display:none}.top a,.top button{font-size:12px}
-.logo{font-size:26px;gap:7px}.logo svg{width:30px}
 .title{margin:22px 0 16px}.toolbar{gap:6px;flex-wrap:wrap}.period{flex:1}.period button{padding:0 6px;flex:1;white-space:nowrap;font-size:12px}
 .toolbar>button{padding:0 9px;font-size:12px}.toolbar>#reload{width:36px}.toolbar .ico{width:16px}
 #custom{display:grid;grid-template-columns:1fr 1fr;top:100%;width:100%;margin-top:6px;gap:8px}#custom button{grid-column:1/-1}#custom label{min-width:0}

@@ -3,6 +3,8 @@
 body{margin:0;color:var(--ink);font:16px/1.45 "SB Sans Text",Arial,sans-serif}
 header,main{width:min(1180px,90%);margin:auto;display:flex}
 header{height:92px;align-items:center;gap:32px;border-bottom:1px solid #d5d7db}
+.brand{font:bold 32px/.9 Arial;letter-spacing:-2px;color:var(--blue);transform:scaleX(1.25);transform-origin:left}
+.brand small{display:block;text-align:right;font:8px/1.4 Arial;letter-spacing:0;color:#555}
 header button{margin-left:auto}
 header span{color:#626875;font-size:14px}
 button,a{color:var(--blue);font:600 16px Arial;cursor:pointer;text-decoration:none}
@@ -125,12 +127,8 @@ svg{width:44%;stroke:var(--blue);stroke-width:1.8;fill:none;stroke-linecap:round
 :root{--blue:#004fc4;--line:#758098}
 body{line-height:1.55}
 header{height:auto;min-height:88px;padding:16px 0;gap:12px;flex-wrap:wrap}
-.brand{display:flex;align-items:center;margin-right:auto;font:bold 31px/1 Arial;letter-spacing:-1.6px;color:#0965f3;gap:10px}
-.brand svg{display:block;width:36px;stroke:none}
-@media(max-width:680px){
-  .brand{font-size:26px;gap:7px}
-  .brand svg{width:30px}
-}
+.brand{margin-right:auto}
+.brand small{font-size:12px}
 header button,header button:hover{margin:0;padding:12px 16px;color:#003d99;background:#edf3ff}
 header button[aria-pressed=true]{color:white;background:#003d99}
 header button[aria-pressed=true]::before{content:"✓ "}
@@ -156,13 +154,15 @@ main>.orbit{width:49%}
 .large h1{font-size:2rem}
 .large h3{font-size:1.5rem}
 .large .intro{width:90%}
+.large .brand small{font-size:16px}
 .large .chat,.large .trajectory{overflow-wrap:anywhere}
 [data-paused=true] *{animation:none!important;transition:none!important}
 [data-paused=true] .track,[data-paused=true] .track span{animation:orbit-turn calc(var(--period) / 1.5) linear calc(var(--phase) / 1.5) infinite paused!important}
 [data-paused=true] .track span{animation-direction:reverse!important}
 @media(max-width:850px){
   main>.orbit{width:90%}
-  .brand{flex-basis:100%}
+  .brand{flex-basis:100%;transform:none}
+  .brand small{text-align:left}
   header button,header button:hover{padding:10px;font-size:16px}
   .large .orbit{display:block;aspect-ratio:auto}
   .large .rings{display:none}
