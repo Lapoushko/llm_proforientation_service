@@ -1,0 +1,22 @@
+services:
+  backend:
+    env_file:
+      - path: ${PULS_CONFIG_DIR:-/etc/puls}/backend.env
+        format: raw
+    environment:
+      CAREER_REQUIRE_CHAT: "1"
+      GIGACHAT_CA_BUNDLE: /data/gigachat.pem
+      CAREER_CATALOG_DB: /data/catalog.sqlite3
+    volumes:
+      - type: bind
+        source: ${PULS_CONFIG_DIR:-/etc/puls}/catalog.sqlite3
+        target: /data/catalog.sqlite3
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PULS_CONFIG_DIR:-/etc/puls}/gigachat.pem
+        target: /data/gigachat.pem
+        read_only: true
+        bind:
+          create_host_path: false

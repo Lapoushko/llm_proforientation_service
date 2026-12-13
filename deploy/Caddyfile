@@ -1,0 +1,24 @@
+{$SITE_HOST} {
+    basic_auth {
+        team {$TEAM_HASH}
+    }
+    header {
+        Permissions-Policy "microphone=(self), camera=()"
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        X-Frame-Options DENY
+    }
+    handle /admin/analytics* {
+        reverse_proxy backend:8000
+    }
+    handle /api/v1/* {
+        request_body {
+            max_size 2MB
+        }
+        reverse_proxy backend:8000
+    }
+    handle {
+        root * /srv
+        file_server
+    }
+}

@@ -1,0 +1,9 @@
+**
+!API-CONTRACT.json
+!deploy/Caddyfile
+!frontend/package*.json
+!frontend/*.ts
+!frontend/*.tsx
+!frontend/*.css
+!frontend/index.html
+!frontend/tsconfig.json

@@ -1,0 +1,74 @@
+.reward{display:flex;align-items:center;gap:9px;margin-top:14px;padding:12px;background:#fff5da;color:#744316;border-radius:16px;text-decoration:none}
+.reward:hover{text-decoration:underline}
+.reward span{font-size:22px}
+.reward span:last-child{margin-left:auto}
+.chat form:focus-within{border-color:var(--accent)}
+.chat textarea:focus{outline-color:var(--accent)}
+.winter{position:relative;isolation:isolate;min-height:100svh;overflow:hidden;display:grid;place-items:center;padding:90px 16px;color:white;background:linear-gradient(#101843,#22448b 52%,#67bbdc 82%)}
+.landscape{position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 78% 82%,#57e1d777,transparent 48%),radial-gradient(ellipse at 18% 75%,#df8cdc77,transparent 43%)}
+.moon{position:absolute;top:15%;left:14%;width:clamp(44px,6vw,94px);aspect-ratio:1;border-radius:50%;background:linear-gradient(140deg,#fffcee,#ffe5a2);box-shadow:0 0 55px #ffedba77,0 0 0 18px #ffffff08,0 0 0 40px #ffffff06}
+.hills,.village,.fir{position:absolute;bottom:0;width:100%;left:0}
+.hills{height:34%}
+.village{width:min(26vw,420px);bottom:12%;left:-1%}
+.fir{width:min(30vw,47vh);left:auto;right:2%;bottom:3%}
+.landscape i{position:absolute;top:-6px;aspect-ratio:1;background:white;border-radius:50%;opacity:.68;animation:snow linear infinite}
+@keyframes snow{50%{transform:translate(-24px,52vh)}100%{transform:translate(10px,110vh)}}
+.back{position:absolute;top:22px;left:4%;color:white;text-decoration:none;padding:10px 16px;background:#ffffff14;border:1px solid #ffffff35;border-radius:24px}
+.bulb{animation:glow 1.4s ease-in-out infinite alternate}
+@keyframes glow{to{opacity:.14}}
+.surprise{text-align:center;width:min(100%,410px);min-width:0}
+.surprise h1{font-size:clamp(28px,5vw,38px);letter-spacing:-1px}
+.parcel,.lid{background:linear-gradient(90deg,#c63650,#fc626a 41%,#ffcf50 41%,#fff09d 59%,#ff626c 59%,#d73854)}
+.parcel{width:164px;height:128px;margin:110px auto 45px;position:relative;border-radius:10px;box-shadow:inset 0 30px #80002c44,0 24px 32px #001c2955;animation:shake .32s .2s 3}
+.lid{position:absolute;inset:-20px -10px auto;height:40px;border-radius:8px;animation:lift .7s 1s both}
+.lid i{position:absolute;bottom:100%;right:50%;width:56px;height:42px;border:11px solid #ffda65;border-radius:50% 50% 0 50%;transform:skewX(22deg)}
+.lid i+i{left:50%;transform:scaleX(-1) skewX(22deg)}
+@keyframes shake{25%{transform:rotate(-5deg)}75%{transform:rotate(5deg)}}
+@keyframes lift{to{transform:translate(60px,-155px) rotate(32deg);opacity:0}}
+.parcel b{position:absolute;top:0;left:50%;width:8px;height:14px;opacity:0;animation:burst 1.8s both}
+@keyframes burst{0%{opacity:0}5%,70%{opacity:1}35%{transform:translate(var(--x),var(--y)) rotate(240deg)}100%{transform:translate(var(--x),210px) rotate(720deg);opacity:0}}
+.reveal{position:relative;isolation:isolate;padding:96px 0;animation:appear .8s ease-out}
+@keyframes appear{from{opacity:0;transform:scale(.8)}}
+.reveal small,.reveal h1{text-shadow:0 2px 16px #0009}
+.reveal small{font-weight:600;letter-spacing:.16em;text-transform:uppercase}
+.reveal h1{line-height:1.12;margin:12px auto 30px;font-size:clamp(34px,5vw,54px);text-wrap:balance}
+.aurora{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(115vw,540px);aspect-ratio:1;pointer-events:none;z-index:-1}
+.flow{position:absolute;inset:8%;filter:blur(16px)}
+.flow i{position:absolute;inset:5%;border-radius:38% 62% 70% 30% / 56% 30% 70% 44%;background:conic-gradient(var(--ink),hsl(var(--h) 95% 60%),hsl(calc(var(--h) + 54) 96% 65%),var(--ink),hsl(calc(var(--h) - 45) 95% 62%),var(--ink));animation:spin 13s linear infinite}
+.flow i:nth-child(2){inset:10% 1% 7% 16%;animation:spin 8s linear infinite reverse;mix-blend-mode:screen;opacity:.8}
+.flow i:last-child{inset:12%;animation-duration:5s}
+.aurora:after{content:'';position:absolute;inset:8%;background:radial-gradient(ellipse, var(--ink) 20%,transparent 72%)}
+.traces{position:absolute;inset:4%;animation:spin 48s linear infinite}
+.traces i{position:absolute;transform:rotate(var(--angle));border:1px solid #ffffff75;box-shadow:0 0 14px hsl(var(--h) 100% 77% / .4)}
+.leaves .traces i{inset:3% 38% 50%;transform-origin:50% 100%;border-radius:100% 0;background:linear-gradient(45deg,transparent 45%,#86ffcf70);animation:breathe 4s ease-in-out infinite alternate}
+.orbits .traces i{inset:2% 26%;border-radius:100%;animation:orbit 14s linear infinite}
+.orbits .traces i:nth-child(n+7){display:none}
+.orbits .traces i:after{content:'';position:absolute;top:0;left:50%;width:8px;height:8px;background:white;border-radius:50%;box-shadow:0 0 12px #fff}
+.crystal .flow{filter:blur(6px);clip-path:polygon(50% 0,94% 25%,94% 75%,50% 100%,6% 75%,6% 25%)}
+.crystal .traces i{inset:14%;border-radius:5%;animation:breathe 3s ease-in-out infinite alternate}
+.crystal .traces{animation-direction:reverse}
+.bloom .traces i{inset:0 33% 50%;transform-origin:50% 100%;border-radius:60% 60% 40% 40%;background:linear-gradient(#ff96d28c,transparent 72%);animation:breathe 3s ease-in-out infinite alternate}
+.sun .traces i{inset:0 49.5% 50%;transform-origin:50% 100%;background:linear-gradient(#ffe48f,transparent 32%);border:0;border-radius:100%;animation:breathe 2s ease-in-out infinite alternate}
+.sun .flow{border-radius:50%;overflow:hidden;filter:blur(7px);background:#ffad31}
+@keyframes breathe{from{transform:rotate(var(--angle)) scale(.8);opacity:.4}to{transform:rotate(var(--angle)) scale(1)}}
+@keyframes orbit{50%{transform:rotate(var(--angle)) scaleX(1.25)}}
+@keyframes spin{to{transform:rotate(1turn)}}
+.apply{background:white;border-radius:40px;color:var(--ink);padding:15px 22px;box-shadow:0 6px 32px #0002}
+.apply:hover{background:white;transform:translateY(-2px)}
+@media(max-width:800px){
+  .fir{width:min(43vw,180px);right:0;bottom:1%}
+  .village{width:39vw;bottom:9%}
+  .moon{left:auto;right:10%;top:5%}
+  .winter{padding:110px 16px 190px}
+  .hills{height:22%}
+}
+@media(prefers-reduced-motion:reduce){.winter *{animation:none!important}}
+
+dialog.gift-dialog{width:100%;max-width:none;height:100dvh;max-height:none;margin:0;border:0;border-radius:0;padding:0;background:#101843}
+.gift-dialog .winter{min-height:100dvh}
+body:has(.gift-dialog[open]){overflow:hidden}
+.winter button.back:hover{background:#ffffff30;color:white}
+.chat #log .mine,.chat .primary:enabled{background:var(--accent,var(--blue));color:white}
+.chat .reward{width:100%;text-align:left}
+.chat .reward:hover{color:#57310f;background:#ffedb7}
+.landscape svg{stroke:none}

@@ -1,0 +1,8 @@
+__pycache__/
+.pytest_cache/
+.local/
+*.sqlite*
+*.docx
+*.xlsx
+*.pptx
+*.faiss

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env*
+map.png
+start.png
+mobile.png
+gift.png
+
+__pycache__/
