@@ -106,9 +106,9 @@ def check_export(browser, ready):
     page.select_option(".study-stage select", "student")
     page.click("#adult")
     assert "проекты" in page.inner_text("#log")
-    check_contrast(page, [".suggestion button", "#privacy", "#log p"])
-    page.click(".suggestion button")
-    assert "Я учусь" in page.input_value("textarea")
+    check_contrast(page, ["#privacy", "#log p"])
+    assert not page.locator(".suggestion").count()
+    assert not page.input_value("textarea")
     field = page.locator("textarea")
     field.fill("Первая карта")
     with page.expect_request("**/chat") as first:

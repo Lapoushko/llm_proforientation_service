@@ -58,8 +58,8 @@ try:
         page.locator("#accept").press("Enter")
         assert not page.locator(".mic").count()
         assert "предметы" in page.inner_text("#log")
-        page.locator(".suggestion button").press("Enter")
-        assert "поступать" in page.input_value("textarea") and not posts
+        assert not page.locator(".suggestion").count()
+        assert not page.input_value("textarea") and not posts
         page.fill("textarea","У меня диагноз")
         page.press("textarea","Enter")
         page.wait_for_selector("text=Сообщение не отправлено")

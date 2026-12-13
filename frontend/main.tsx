@@ -462,13 +462,12 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
           <p key={i} className={m.mine ? 'mine' : ''}>
             {!m.mine && <strong>{i ? m.text.split('\n')[0] : 'Пульс'}</strong>}
             {m.mine || !i ? m.text : m.text.slice(m.text.indexOf('\n')+1)}</p>)}</div>
-        {!expired && (noMatch || (stage && !session)) && <div className="suggestion">
-          {noMatch && <p>Пока данных мало. Можно уточнить интересы или спросить, есть ли в каталоге дополнительный тест.</p>}
+        {!expired && noMatch && <div className="suggestion">
+          <p>Пока данных мало. Можно уточнить интересы или спросить, есть ли в каталоге дополнительный тест.</p>
           <button type="button" disabled={busy || voice.blocked || !!text} onClick={()=>{
-            setText(noMatch ? 'Есть ли в каталоге тест, который поможет уточнить мои интересы?'
-              : applicant ? 'Я выбираю, куда поступать. Мне интересно ' : 'Я учусь и хочу выбрать профессию. Мне нравится ')
+            setText('Есть ли в каталоге тест, который поможет уточнить мои интересы?')
             input.current?.focus()
-          }}>{noMatch ? 'Спросить о тесте' : 'Как начать ответ'} · в черновик</button>
+          }}>Спросить о тесте · в черновик</button>
         </div>}
         {roles.length > 0 && !expired && <button className="reward" disabled={busy || voice.blocked}
           onClick={() => {track('gift_open');setGift(true)}} aria-haspopup="dialog">
