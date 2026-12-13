@@ -51,3 +51,15 @@ def test_short_deadline_uses_local(monkeypatch):
         response = c.post(CHAT, json={"message": "SQL"})
         assert response.status_code == 200
         assert c.app.state.ledger.db.execute("SELECT COUNT(*) FROM llm_usage WHERE state!='session'").fetchone()[0] == 0
+
+
+def test_estimate_uses_comparable_model_only():
+    ledger = main.budget.Ledger(":memory:")
+    turn = ledger.begin(main.Snapshot())
+    for _ in range(32):
+        key, _ = ledger.reserve(turn, "A", "guide", "decision", ["x" * 996], 100)
+        ledger.finish(key, {"prompt_tokens": 220, "completion_tokens": 5}, 200)
+    assert ledger.estimate("A", "guide", "decision", 1000) == 500
+    assert ledger.estimate("B", "guide", "decision", 1000) == 1000
+    assert ledger.estimate("A", "guide", "review", 1000) == 1000
+    ledger.db.close()

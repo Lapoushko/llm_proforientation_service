@@ -1,6 +1,7 @@
 """Session ledger. Reservations are atomic; unknown spend stays held, never billed as usage."""
 
 import json
+import math
 import sqlite3
 import time
 from contextlib import contextmanager, asynccontextmanager, closing
@@ -104,6 +105,9 @@ class Ledger:
                 r[1] for r in db.execute("PRAGMA table_info(llm_usage)")
             }:
                 db.execute("ALTER TABLE llm_usage ADD COLUMN dialog_stage TEXT")
+            if "input_bytes" not in {r[1] for r in db.execute("PRAGMA table_info(llm_usage)")}:
+                db.execute("ALTER TABLE llm_usage ADD COLUMN input_bytes INTEGER")
+            db.execute("CREATE INDEX IF NOT EXISTS samples ON llm_usage(model,phase,kind,ts)")
         defaults = {
             "version": 0,
             "limit": None,
@@ -189,12 +193,25 @@ class Ledger:
                 (uuid4().hex, sid, time.time()),
             )
 
+    def estimate(self, model, phase, kind, size):
+        # Use the upper envelope of comparable confirmed inputs plus headroom.
+        samples = self.db.execute("""SELECT 1.0*prompt/input_bytes FROM llm_usage
+            WHERE model=? AND phase=? AND kind=? AND state='done' AND http=200
+            AND prompt>0 AND input_bytes BETWEEN ? AND ? ORDER BY ts DESC LIMIT 64""",
+                                  (model, phase, kind, size * 0.75, size * 1.25)).fetchall()
+        if len(samples) < 32 or size < 512:
+            return size
+        return max(math.ceil(size / 2), math.ceil(size * max(r[0] for r in samples) * 1.25) + 32)
+
     def reserve(self, turn, model, phase, kind, messages, maximum):
         # Conservative UTF-8 envelope, including serialized role labels and full output allowance.
         size = len(json.dumps(messages, ensure_ascii=False).encode())
         ticket = uuid4().hex
         with self.transaction() as db:
             cfg = self.config()
+            raw_size = size
+            if cfg["limit"] is not None:
+                size = self.estimate(model, phase, kind, size)
             spent = self.used(turn.sid)
             turn.mode = policy(cfg, spent)
             if turn.mode == "economy" and kind == "decision":
@@ -207,8 +224,8 @@ class Ledger:
                 maximum = min(maximum, available - size)
             denied = maximum <= 0
             db.execute(
-                """INSERT INTO llm_usage(id,sid,ts,model,phase,kind,mode,state,version,held,dialog_stage)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                """INSERT INTO llm_usage(id,sid,ts,model,phase,kind,mode,state,version,held,dialog_stage,input_bytes)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     ticket,
                     turn.sid,
@@ -221,6 +238,7 @@ class Ledger:
                     cfg["version"],
                     0 if denied else size + maximum,
                     turn.phase,
+                    raw_size,
                 ),
             )
         if denied:
