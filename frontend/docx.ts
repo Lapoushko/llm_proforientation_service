@@ -2,8 +2,8 @@ import {Bookmark,Document,ExternalHyperlink,InternalHyperlink,Packer,Paragraph,T
 import type {Entry,Hypothesis} from './api'
 import {prototypeCards,saveBlob} from './exportData'
 
-export async function downloadMap(roles:Hypothesis[]) {
-  const cards = await prototypeCards(roles)
+export async function downloadMap(roles:Hypothesis[],signal:AbortSignal) {
+  const cards = await prototypeCards(roles,signal)
   const children:Paragraph[] = []
   const blue = '004BB8'
   function title(text:string,pageBreakBefore=false) {
@@ -36,5 +36,5 @@ export async function downloadMap(roles:Hypothesis[]) {
   })
   const doc = new Document({title:'Карта развития',creator:'Пульс',sections:[{children}],
     styles:{default:{document:{run:{font:'Arial',size:23,color:'172842'},paragraph:{spacing:{after:100,line:310}}}}}})
-  saveBlob(await Packer.toBlob(doc),'trajectories.docx')
+  saveBlob(await Packer.toBlob(doc),'trajectories.docx',signal)
 }
