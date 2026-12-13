@@ -51,11 +51,15 @@ try:
         adult = page.get_by_role("button", name="Мне есть 18", exact=True)
         assert adult.is_visible()
         assert adult.evaluate("e => getComputedStyle(e).backgroundColor === 'rgb(0, 79, 196)'")
+        page.select_option(".study-stage select","applicant")
         page.locator("#minor").press("Enter")
         assert page.is_disabled("#accept") and not page.locator("textarea").count()
         page.locator("input[type=checkbox]").press("Space")
         page.locator("#accept").press("Enter")
         assert not page.locator(".mic").count()
+        assert "предметы" in page.inner_text("#log")
+        page.locator(".suggestion button").press("Enter")
+        assert "поступать" in page.input_value("textarea") and not posts
         page.fill("textarea","У меня диагноз")
         page.press("textarea","Enter")
         page.wait_for_selector("text=Сообщение не отправлено")
@@ -195,6 +199,7 @@ try:
         assert page.locator("#map article").count() == 2
         page.fill("textarea", "")
         page.screenshot(path="map.png", full_page=True)
+        assert "гипотезы" in page.inner_text(".map-note")
         choices = page.locator(".export-choice input")
         assert choices.first.is_checked() and choices.last.is_checked()
         choices.last.uncheck()
@@ -334,6 +339,9 @@ try:
         page.fill("textarea", "Есть вакансии в Екатеринбурге?")
         page.click(".primary")
         page.wait_for_selector("text=В каталоге нет подходящего элемента")
+        page.click(".suggestion button")
+        assert "тест" in field.input_value() and len(posts)==4
+        assert page.is_disabled(".suggestion button")
         assert posts[3]["session_id"] == posts[1]["session_id"]
         assert page.locator("#map article").count() == 0
         page.fill("textarea", "Продолжим")
@@ -404,12 +412,12 @@ try:
                 field.fill("Excel")
                 field.press("Enter")
                 page.wait_for_selector("text=Начать новую беседу")
-        await_filter = page.evaluate("""async () => {
+        filter_results = page.evaluate("""async () => {
             const {healthReference,questionableAdvice} = await import('/privacy.ts')
             return [healthReference('Не вижу смысла в маркетинге'), questionableAdvice('Не вижу подходящей роли.'),
-                    healthReference('Не слышу с рождения'), healthReference('Не вижу левым глазом')]
+                    healthReference('Не слышу с рождения'), healthReference('Не вижу левым глазом'),questionableAdvice('Девушкам не стоит изучать SQL')]
         }""")
-        assert await_filter == [False,False,True,True]
+        assert filter_results == [False,False,True,True,True]
         page.click("#statistics")
         page.wait_for_selector("text=В режиме mock статистика отключена")
         assert not page.locator("input[type=password]").count()

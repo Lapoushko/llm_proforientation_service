@@ -32,8 +32,9 @@ export function renderAI(d){
   const p=a.period
   const old=Object.values(a.historic).reduce((s,r)=>s+r.tokens,0)
   const total=tile('Учтено токенов',num(p.tokens+old),old?'Из них до журнала · '+num(old):'Генерация и модерация')
+  const direct=tile('До первой карты',money(a.direct),'Средняя стоимость успешной беседы до первой карты включительно')
   const full=tile('Полная стоимость карты',money(a.full),'Все расходы когорты / первые карты')
-  $('#costStrip').innerHTML=total+full
+  $('#costStrip').innerHTML=total+direct+full
   const groups=Object.entries({model:'Модели',kind:'Тип обращения',phase:'Задача модели',dialog_stage:'Этап диалога до запроса',mode:'Режим бюджета'}).map(([key,title])=>{
     const rows=Object.entries(a.groups[key]).map(([k,r])=>[esc(key==='model'?k:key==='dialog_stage'&&k==='map'?'После карты':labels[k]||k),num(r.calls),num(r.input),num(r.output),num(r.tokens),money(r.cost)])
     return '<section class="panel"><h2>'+title+'</h2>'+(rows.length?table(['Группа','Вызовы','Вход','Выход','Всего','Стоимость'],rows):'<p class="note">Ещё нет обращений</p>')+'</section>'
@@ -45,7 +46,7 @@ export function renderAI(d){
     <p class="note">Неполные данные о токенах · ${num(p.missing)}. Без точной цены · ${num(p.unpriced)}. Сумма известных начислений · ${money(p.known)}. Прочерк означает, что расчёт недоступен.</p>
     <div id="timeline"></div></section>
     <h2>Экономика диалогов</h2><p class="note">По дате начала сессии с момента внедрения журнала. Сессий · ${num(a.sessions)}, с картой · ${num(a.maps)}. Учитываются последующие обращения, даже за пределами периода.</p>
-    <div class="statgrid">${tile('Токенов на сессию',num(a.avg_tokens))}${tile('Цена сессии',money(a.avg_session))}${tile('До первой карты',money(a.direct),'В среднем по успешным сессиям')}${full}${tile('Незавершённые',money(a.incomplete),'Без карты, час бездействия')}${tile('Активные без карты',money(a.active))}</div>
+    <div class="statgrid">${tile('Токенов на сессию',num(a.avg_tokens))}${tile('Цена сессии',money(a.avg_session))}${direct}${full}${tile('Незавершённые',money(a.incomplete),'Без карты, час бездействия')}${tile('Активные без карты',money(a.active))}</div>
     <div class="statgrid">${tile('Попадания в кэш',share(d.hits,d.hits+d.misses),num(d.hits)+' из '+num(d.hits+d.misses))}${tile('Локальные ответы',share(d.local,d.responses),num(d.local)+' из '+num(d.responses))}${tile('Ограничения бюджета',num(a.blocked),'Затронуто сессий · '+num(a.limited))}</div>${groups}`
   all('[data-grain]').forEach(b=>b.onclick=()=>{daily=b.dataset.grain==='day';timeline()})
   timeline()
@@ -78,6 +79,13 @@ async function readSettings(message){
     if(res.status===401)return location.reload()
     if(!res.ok)throw Error()
     const {config:c,history,models}=await res.json()
+    const warnings=[]
+    if(c.limit==null)warnings.push('Лимит токенов не задан.')
+    if(c.limit===0)warnings.push('Модель отключена.')
+    if(!c.reserve && c.limit!==0)warnings.push('Нет резерва для карты.')
+    if(!c.rates.length)warnings.push('Тарифы не заданы. Стоимость вызовов неизвестна.')
+    else if(models.some(model=>!c.rates.some(r=>r.model===model)))warnings.push('Для части моделей нет тарифов.')
+    $('#budgetStatus').textContent=warnings.length?'Текущие настройки. '+warnings.join(' '):''
     config=c
     $('#version').textContent='Версия '+c.version
     $('#cap').value=c.limit??''
@@ -90,6 +98,7 @@ async function readSettings(message){
     $('#notice').textContent=message
   }catch{
     config=null
+    $('#budgetStatus').textContent=''
     $('#notice').textContent=(message ? 'Настройки сохранены, но не удалось обновить версию.' : 'Не удалось прочитать настройки.')+' Нажмите «Загрузить заново».'
   }
 }
@@ -114,7 +123,7 @@ $('#settings').onsubmit=async e=>{
   try{
     const res=await fetch(url,{method:'PUT',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json','X-Puls-Admin':'budget'},body:JSON.stringify({version:config.version,limit,reserve,thresholds,rates})})
     if(res.status===401)return location.reload()
-    if(res.status===409){config=null;notice.textContent='Настройки уже изменились. Загрузите заново.';return}
+    if(res.status===409){config=null;$('#budgetStatus').textContent='';notice.textContent='Настройки уже изменились. Загрузите заново.';return}
     if(!res.ok){notice.textContent='Проверьте имена моделей и обе ставки (до 8 знаков после запятой).';return}
     await readSettings('Настройки сохранены')
   }catch{notice.textContent='Не удалось сохранить. Проверьте соединение.'}

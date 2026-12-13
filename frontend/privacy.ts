@@ -6,4 +6,5 @@ export function healthReference(text:string) {
 
 export function questionableAdvice(text:string) {
   return healthReference(text) || /(?:из-за|с уч[её]том) (?:ваших|твоих) ограничений|людям с ограничениями|вам доступны только|таким как вы/i.test(text)
+    || /(?:девушкам|юношам|мужчинам|женщинам|людям с овз) (?:не подходит|не стоит|доступн\p{L}* только|лучше не)|(?:из-за|в силу) (?:вашего|твоего) (?:пола|возраста)/iu.test(text)
 }

@@ -1,11 +1,11 @@
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 *{box-sizing:border-box}
-:root{--blue:#0965f3;--green:#04a47b;--muted:#607087;--line:#e4eaf2;--ink:#15243b;--bg:#f3f6fb}
+:root{--blue:#004fc4;--green:#00694f;--muted:#495b74;--line:#e4eaf2;--ink:#15243b;--bg:#f3f6fb}
 body{margin:0;color:var(--ink);background:var(--bg);font:14px/1.45 "SB Sans Text","Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
 button,input{font:inherit;color:inherit}
 a,button{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:inherit;cursor:pointer;font-weight:600}
 button{border:0;background:none;padding:0;border-radius:9px}
-button:focus-visible,a:focus-visible,input:focus-visible,#plot:focus-visible{outline:3px solid #79afff;outline-offset:3px}
+button:focus-visible,a:focus-visible,input:focus-visible,#plot:focus-visible{outline:3px solid #142c60;outline-offset:3px}
 a:hover,button:hover{color:var(--blue)}
 [hidden]{display:none!important}
 svg{display:block}svg.ico{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -40,7 +40,7 @@ h2{font-size:19px;letter-spacing:-.52px;display:flex;align-items:center;gap:8px}
 #reload:disabled{opacity:.5}
 #custom{display:flex;align-items:flex-end;gap:12px;padding:18px;position:absolute;top:52px;right:0;box-shadow:0 12px 40px #12315a28}
 label{display:grid;gap:6px;font-weight:600}
-input{border-radius:9px;border:1px solid #cbd6e7;padding:8px;background:white;min-width:0}
+input{border-radius:9px;border:1px solid #65758d;padding:8px;background:white;min-width:0}
 .primary{padding:10px 16px}
 .panel,.kpi{background:white;border:1px solid var(--line);border-radius:20px;padding:22px 24px;box-shadow:0 3px 8px #1c385004}
 #kpis,.layout,.lower{display:grid;gap:16px;margin-bottom:16px}
@@ -149,7 +149,7 @@ footer{padding:8px 0 30px}
 #budgetFields{border:0;margin:0;padding:0;min-width:0}
 #economy .panel,#manage .panel,#settings{min-width:0}
 #economy .bars{display:flex;height:9px;width:100%;min-width:90px}
-.bars i{background:var(--blue)}.bars b{background:#04a47b}
+.bars i{background:var(--blue)}.bars b{background:var(--green)}
 #notice{color:#164d93}
 @media(max-width:680px){
  #tabs button{padding:9px 7px;font-size:13px}

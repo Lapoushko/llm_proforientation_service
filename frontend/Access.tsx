@@ -12,7 +12,10 @@ export function AnalyticsChoice({enabled,change}:{enabled:boolean;change:(on:boo
   </label>
 }
 
-export function Access({start}:{start:(minor:boolean,allow?:boolean)=>void}) {
+export type Stage = '' | 'applicant' | 'student'
+
+export function Access({start}:{start:(minor:boolean,stage:Stage,allow?:boolean)=>void}) {
+  const [stage,setStage] = useState<Stage>('')
   const [analytics,setAnalytics] = useState(false)
   const [minor,choose] = useState(false)
   return <section className="chat access" aria-labelledby="access-title">
@@ -20,12 +23,20 @@ export function Access({start}:{start:(minor:boolean,allow?:boolean)=>void}) {
     <h2 id="access-title">{minor ? 'Согласие представителя' : 'Выберите возрастную группу'}</h2>
     {!minor ? <>
       <p>Поможем выбрать профессию по интересам и навыкам. Дата рождения не нужна.</p>
+      <label className="study-stage">Этап учёбы (по желанию)
+        <select value={stage} onChange={e=>setStage(e.target.value as Stage)}>
+          <option value="">Не указывать</option>
+          <option value="applicant">Абитуриент</option>
+          <option value="student">Студент</option>
+        </select>
+        <small>Выбор меняет подсказки в чате. Ассистент узнает об учёбе, только если вы напишете об этом.</small>
+      </label>
       <AnalyticsChoice enabled={analytics} change={setAnalytics}/>
       <div className="choices">
-        <button id="adult" className="primary" onClick={()=>start(false,analytics)}>Мне есть 18</button>
+        <button id="adult" className="primary" onClick={()=>start(false,stage,analytics)}>Мне есть 18</button>
         <button id="minor" onClick={()=>{setAnalytics(false);choose(true)}}>Мне нет 18</button>
       </div>
-    </> : <Consent accept={()=>start(true)} decline={()=>choose(false)}/>}
+    </> : <Consent accept={()=>start(true,stage)} decline={()=>choose(false)}/>}
     <p className="hint">Выбор действует до конца беседы. В открытом профиле он не появится.</p>
   </section>
 }
@@ -46,11 +57,16 @@ export function Consent({accept,decline}:{accept:()=>void;decline:()=>void}) {
 }
 
 export function simpleReply(status:string, message:string) {
-  if (status === 'ready') return 'Посмотри, какие профессии тебе подходят. Выбери одну и попробуй первый шаг.'
-  if (status === 'insufficient_catalog') return 'Такого варианта пока нет. Что ещё тебе интересно?'
+  if (status === 'ready') return 'Вот варианты, которые можно попробовать. Выбери одну и попробуй первый шаг.'
+  if (status === 'insufficient_catalog') return 'Пока не удалось найти подходящие варианты в каталоге. Что ещё тебе интересно?'
   if (/какие инструменты вы пробовали/i.test(message)) return 'С какими программами ты уже работал или работала?'
-  return message.replace(/Расскажите/gi,'Расскажи').replace(/Уточните/gi,'Скажи')
+  return message.replace(/что вы уже пробовали/gi,'что ты уже пробовал или пробовала')
+    .replace(/Расскажите/gi,'Расскажи').replace(/Уточните/gi,'Скажи')
     .replace(/какими навыками вы обладаете/gi,'что ты уже умеешь')
     .replace(/профессиональные предпочтения/gi,'интересы в работе')
     .replace(/компетенции/gi,'навыки')
+    .replace(/Какие задачи вам нравятся/gi,'Какие дела тебе нравятся')
+    .replace(/что для вас важно/gi,'что для тебя важно')
+    .replace(/чем вы увлекаетесь/gi,'что тебе нравится делать')
+    .replace(/какой у вас опыт/gi,'что ты уже пробовал или пробовала')
 }
