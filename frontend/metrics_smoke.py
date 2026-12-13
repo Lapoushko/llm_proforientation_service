@@ -188,7 +188,9 @@ def exercise(page, contract, ready):
         page.clock.fast_forward(5100)
     assert batches == [["visit", "chat_open", "map_view", "feedback_up", "export_csv"]], batches
     option = page.locator(".export-choice input").first
+    page.click(".download")
     option.uncheck()
+    page.keyboard.press("Escape")
     page.uncheck(".analytics input")
     page.clock.fast_forward(6000)
     assert len(batches) == 1

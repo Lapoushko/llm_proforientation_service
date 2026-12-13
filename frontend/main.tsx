@@ -9,6 +9,7 @@ import {mock, chat, details, labels, ApiError, type Entry, type Hypothesis} from
 import {Description} from './Description'
 import './style.css'
 import './nextStep.css'
+import './panel.css'
 import {Gift, matchTheme, savedTheme, themes} from './Gift'
 import {Access, type Stage, Consent, AnalyticsChoice, simpleReply} from './Access'
 import {healthReference, questionableAdvice} from './privacy'
@@ -86,11 +87,14 @@ function NextStep({tasks,open}:{tasks:Tasks;open:(id:string)=>void}) {
           <CatalogLink entry={item} open={open}/>
         </li>)}</ul>
     </div>
-    <NextEvent/>
+    {!tasks.length && <p>Пока нет связанных заданий.</p>}
   </section>
 }
 
-function Trajectory({session,roles,tasks,version,minor,busy,visible,analytics}: {
+type PanelMode = 'split' | 'full' | 'closed'
+const tabs = ['Профессии','План','События']
+function Trajectory({mode,changeMode,session,roles,tasks,version,minor,busy,visible,analytics}: {
+  mode:PanelMode; changeMode:(mode:PanelMode)=>void
   session:string; tasks:Tasks; version:number
   visible:boolean; analytics:boolean;
   roles:Hypothesis[]; minor:boolean; busy:boolean
@@ -152,32 +156,55 @@ function Trajectory({session,roles,tasks,version,minor,busy,visible,analytics}: 
     }
   }
   const [cardId,setCardId] = useState('')
-  return <section className="trajectory" id="trajectory" tabIndex={-1}>
+  const info = useRef<HTMLDialogElement>(null)
+  const [tab,setTab] = useState(0)
+  const full = mode==='full'
+  return <section className={'trajectory'+(roles.length?' panel':'')} id="trajectory" tabIndex={-1}
+    aria-label="Карта развития" hidden={mode==='closed'}>
     {!!roles.length && <>
       <div className="export-bar">
         <h2>Карта развития</h2>
+        <button className="panel-icon about" aria-label="О рекомендациях" aria-haspopup="dialog" onClick={()=>info.current?.showModal()}>
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>
+        </button>
+        <button className="panel-icon expand" aria-label={full?'Вернуться к чату':'Развернуть карту'} onClick={()=>changeMode(full?'split':'full')}>
+          <svg viewBox="0 0 24 24"><path d={full?'M9 3v6H3m12 12v-6h6M9 9 3 3m12 12 6 6':'M14 4h6v6M4 14v6h6M20 4l-6 6M4 20l6-6'}/></svg>
+        </button>
         <button type="button" className="download" aria-label="Скачать выбранные траектории" aria-haspopup="dialog"
-          title="Выбрать формат скачивания" disabled={!selected.length || saving || busy} onClick={()=>picker.current?.showModal()}>
+          title="Выбрать формат скачивания" disabled={saving || busy} onClick={()=>picker.current?.showModal()}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
         </button>
+        <button className="panel-icon close-panel" aria-label="Закрыть карту" onClick={()=>changeMode('closed')}>
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg>
+        </button>
       </div>
-      <p className="map-note">{minor ? 'Это возможные направления. Попробуй задание и реши, нравится ли оно тебе.' : 'Это гипотезы по вашим ответам. Попробуйте первый шаг, чтобы проверить, подходит ли вам направление.'}</p>
-      <NextStep key={version} tasks={tasks} open={setCardId}/>
+      <dialog className="map-info" ref={info} aria-label="О рекомендациях">
+        <h3>Как читать карту</h3>
+        <p className="map-note">{minor ? 'Это возможные направления. Попробуй задание и реши, нравится ли оно тебе.' : 'Это гипотезы по вашим ответам. Попробуйте первый шаг, чтобы проверить, подходит ли вам направление.'}</p>
+        <button onClick={()=>info.current?.close()}>Понятно</button>
+      </dialog>
+      <div className="map-tabs" role="tablist" aria-label="Разделы карты">
+        {tabs.map((name,i)=><button key={name} id={'tab-'+i} role="tab" aria-selected={tab===i}
+          aria-controls={'pane-'+i} tabIndex={tab===i?0:-1} onClick={()=>setTab(i)}
+          onKeyDown={e=>{
+            const next = ({ArrowRight:(i+1)%3,ArrowLeft:(i+2)%3,Home:0,End:2} as Record<string,number>)[e.key]
+            if (next===undefined) return
+            e.preventDefault()
+            setTab(next)
+            document.getElementById('tab-'+next)?.focus()
+          }}>{name}</button>)}
+      </div>
+      <div id="pane-1" role="tabpanel" aria-labelledby="tab-1" hidden={tab!==1}>
+        <NextStep tasks={tasks} open={setCardId}/>
+      </div>
+      <div id="pane-2" role="tabpanel" aria-labelledby="tab-2" hidden={tab!==2}>
+        <NextEvent/>
+      </div>
       <dialog ref={picker} className="formats" aria-labelledby="format-title">
         <h3 id="format-title">Скачать карту развития</h3>
-        <p>Выберите формат файла</p>
-        {formats.map(format=><button type="button" key={format.name} onClick={()=>save(format)}>
-          <strong>{format.name}</strong>{format.label}
-        </button>)}
-        <button type="button" onClick={()=>picker.current?.close()}>Отмена</button>
-      </dialog>
-      <p role="status">{notice || ('Выбрано для экспорта: ' + selected.length + ' из ' + roles.length)}</p>
-    </>}
-    <div id="map" aria-live="polite">
-      {!roles.length && <Orbit minor={minor}/>}
-      {roles.map((hypothesis,i) => <article key={i}>
-        <h3><span>0{i+1}</span>{hypothesis.role.title}</h3>
-        <label className="export-choice"><input type="checkbox" disabled={saving}
+        <p aria-live="polite">Выбрано для экспорта: {selected.length} из {roles.length}</p>
+        {roles.map(hypothesis=>
+        <label key={hypothesis.role.id} className="export-choice"><input type="checkbox" disabled={saving}
           checked={selected.includes(hypothesis.role.id)}
           aria-label={'Включить в экспорт: ' + hypothesis.role.title}
           onChange={e=>{
@@ -185,8 +212,25 @@ function Trajectory({session,roles,tasks,version,minor,busy,visible,analytics}: 
             const id = hypothesis.role.id
             track(e.target.checked?'role_select':'role_unselect')
             select(e.target.checked ? [...selected,id] : selected.filter(value=>value!==id))
-          }}/>Включить в экспорт</label>
-        <p>{hypothesis.reason}</p>
+          }}/>{hypothesis.role.title}</label>)}
+        <p>{selected.length?'Выберите формат файла':'Выберите хотя бы одну профессию'}</p>
+        {formats.map(format=><button type="button" key={format.name} disabled={!selected.length} onClick={()=>save(format)}>
+          <strong>{format.name}</strong>{format.label}
+        </button>)}
+        <button type="button" onClick={()=>picker.current?.close()}>Отмена</button>
+      </dialog>
+      <p role="status">{notice}</p>
+    </>}
+    <div id="pane-0" role={roles.length?'tabpanel':undefined} aria-labelledby={roles.length?'tab-0':undefined} hidden={tab!==0}>
+    <div id="map" aria-live="polite">
+      {!roles.length && <Orbit minor={minor}/>}
+      {roles.map((hypothesis,i) => <article key={i}>
+        <details>
+          <summary>
+            <span className="role-number">0{i+1}</span>
+            <span className="role-copy"><strong>{hypothesis.role.title}</strong>{hypothesis.reason}</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </summary>
         <CatalogLink entry={hypothesis.role} open={setCardId}/>
         <b>Что подтянуть</b><p>{hypothesis.skill_gaps.join(' · ') || 'Пробелы не указаны'}</p>
         <b>Ближайшие шаги</b>
@@ -203,6 +247,7 @@ function Trajectory({session,roles,tasks,version,minor,busy,visible,analytics}: 
             select([hypothesis.role.id])
             track('role_select')
           }}/>
+        </details>
       </article>)}
     </div>
     {!!roles.length && <div className="feedback" role="group" aria-label="Карта полезна?">
@@ -211,6 +256,7 @@ function Trajectory({session,roles,tasks,version,minor,busy,visible,analytics}: 
         onClick={()=>{if (!vote) {setVote(value);track(value==='Да'?'feedback_up':'feedback_down')}}}>{value}</button>)}
       <span role="status">{vote ? 'Ваш выбор — '+vote : !analytics && 'Выбор останется только на экране.'}</span>
     </div>}
+    </div>
     {cardId && <Card cardId={cardId} close={() => setCardId('')}/>}
   </section>
 }
@@ -254,6 +300,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
   stage:Stage
   minor:boolean;paused:boolean;visible:boolean;analytics:boolean;change:(on:boolean)=>void
 }) {
+  const [mode,setMode] = useState<PanelMode>('split')
   const [gift,setGift] = useState(false)
   const [theme,setTheme] = useState(() => minor ? 0 : savedTheme())
   function applyTheme(value:number) {
@@ -285,7 +332,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
     if (voice.listening || ['opening','recording','processing'].includes(voice.server.state)) track('voice_cancel')
     voice.clear()
   }
-  useEffect(()=>{if (!visible && voice.blocked) cancelVoice()},[visible])
+  useEffect(()=>{if ((!visible || mode==='full') && voice.blocked) cancelVoice()},[visible,mode])
   const [session,setSession] = useState('')
   const server = voice.server
   const [demo,setDemo] = useState(!minor && useSample && !stage)
@@ -327,6 +374,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
     setNoMatch(false)
     setSession('')
     setMessages([first])
+    setMode('split')
     setMap(prev=>({roles:[],tasks:[],version:prev.version+1}))
     setError(undefined)
     setDemo(false)
@@ -363,6 +411,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
         {text:(minor ? (reply.status === 'clarify' ? 'Вопрос' : 'Пульс') : labels[reply.status]) + '\n' +
           (minor ? simpleReply(reply.status,reply.message) : reply.message),mine:false}])
       if (reply.status!=='clarify') {
+        setMode('split')
         setMap(prev=>({roles:reply.hypotheses,tasks,version:prev.version+1}))
       }
       setText('')
@@ -374,12 +423,35 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
     }
   }
 
+  const launch = useRef<HTMLButtonElement>(null)
+  const changeMode = useCallback((next:PanelMode)=>{
+    setMode(next)
+    requestAnimationFrame(()=>{
+      if (next==='closed') launch.current?.focus()
+      else document.querySelector<HTMLElement>('#trajectory [aria-selected=true]')?.focus()
+    })
+  },[])
+  useEffect(()=>{
+    if (mode!=='full' || !visible) return
+    const escape = (e:KeyboardEvent)=>{
+      if (e.key==='Escape' && !document.querySelector('dialog[open]')) changeMode('split')
+    }
+    document.addEventListener('keydown',escape)
+    return ()=>document.removeEventListener('keydown',escape)
+  },[mode,visible,changeMode])
+
   return <>
-    <main>
-      <section className="chat" style={{'--accent':themes[theme][1]} as React.CSSProperties}>
-        <h1>Карьерный помощник</h1>
+    <main data-panel={roles.length?mode:undefined}>
+      <section className="chat" hidden={mode==='full'} style={{'--accent':themes[theme][1]} as React.CSSProperties}>
+        <div className="chat-heading">
+          <h1>Карьерный помощник</h1>
+          {roles.length > 0 && !expired && <button className="reward" disabled={busy || voice.blocked}
+            aria-label="Открыть подарок · Цвет чата" title="Открыть подарок · Цвет чата"
+            onClick={()=>{track('gift_open');setGift(true)}} aria-haspopup="dialog">🎁</button>}
+        </div>
         {(mock || demo) && <p className="sample-note">{mock ? 'Учебный режим. Ответы и каталог синтетические.' : 'Учебный профиль с примером результата теста.'}</p>}
-        {roles.length > 0 && <a className="jump" href="#trajectory">К карте развития ↓</a>}
+        {roles.length > 0 && <button className="jump" ref={launch} aria-controls="trajectory"
+          onClick={()=>changeMode(matchMedia('(max-width:850px)').matches?'full':'split')}>Открыть карту развития →</button>}
         <div id="log" ref={log} role="log" tabIndex={0} aria-label="История беседы">{messages.map((m,i) =>
           <p key={i} className={m.mine ? 'mine' : ''}>
             {!m.mine && <strong>{i ? m.text.split('\n')[0] : 'Пульс'}</strong>}
@@ -392,10 +464,6 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
             input.current?.focus()
           }}>{noMatch ? 'Спросить о тесте' : 'Как начать ответ'} · в черновик</button>
         </div>}
-        {roles.length > 0 && !expired && <button className="reward" disabled={busy || voice.blocked}
-          onClick={() => {track('gift_open');setGift(true)}} aria-haspopup="dialog">
-          <span aria-hidden="true">🎁</span>Открыть подарок · Цвет чата <span aria-hidden="true">→</span>
-        </button>}
         {gift && <Gift paused={paused} close={() => setGift(false)} apply={applyTheme}
           color={matchTheme(messages.filter(m => m.mine).map(m => m.text), roles.map(h => h.role.title))}/>}
         <p id="privacy" className="hint">{minor ? 'Не пиши имя, контакты и сведения о здоровье.' :
@@ -461,7 +529,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
         </button>}
         {!minor && <AnalyticsChoice enabled={analytics} change={change}/>}
       </section>
-      <Trajectory session={session} tasks={tasks} version={version} analytics={analytics} visible={visible} roles={roles} minor={minor} busy={busy}/>
+      <Trajectory key={version} mode={mode} changeMode={changeMode} session={session} tasks={tasks} version={version} analytics={analytics} visible={visible} roles={roles} minor={minor} busy={busy}/>
     </main>
   </>
 }
