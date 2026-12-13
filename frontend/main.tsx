@@ -10,7 +10,7 @@ import {Description} from './Description'
 import './style.css'
 import './nextStep.css'
 import {Gift, matchTheme, savedTheme, themes} from './Gift'
-import {Access, type Stage, Consent, AnalyticsChoice, simpleReply} from './Access'
+import {Access, StudentGuide, type Stage, Consent, AnalyticsChoice, simpleReply} from './Access'
 import {healthReference, questionableAdvice} from './privacy'
 import {useVoice} from './voice'
 
@@ -388,6 +388,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
     <main>
       <section className="chat" style={{'--accent':themes[theme][1]} as React.CSSProperties}>
         <h1>Карьерный помощник</h1>
+        <StudentGuide/>
         {(mock || demo) && <p className="sample-note">{mock ? 'Учебный режим. Ответы и каталог синтетические.' : 'Учебный профиль с примером результата теста.'}</p>}
         {roles.length > 0 && <a className="jump" href="#trajectory">К карте развития ↓</a>}
         <div id="log" ref={log} role="log" tabIndex={0} aria-label="История беседы">{messages.map((m,i) =>

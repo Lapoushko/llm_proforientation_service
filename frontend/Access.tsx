@@ -1,6 +1,20 @@
 import {useState} from 'react'
 
 import {mock} from './api'
+import studentGuide from './admin/student.pdf?url'
+
+export function StudentGuide() {
+  return <details className="student-guide">
+    <summary>Как пользоваться «Пульсом»?</summary>
+    <ol>
+      <li>Выберите возрастную группу и ознакомьтесь с условиями.</li>
+      <li>Нажмите вопрос под полем ввода, чтобы сразу отправить его. Или напишите свой вопрос и нажмите стрелку отправки.</li>
+      <li>Расскажите об интересах и опыте. Не указывайте имя, контакты и сведения о здоровье.</li>
+      <li>Сравните варианты на карте развития. Нажмите «Примерить роль» и выберите первый шаг.</li>
+    </ol>
+    <a href={studentGuide} download="Пульс-инструкция.pdf">Скачать инструкцию · PDF, 1 страница ↓</a>
+  </details>
+}
 
 export function AnalyticsChoice({enabled,change}:{enabled:boolean;change:(on:boolean)=>void}) {
   if (mock) return null
@@ -20,6 +34,7 @@ export function Access({start}:{start:(minor:boolean,stage:Stage,allow?:boolean)
   const [minor,choose] = useState(false)
   return <section className="chat access" aria-labelledby="access-title">
     <h1>Карьерный помощник</h1>
+    <StudentGuide/>
     <h2 id="access-title">{minor ? 'Согласие представителя' : 'Выберите возрастную группу'}</h2>
     {!minor ? <>
       <p>Поможем выбрать профессию по интересам и навыкам. Дата рождения не нужна.</p>

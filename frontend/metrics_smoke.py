@@ -112,9 +112,9 @@ def exercise(page, contract, ready):
     assert "200" in page.inner_text(".metric-grid >> nth=0")
     page.click("text=Загрузить названия")
     page.wait_for_selector("text=Data Analyst")
-    page.click("summary")
+    page.click(".metrics summary")
     assert page.locator(".hour-table tbody tr").count() == 4
-    page.click("summary")
+    page.click(".metrics summary")
     page.click("text=Обновить")
     page.wait_for_selector(".metrics button:has-text('Обновить'):enabled")
     assert len(catalog) == 1 and not page.locator("text=Загрузить названия").count()

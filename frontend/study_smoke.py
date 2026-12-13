@@ -35,7 +35,13 @@ def verify(p):
     p.route("**/api/v1/chat", chat)
     for i in range(4):
         p.goto(url)
+        if not i:
+            p.click(".student-guide summary")
+            with p.expect_download() as guide:
+                p.click(".student-guide a")
+            assert guide.value.path().read_bytes().startswith(b"%PDF")
         p.click("#adult")
+        assert p.is_visible(".student-guide summary")
         p.set_viewport_size(dict(width=390 if i%2 else 1360, height=900))
         buttons=p.locator(".starters button")
         assert buttons.count()==4

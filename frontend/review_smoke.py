@@ -98,6 +98,8 @@ def check_export(browser, ready):
     page.click("text=Крупный текст")
     page.click("text=Без движения")
     page.keyboard.press("Tab")
+    assert page.evaluate("document.activeElement.matches('.student-guide summary:focus-visible')")
+    page.keyboard.press("Tab")
     assert page.evaluate("document.activeElement.matches('.study-stage select:focus-visible')")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     check_contrast(page, ["#adult", "#minor", ".study-stage small", "select", "#statistics"])
