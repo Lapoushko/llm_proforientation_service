@@ -40,8 +40,7 @@ def compute(ledger, metrics, start, end, ttl):
     hours = defaultdict(Totals)
     blocked, limited = 0, set()
     cohort, direct, incomplete, active = (Totals() for _ in range(4))
-    with ledger.lock:
-        db = ledger.db
+    with ledger.reader() as db:
         since = db.execute(
             "SELECT changed FROM budget_settings WHERE version=0"
         ).fetchone()[0]

@@ -339,7 +339,7 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
 
     if mode == "local":
         turn = budget.current.get()
-        turn.ledger.local_limit(turn.sid)
+        await run_in_threadpool(turn.ledger.local_limit, turn.sid)
         return offline()
     for attempt in range(2):
         try:

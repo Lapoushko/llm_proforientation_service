@@ -33,3 +33,13 @@ def test_encrypted_restore(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "SESSION_TTL", 0)
     with TestClient(main.create_app(model=model, catalog=demo)) as c:
         assert c.post(CHAT, json=body).status_code == 404
+
+
+def test_independent_report_reader(tmp_path):
+    ledger = main.budget.Ledger(tmp_path / "report.db")
+    with ledger.reader() as reader:
+        assert reader is not ledger.db
+        assert reader.execute("SELECT COUNT(*) FROM llm_usage").fetchone()[0] == 0
+        ledger.begin(main.Snapshot())
+        assert reader.execute("SELECT COUNT(*) FROM llm_usage").fetchone()[0] == 0
+    ledger.db.close()

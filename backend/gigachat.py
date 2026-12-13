@@ -81,7 +81,7 @@ class GigaChat:
                 phase = (data.get("stage", "guide") if stage == "decision"
                          else "guide" if "plans" in data else "explore")
                 maximum = 520 if stage == "decision" else 32
-                with budget.attempt(model, phase, stage, messages, maximum) as entry:
+                async with budget.async_attempt(model, phase, stage, messages, maximum) as entry:
                     operation = stage
                     stage = "oauth"
                     token = await self._authorize()

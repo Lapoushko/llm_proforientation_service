@@ -3,7 +3,9 @@
 import json
 import sqlite3
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, asynccontextmanager, closing
+from starlette.concurrency import run_in_threadpool
+import anyio
 from contextvars import ContextVar
 from dataclasses import dataclass
 from decimal import Decimal
@@ -77,6 +79,8 @@ class Ledger:
     def __init__(self, path):
         self.lock = RLock()
         self.db = sqlite3.connect(path, timeout=1, check_same_thread=False)
+        self.path = path
+        self.db.execute("PRAGMA journal_mode=WAL")
         self.db.row_factory = sqlite3.Row
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS checkpoints(
@@ -117,6 +121,18 @@ class Ledger:
         with self.lock, self.db:
             self.db.execute("BEGIN IMMEDIATE")
             yield self.db
+
+    @contextmanager
+    def reader(self):
+        if str(self.path) == ":memory:":
+            with self.lock:
+                yield self.db
+        else:
+            with closing(sqlite3.connect(self.path, timeout=1)) as db:
+                db.row_factory = sqlite3.Row
+                db.execute("PRAGMA query_only=ON")
+                db.execute("BEGIN")
+                yield db
 
     def config(self):
         with self.lock:
@@ -269,3 +285,16 @@ def attempt(model, phase, kind, messages, maximum):
                 db.execute(
                     "DELETE FROM llm_usage WHERE id=? AND state='pending'", (ticket,)
                 )
+
+
+@asynccontextmanager
+async def async_attempt(*args):
+    # Capture the turn explicitly, and always settle even on cancellation.
+    manager = attempt(*args)
+    with anyio.CancelScope(shield=True):
+        info = await run_in_threadpool(manager.__enter__)
+    try:
+        yield info
+    finally:
+        with anyio.CancelScope(shield=True):
+            await run_in_threadpool(manager.__exit__, None, None, None)
