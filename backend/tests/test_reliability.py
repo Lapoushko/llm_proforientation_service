@@ -142,3 +142,14 @@ def test_concurrent_dialogs(tmp_path, monkeypatch):
         with c.app.state.ledger.reader() as db:
             assert db.execute("SELECT COUNT(*) FROM dialogs WHERE assistant_messages=2").fetchone()[0] == 48
         print("96 requests, p95 seconds per pair", sorted(t for _, t in results)[45])
+
+
+def test_capacity_restores_evicted_dialog(tmp_path, monkeypatch):
+    monkeypatch.setenv("CAREER_ANALYTICS_DB", str(tmp_path / "cap.db"))
+    monkeypatch.setenv("CAREER_SESSION_LIMIT", "1")
+    model = Model()
+    with TestClient(main.create_app(model=model, catalog=demo)) as c:
+        sid = c.post(CHAT, json={"message": "SQL"}).json()["session_id"]
+        assert c.post(CHAT, json={"message": "Java"}).status_code == 200
+        assert c.post(CHAT, json={"session_id": sid, "message": "Excel"}).status_code == 200
+        assert model.inputs[-1]["history"][0]["user"] == "SQL"

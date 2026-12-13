@@ -62,6 +62,7 @@ class Session:
     created: float = field(default_factory=time.monotonic)
     turns: int = 0
     mapped: bool = False
+    durable: bool = False
     history: list = field(default_factory=list)
     last_map: list = field(default_factory=list)
     refinement: Refinement = field(default_factory=Refinement)
@@ -169,6 +170,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     # Swagger requests should follow the host and port serving this instance.
     schema["servers"] = [{"url": "/"}]
     app.openapi = lambda **kwargs: schema
+    capacity = max(1, int(os.getenv("CAREER_SESSION_LIMIT", SESSION_LIMIT)))
     backlog: dict[str, Snapshot] = {}
     sessions: dict[str, Session] = {}
     limit = os.getenv("CAREER_MAX_TURNS")
@@ -233,6 +235,17 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
             return unavailable()
         return error(404, "catalog_item_not_found", "Запись каталога не найдена.")
 
+    def make_room():
+        if len(sessions) < capacity:
+            return True
+        idle = [(s.updated, key) for key, s in sessions.items() if s.durable and not s.lock.locked()]
+        if not idle:
+            metrics.count("sessions.at_capacity")
+            return False
+        del sessions[min(idle)[1]]
+        metrics.count("sessions.evicted")
+        return True
+
     @app.post("/api/v1/chat")
     async def chat(request: ChatRequest):
         if request.demo_profile_id is not None and (
@@ -247,7 +260,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
 
         first_turn = request.session_id is None
         if first_turn:
-            if len(sessions) >= SESSION_LIMIT:
+            if not make_room():
                 event("chat.failure", logging.WARNING, failure="session_limit")
                 return unavailable()
             session_id = str(uuid4())
@@ -262,6 +275,8 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                 except sqlite3.Error:
                     return unavailable()
                 if restored:
+                    if session_id not in sessions and not make_room():
+                        return unavailable()
                     session = sessions.setdefault(session_id, restored)
             if session is None:
                 return error(404, "session_not_found", "Начните новую сессию.")
@@ -370,9 +385,12 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                 state = {k: getattr(session, k) for k in
                          ("profile", "scope", "cohort", "turns", "mapped", "history", "last_map")}
                 state.update(analytics=asdict(snapshot), refinement=asdict(session.refinement))
+                session.durable = False
                 try:
                     await run_in_threadpool(save_session, app.state.ledger, session_id, state,
                                             snapshot.user_messages, snapshot.last_active)
+                    if session.analytics.user_messages == snapshot.user_messages:
+                        session.durable = str(app.state.ledger.path) != ":memory:"
                 except sqlite3.Error:
                     event("checkpoint.failed", logging.ERROR)
             if not await run_in_threadpool(persist, store, snapshot):
