@@ -7,8 +7,8 @@ function quote(value:string) {
   return '"'+text.replaceAll('"','""')+'"'
 }
 
-export async function downloadMap(roles:Hypothesis[]) {
-  const cards = await prototypeCards(roles)
+export async function downloadMap(roles:Hypothesis[],signal:AbortSignal) {
+  const cards = await prototypeCards(roles,signal)
   const data = rows(roles).map(row=>row.flatMap(cell=>{
     if (cell === null) return ['','']
     if (typeof cell==='string') return [cell]
@@ -18,5 +18,5 @@ export async function downloadMap(roles:Hypothesis[]) {
   titles.splice(4,0,'Карточка прототипа роли')
   titles.push('Карточка прототипа шага')
   const csv = [titles,...data].map(row=>row.map(quote).join(';')).join('\r\n')
-  saveBlob(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}),'trajectories.csv')
+  saveBlob(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}),'trajectories.csv',signal)
 }

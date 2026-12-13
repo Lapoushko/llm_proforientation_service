@@ -91,6 +91,12 @@ try:
         assert page.is_disabled(".primary")
         page.click(".mic")
         assert page.input_value("textarea") == "Мой текст" and not posts
+        field.fill("а" * 3999)
+        page.click(".mic")
+        page.click(".mic")
+        page.wait_for_selector("text=Диктовка не добавлена")
+        assert field.input_value() == "а" * 3999
+        field.fill("Мой текст")
         page.click(".mic")
         page.evaluate("testMic.onerror({error:'not-allowed'}); testMic.onend()")
         page.wait_for_selector("text=Разрешите доступ к микрофону в браузере.")
@@ -333,11 +339,39 @@ try:
         page.press("textarea","Enter")
         page.wait_for_selector("text=Ответ скрыт")
         assert not page.locator("#map article").count()
+        assert "Мне нравятся таблицы" in page.inner_text("#log")
+        assert page.is_disabled("button[aria-label=Отправить]")
+        for reason in ("blocked", "expired"):
+            page.click("text=Начать новую беседу")
+            assert not page.locator("#accept").is_enabled()
+            page.check(".access input[type=checkbox]")
+            page.click("#accept")
+            assert field.input_value() == "Excel"
+            assert not page.locator(".mic").count()
+            if reason == "blocked":
+                page.route("**/chat", lambda r: r.fulfill(json=example(200, "clarify")), times=1)
+                with page.expect_request("**/chat") as first_request:
+                    field.press("Enter")
+                assert first_request.value.post_data_json == {"message":"Excel"}
+                page.wait_for_function("document.querySelector('textarea').value === ''")
+                page.route("**/chat", lambda r: r.fulfill(status=404,json=example(404,"session_not_found")), times=1)
+                field.fill("Excel")
+                field.press("Enter")
+                page.wait_for_selector("text=Начать новую беседу")
+        await_filter = page.evaluate("""async () => {
+            const {healthReference,questionableAdvice} = await import('/privacy.ts')
+            return [healthReference('Не вижу смысла в маркетинге'), questionableAdvice('Не вижу подходящей роли.'),
+                    healthReference('Не слышу с рождения'), healthReference('Не вижу левым глазом')]
+        }""")
+        assert await_filter == [False,False,True,True]
         page.click("#statistics")
         page.wait_for_selector("text=В режиме mock статистика отключена")
         assert not page.locator("input[type=password]").count()
         assert not metric_requests
         page.close()
+        from review_smoke import check_budget, check_export
+        check_budget(browser, root)
+        check_export(browser, example(200, "ready"))
         from next_step_smoke import check_next_step
         check_next_step(browser, example(200, "ready"), example(200, "clarify"))
         from metrics_smoke import check_metrics

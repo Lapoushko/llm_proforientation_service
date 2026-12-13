@@ -1,9 +1,10 @@
 import pdfMake from 'pdfmake/build/pdfmake'
 import fonts from 'pdfmake/build/vfs_fonts'
 import type {Content} from 'pdfmake/interfaces'
-import {details, type Entry, type Hypothesis} from './api'
+import {exportCard,saveBlob} from './exportData'
+import {type Entry, type Hypothesis} from './api'
 
-export async function downloadMap(roles:Hypothesis[]) {
+export async function downloadMap(roles:Hypothesis[],signal:AbortSignal) {
   const content:Content[] = []
   const cards = new Map<string,string>()
   const blue = '#004bb8'
@@ -30,7 +31,7 @@ export async function downloadMap(roles:Hypothesis[]) {
   })
 
   // Keep prototype links usable offline, even if the chat session has expired.
-  const entries = await Promise.all([...cards.keys()].map(details))
+  const entries = await Promise.all([...cards.keys()].map(id=>exportCard(id,signal)))
   entries.forEach(({id,title,description},i)=>content.push(
     {text:'Карточка прототипа',id:cards.get(id),style:'label',pageBreak:i===0?'before':undefined,margin:[0,i?24:0,0,6]},
     {text:title,style:'heading'},description
@@ -48,5 +49,6 @@ export async function downloadMap(roles:Hypothesis[]) {
       link:{decoration:'underline',color:blue,margin:[0,4,0,6]}
     },content
   },undefined,undefined,fonts)
-  return new Promise<void>(resolve=>doc.download('trajectories.pdf',resolve))
+  const blob = await new Promise<Blob>(resolve=>doc.getBlob(resolve))
+  saveBlob(blob,'trajectories.pdf',signal)
 }

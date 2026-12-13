@@ -146,6 +146,7 @@ footer{padding:8px 0 30px}
 #economy th,#versions th{color:var(--muted);font-weight:500}
 #economy :is(th,td):first-child,#versions :is(th,td):first-child{text-align:left}
 .scroll{overflow:auto;max-height:335px;max-width:100%}
+#budgetFields{border:0;margin:0;padding:0;min-width:0}
 #economy .panel,#manage .panel,#settings{min-width:0}
 #economy .bars{display:flex;height:9px;width:100%;min-width:90px}
 .bars i{background:var(--blue)}.bars b{background:#04a47b}

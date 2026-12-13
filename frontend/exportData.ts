@@ -1,9 +1,13 @@
-import {details,type Hypothesis} from './api'
+import {catalogDetails,type Hypothesis} from './api'
 
-export async function prototypeCards(roles:Hypothesis[]) {
+export function exportCard(id:string,signal:AbortSignal) {
+  return catalogDetails(id,AbortSignal.any([signal,AbortSignal.timeout(30000)]))
+}
+
+export async function prototypeCards(roles:Hypothesis[],signal:AbortSignal) {
   const ids = new Set(roles.flatMap(h=>[h.role,...h.steps.map(s=>s.item)])
     .filter(e=>e.link_kind==='prototype').map(e=>e.id))
-  const cards = await Promise.all([...ids].map(details))
+  const cards = await Promise.all([...ids].map(id=>exportCard(id,signal)))
   return new Map(cards.map((card,i)=>[card.id,{...card,index:i}]))
 }
 
@@ -18,7 +22,8 @@ export function rows(roles:Hypothesis[]) {
   })
 }
 
-export function saveBlob(blob:Blob,name:string) {
+export function saveBlob(blob:Blob,name:string,signal:AbortSignal) {
+  signal.throwIfAborted()
   const anchor = document.createElement('a')
   anchor.href = URL.createObjectURL(blob)
   anchor.download = name

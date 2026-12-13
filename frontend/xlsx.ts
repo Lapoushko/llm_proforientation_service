@@ -2,8 +2,8 @@ import ExcelJS from 'exceljs'
 import type {Hypothesis} from './api'
 import {headers,prototypeCards,rows,saveBlob} from './exportData'
 
-export async function downloadMap(roles:Hypothesis[]) {
-  const cards = await prototypeCards(roles)
+export async function downloadMap(roles:Hypothesis[],signal:AbortSignal) {
+  const cards = await prototypeCards(roles,signal)
   const book = new ExcelJS.Workbook()
   function sheet(name:string,titles:string[],widths:number[]) {
     const tab = book.addWorksheet(name,{views:[{state:'frozen',ySplit:1,xSplit:1}]})
@@ -39,5 +39,5 @@ export async function downloadMap(roles:Hypothesis[]) {
   }
   saveBlob(new Blob([await book.xlsx.writeBuffer()],{
     type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-  }),'trajectories.xlsx')
+  }),'trajectories.xlsx',signal)
 }

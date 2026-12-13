@@ -1,5 +1,6 @@
 import PptxGenJS from 'pptxgenjs'
-import {details, type Entry, type Hypothesis} from './api'
+import {exportCard,saveBlob} from './exportData'
+import {type Entry, type Hypothesis} from './api'
 
 type Page = {label:string; title:string; body:string; entry?:Entry; card?:string}
 
@@ -26,7 +27,7 @@ function paginate(text:string) {
   return pages
 }
 
-export async function downloadMap(roles:Hypothesis[]) {
+export async function downloadMap(roles:Hypothesis[],signal:AbortSignal) {
   const deck = new PptxGenJS()
   deck.layout = 'LAYOUT_WIDE'
   deck.title = 'Карта развития'
@@ -47,7 +48,7 @@ export async function downloadMap(roles:Hypothesis[]) {
       title:item.title,entry:item,body:role.title+'\n'+skill+'\n'+why
     }))
   })
-  const cards = await Promise.all([...destinations.keys()].map(details))
+  const cards = await Promise.all([...destinations.keys()].map(id=>exportCard(id,signal)))
   cards.forEach(({id,title,description})=>{
     destinations.set(id,pages.length+1)
     add({label:'Карточка прототипа',title,body:description,card:id})
@@ -73,5 +74,5 @@ export async function downloadMap(roles:Hypothesis[]) {
     }
     slide.addText((i+1)+' / '+pages.length,{...base,x:10.6,y:6.52,w:2,h:0.48,fontSize:14,align:'right'})
   })
-  await deck.writeFile({fileName:'trajectories.pptx'})
+  saveBlob(await deck.write({outputType:'blob'}) as Blob,'trajectories.pptx',signal)
 }

@@ -15,7 +15,6 @@ export function AnalyticsChoice({enabled,change}:{enabled:boolean;change:(on:boo
 export function Access({start}:{start:(minor:boolean,allow?:boolean)=>void}) {
   const [analytics,setAnalytics] = useState(false)
   const [minor,choose] = useState(false)
-  const [agreed,agree] = useState(false)
   return <section className="chat access" aria-labelledby="access-title">
     <h1>Карьерный помощник</h1>
     <h2 id="access-title">{minor ? 'Согласие представителя' : 'Выберите возрастную группу'}</h2>
@@ -26,19 +25,24 @@ export function Access({start}:{start:(minor:boolean,allow?:boolean)=>void}) {
         <button id="adult" className="primary" onClick={()=>start(false,analytics)}>Мне есть 18</button>
         <button id="minor" onClick={()=>{setAnalytics(false);choose(true)}}>Мне нет 18</button>
       </div>
-    </> : <>
+    </> : <Consent accept={()=>start(true)} decline={()=>choose(false)}/>}
+    <p className="hint">Выбор действует до конца беседы. В открытом профиле он не появится.</p>
+  </section>
+}
+
+export function Consent({accept,decline}:{accept:()=>void;decline:()=>void}) {
+  const [agreed,agree] = useState(false)
+  return <>
       <p>Попроси родителя или законного представителя прочитать этот текст.</p>
-      <form onSubmit={e=>{e.preventDefault(); if (agreed) start(true)}}>
+      <form onSubmit={e=>{e.preventDefault(); if (agreed) accept()}}>
         <p>Чат отправляет сообщения серверу и сервису ИИ для подбора профессий. Не указывайте имя, контакты и сведения о здоровье. Голосовой ввод отключён.</p>
         <label><input autoFocus type="checkbox" required checked={agreed}
           onChange={e=>agree(e.target.checked)}/>
           Я родитель или законный представитель и разрешаю ребёнку участвовать в этой беседе.</label>
         <button id="accept" className="primary" disabled={!agreed}>Начать беседу</button>
-        <button type="button" onClick={()=>{agree(false);choose(false)}}>Отказаться и вернуться</button>
+        <button type="button" onClick={decline}>Отказаться и вернуться</button>
       </form>
-    </>}
-    <p className="hint">Выбор действует до конца беседы. В открытом профиле он не появится.</p>
-  </section>
+  </>
 }
 
 export function simpleReply(status:string, message:string) {

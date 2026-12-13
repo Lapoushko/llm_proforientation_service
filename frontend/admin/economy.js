@@ -60,10 +60,21 @@ function rate(r={}){
   row.querySelector('button').onclick=()=>row.remove()
   $('#rates').append(row)
 }
-async function settings(message=''){
-  $('#submitBudget').disabled=true
+let pending=false
+function lockSettings(busy){
+  pending=busy
+  $('#undo').disabled=busy
+  $('#budgetFields').disabled=$('#submitBudget').disabled=busy||!config
+}
+async function settings(){
+  if(pending)return
+  lockSettings(true)
+  try{await readSettings('')}
+  finally{lockSettings(false)}
+}
+async function readSettings(message){
   try{
-    const res=await fetch(url,{cache:'no-store'})
+    const res=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(15000)})
     if(res.status===401)return location.reload()
     if(!res.ok)throw Error()
     const {config:c,history,models}=await res.json()
@@ -77,13 +88,16 @@ async function settings(message=''){
     models.filter(m=>!c.rates.some(r=>r.model===m)).forEach(model=>rate({model}))
     $('#versions').innerHTML=history.length?table(['Версия','Сохранено','Модель','Вход','Выход'],history.map(r=>[r.version,date(r.changed),esc(r.model),money(+r.input),money(+r.output)])):'Тарифы ещё не заданы'
     $('#notice').textContent=message
-    $('#submitBudget').disabled=false
-  }catch{$('#notice').textContent='Не удалось прочитать настройки.'}
+  }catch{
+    config=null
+    $('#notice').textContent=(message ? 'Настройки сохранены, но не удалось обновить версию.' : 'Не удалось прочитать настройки.')+' Нажмите «Загрузить заново».'
+  }
 }
 $('#addRate').onclick=()=>rate()
 $('#undo').onclick=()=>settings()
 $('#settings').onsubmit=async e=>{
   e.preventDefault()
+  if(pending||!config)return
   const thresholds=[0,1,2].map(i=>+$('#t'+i).value)
   const limit=$('#cap').value===''?null:+$('#cap').value
   const reserve=+$('#reserve').value
@@ -96,15 +110,15 @@ $('#settings').onsubmit=async e=>{
     notice.textContent='Пороги должны возрастать. Для резерва задайте лимит не меньше резерва.'
     return
   }
-  $('#submitBudget').disabled=true
+  lockSettings(true)
   try{
-    const res=await fetch(url,{method:'PUT',headers:{'Content-Type':'application/json','X-Puls-Admin':'budget'},body:JSON.stringify({version:config.version,limit,reserve,thresholds,rates})})
+    const res=await fetch(url,{method:'PUT',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json','X-Puls-Admin':'budget'},body:JSON.stringify({version:config.version,limit,reserve,thresholds,rates})})
     if(res.status===401)return location.reload()
-    if(res.status===409){notice.textContent='Настройки уже изменились. Загрузите заново.';return}
+    if(res.status===409){config=null;notice.textContent='Настройки уже изменились. Загрузите заново.';return}
     if(!res.ok){notice.textContent='Проверьте имена моделей и обе ставки (до 8 знаков после запятой).';return}
-    await settings('Настройки сохранены')
+    await readSettings('Настройки сохранены')
   }catch{notice.textContent='Не удалось сохранить. Проверьте соединение.'}
-  finally{$('#submitBudget').disabled=false}
+  finally{lockSettings(false)}
 }
 all('[data-page]').forEach(b=>b.onclick=()=>{
   const page=b.dataset.page

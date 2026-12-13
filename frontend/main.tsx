@@ -9,7 +9,7 @@ import {Description} from './Description'
 import './style.css'
 import './nextStep.css'
 import {Gift, matchTheme, savedTheme, themes} from './Gift'
-import {Access, AnalyticsChoice, simpleReply} from './Access'
+import {Access, Consent, AnalyticsChoice, simpleReply} from './Access'
 import {healthReference, questionableAdvice} from './privacy'
 import {useVoice} from './voice'
 
@@ -111,23 +111,41 @@ function Trajectory({roles,tasks,version,minor,busy,visible,analytics}: {
     select(roles.map(h=>h.role.id))
     setNotice('')
   },[roles])
+  const activeExport = useRef<AbortController|null>(null)
+  useLayoutEffect(()=>{
+    setSaving(false)
+    return ()=>{
+      activeExport.current?.abort()
+      activeExport.current = null
+    }
+  },[version])
   const picker = useRef<HTMLDialogElement>(null)
   async function save({name:format,load}:typeof formats[number]) {
     const report = actionTracker()
+    if (activeExport.current) return
+    const controller = new AbortController()
+    activeExport.current = controller
+    const {signal} = controller
     picker.current?.close()
     setSaving(true)
     setNotice('Готовим '+format+'…')
     try {
       const {downloadMap} = await load()
-      await downloadMap(roles.filter(h=>selected.includes(h.role.id)))
+      signal.throwIfAborted()
+      await downloadMap(roles.filter(h=>selected.includes(h.role.id)),signal)
+      if (signal.aborted) return
       const events = {PDF:'export_pdf',DOCX:'export_docx',CSV:'export_csv',PPTX:'export_pptx',XLSX:'export_xlsx'} as const
       report(events[format])
       setNotice(format+' готов. Проверьте загрузки браузера.')
     } catch {
+      if (signal.aborted) return
       report('export_error')
       setNotice('Не удалось скачать '+format+'. Попробуйте ещё раз.')
     } finally {
-      setSaving(false)
+      if (activeExport.current===controller) {
+        activeExport.current = null
+        setSaving(false)
+      }
     }
   }
   const [cardId,setCardId] = useState('')
@@ -236,7 +254,15 @@ function Conversation({minor,paused,visible,analytics,change}:{
   const first = minor ? {text:'Что тебе нравится делать? Расскажи об одном занятии.',mine:false} : greeting
   const [messages,setMessages] = useState([first])
   const [text,setText] = useState('')
-  const voice = useVoice(words => setText(prev => [prev.trimEnd(), words].filter(Boolean).join(' ').slice(0,4000)))
+  const [overflow,setOverflow] = useState(false)
+  const voice = useVoice(words => {
+    const field = input.current
+    if (!field) return
+    const combined = [field.value.trimEnd(),words].filter(Boolean).join(' ')
+    const tooLong = combined.length > field.maxLength
+    setOverflow(tooLong)
+    if (!tooLong) setText(combined)
+  })
   function cancelVoice() {
     if (voice.listening || ['opening','recording','processing'].includes(voice.server.state)) track('voice_cancel')
     voice.clear()
@@ -247,7 +273,8 @@ function Conversation({minor,paused,visible,analytics,change}:{
   const [demo,setDemo] = useState(!minor && useSample)
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState<ApiError>()
-  const expired = error?.code === 'session_not_found'
+  const [renew,setRenew] = useState(false)
+  const expired = error?.code === 'session_not_found' || error?.code === 'advice'
   const [{roles,tasks,version},setMap] = useState<{roles:Hypothesis[];tasks:Tasks;version:number}>({
     roles:[],tasks:[],version:0
   })
@@ -284,13 +311,16 @@ function Conversation({minor,paused,visible,analytics,change}:{
     setMap(prev=>({roles:[],tasks:[],version:prev.version+1}))
     setError(undefined)
     setDemo(false)
-    setText('')
+    setRenew(false)
+    setOverflow(false)
+    input.current?.focus()
   }
 
   async function send() {
     const message = text.trim()
     if (!message || lock.current || voice.blocked || expired) return
     voice.clear()
+    setOverflow(false)
     if (healthReference(message)) {
       setError(new ApiError('private','Сообщение не отправлено. Убери сведения о здоровье. Напиши об интересах и навыках.'))
       return
@@ -303,8 +333,6 @@ function Conversation({minor,paused,visible,analytics,change}:{
       const advice = [reply.message, ...reply.hypotheses.flatMap(h =>
         [h.reason, ...h.skill_gaps, ...h.steps.flatMap(s=>[s.skill,s.why])])]
       if (advice.some(questionableAdvice)) {
-        reset()
-        setText(message)
         setError(new ApiError('advice','Ответ скрыт. Начни заново с рассказа об интересах и навыках.'))
         return
       }
@@ -343,7 +371,7 @@ function Conversation({minor,paused,visible,analytics,change}:{
         <p id="privacy" className="hint">{minor ? 'Не пиши имя, контакты и сведения о здоровье.' :
           'Не указывайте имя, контакты и сведения о здоровье. При диктовке браузер может передавать звук сервису распознавания.'}</p>
         <form onSubmit={e => {e.preventDefault(); send()}}>
-          <textarea ref={input} value={text} disabled={busy} onChange={e => setText(e.target.value)}
+          <textarea ref={input} value={text} disabled={busy} onChange={e => {setOverflow(false);setText(e.target.value)}}
             aria-label="Сообщение" aria-describedby="privacy" placeholder={minor ? 'Напиши ответ' : 'Напишите сообщение'} required maxLength={4000}
             onKeyDown={e => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -352,6 +380,7 @@ function Conversation({minor,paused,visible,analytics,change}:{
               }
             }}/>
             <span className="voice-status" role="status">{voice.listening ? 'Слушаю…' : voice.notice}</span>
+          {overflow && <span role="alert">Диктовка не добавлена. Лимит сообщения — 4000 символов. Сократите текст или продиктуйте меньше.</span>}
           {!minor && voice.offer && <div className="dictation">
             {server.state === 'idle' ? <>
               <button type="button" disabled={busy || expired || server.wait > 0} onClick={server.ask}>
@@ -391,7 +420,13 @@ function Conversation({minor,paused,visible,analytics,change}:{
         </form>
         <p id="status" role="status">{busy ? 'Ждём ответ…' : error &&
           <>{error.message} Сообщение сохранено.</>}</p>
-        {expired && !minor && <button onClick={() => {track('reset');reset(); setText(text)}}>
+        {renew ? <div className="access">
+          <h2>Согласие представителя на новую беседу</h2>
+          <Consent accept={reset} decline={()=>{setRenew(false);input.current?.focus()}}/>
+        </div> : expired && <button onClick={() => {
+          if (minor) setRenew(true)
+          else {track('reset');reset()}
+        }}>
           Начать новую беседу с этим текстом
         </button>}
         {!minor && <AnalyticsChoice enabled={analytics} change={change}/>}
