@@ -50,10 +50,10 @@ function validHypothesis(h:Hypothesis) {
     h.steps.every(s => validEntry(s.item) && str(s.item.type) && str(s.skill) && str(s.why))
 }
 
-export async function chat(message:string, session:string, demo:boolean) {
+export async function chat(message:string, session:string, demo:boolean, starter?:number) {
   const context = session ? {session_id:session} : demo ? {demo_profile_id:'partial-data-profile'} : {}
   const reply:Reply = await request('chat', {
-    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message:message.trim(), ...context})
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message:message.trim(), starter, ...context})
   })
   const list = reply.hypotheses
   if (!str(reply.session_id) || !str(reply.message) || !Object.hasOwn(labels, reply.status)

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Эффективность · Пульс</title>
+<link rel="stylesheet" href="/admin/analytics/assets/style.css">
+<link rel="stylesheet" href="/admin/analytics/assets/study.css"></head><body>
+<header><div class="wrap top"><div class="logo">пульс<small>для студентов</small></div>
+<span class="context">Панель управления</span><div class="spacer"></div>
+<a href="/" target="_blank" rel="noopener">Открыть чат ↗</a>
+<form method="post" action="/admin/analytics/session"><button name="logout" value="1">Выйти</button></form></div></header>
+<main class="wrap">
+<section class="title"><div><h1>Эффективность</h1><div class="note">Парное исследование · Только добровольцы, отдельно от общей статистики</div></div>
+<select id="archive" aria-label="Выбрать исследование"><option value="">Новое исследование</option></select></section>
+<nav id="tabs"><a href="/admin/analytics">Обзор аналитики</a><a href="/admin/analytics/effectiveness" aria-current="page">Эффективность</a></nav>
+<div id="notice" role="status" aria-live="polite"></div>
+<section class="panel"><h2><span>01</span> Замеры</h2>
+<form id="setup">
+<label>Дата<input required type="date" name="day"></label>
+<label>Версия «Пульса»<input name="version" maxlength="100" required placeholder="Версия или коммит"></label>
+<label>Название опросника<input name="name" required maxlength="180"></label>
+<label>Ссылка на опросник<input type="url" name="url" required pattern="https?://.+" placeholder="https://…"></label>
+<label>Добровольцы<select name="size"><option value="2">2 участника</option><option value="3">3 участника</option></select></label>
+<label>Порядок для У1<select name="order"><option value="AB">А → Б</option><option value="BA">Б → А</option></select></label>
+<button class="primary">Создать исследование</button></form>
+<div id="meta"></div>
+<p class="intro">Пригласите 2–3 добровольцев из других команд. Каждый пробует оба способа в указанном порядке. Запустите таймер перед первым действием по вашей команде. Остановите, когда участник своими словами назовёт направление, личную причину и первый шаг. Карта не останавливает таймер.</p>
+<div id="attempts"></div>
+<div class="legend"><b>А · Опросник</b><b>Б · Пульс</b><span>Время в секундах</span></div>
+<div class="scroll"><table><thead><tr><th>Код</th><th>Порядок</th><th>А, с</th><th>Б, с</th><th>А − Б, с</th><th>Выигрыш</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="results"></div><div id="bars"></div>
+<p class="note">Разницы считаем только по завершённым парам. Выигрыш равен (А − Б) / А × 100%. Минус означает, что «Пульс» занял больше времени. Прочерк означает нехватку данных или нулевое время А для процента.</p>
+</section>
+<section class="panel"><h2><span>02</span> UX-протокол</h2>
+<p class="note">Записывайте действия без имён и контактов. Стартовые кнопки уже входят в версию. Для подтверждения улучшения нужны наблюдения участника и заполненная карточка проверки.</p>
+<div id="notes"></div><div id="ideas"></div></section>
+<section class="panel"><h2><span>03</span> Материалы для защиты</h2>
+<div class="actions"><button id="csv" disabled>Скачать CSV</button><button id="print" disabled>Печатный протокол</button>
+<a href="/admin/analytics/assets/student.pdf" download="Пульс-инструкция.pdf">Инструкция студента · PDF ↓</a></div></section>
+</main><article id="paper"></article>
+<script type="module" src="/admin/analytics/assets/study.js"></script></body></html>

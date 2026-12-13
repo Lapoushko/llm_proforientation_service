@@ -633,6 +633,12 @@
           "message"
         ],
         "properties": {
+          "starter": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4,
+            "description": "Код нажатой стартовой кнопки по порядку. Только для первого сообщения."
+          },
           "message": {
             "type": "string",
             "minLength": 1,

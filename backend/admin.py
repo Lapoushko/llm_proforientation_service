@@ -15,7 +15,7 @@ from fastapi import Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
 from starlette.concurrency import run_in_threadpool
-from . import budget, economy
+from . import budget, economy, studies
 from .role_day import summary
 from .metrics import hour, ratio
 
@@ -60,6 +60,7 @@ def report(path, metrics, start_day, end_day, ttl):
     end = start + 86400 * days
     now = time.time()
     grouped, stages, active_stages = {}, Counter(), Counter()
+    starts = Counter()
     total = Counter()
     # Only anonymous aggregates. Quick replies were absent from the first schema.
     if path != ":memory:" and Path(path).exists():
@@ -68,6 +69,15 @@ def report(path, metrics, start_day, end_day, ttl):
             db.execute("BEGIN")
             columns = {r[1] for r in db.execute("PRAGMA table_info(dialogs)")}
             if columns:
+                if {"start_source", "start_code"} <= columns:
+                    for source, code, count in db.execute("""
+                        SELECT start_source, start_code, COUNT(*) FROM dialogs
+                        WHERE started>=? AND started<? AND assistant_messages>0
+                        GROUP BY 1,2""", (start, end)):
+                        if source == "manual":
+                            starts["manual"] += count
+                        elif source == "suggestion" and code in (1, 2, 3, 4):
+                            starts[str(code)] += count
                 quick = "SUM(quick_replies)" if "quick_replies" in columns else "0"
                 bucket = 300 if days == 1 else 86400
                 rows = db.execute(f"""
@@ -114,7 +124,7 @@ def report(path, metrics, start_day, end_day, ttl):
         giga = usage(metrics, start, end)
     except sqlite3.Error:
         giga = None
-    return dict(role_days=summary(path, start, end), dialogs=n, maps=maps, without=n - maps, conversion=ratio(maps, n),
+    return dict(starts=starts, role_days=summary(path, start, end), dialogs=n, maps=maps, without=n - maps, conversion=ratio(maps, n),
                 average=ratio(total["length"], n), replies=total["length"], stages=stages, active_stages=active_stages,
                 interests=total["interests"], filled=total["filled"], via=total["via"],
                 hits=total["hits"], misses=total["misses"], local=total["local"],
@@ -167,9 +177,17 @@ def install(app, store, ttl):
             return Response(status_code=404, headers=HEADERS)
         return FileResponse(ASSETS / ("index.html" if authorized(request) else "login.html"), headers=HEADERS)
 
+    studies.install(app, BASE + "/studies", authorized, HEADERS)
+
+    @app.get(BASE + "/effectiveness", include_in_schema=False)
+    def effectiveness(request: Request):
+        if not authorized(request):
+            return redirect()
+        return FileResponse(ASSETS / "study.html", headers=HEADERS)
+
     @app.get(BASE + "/assets/{name}", include_in_schema=False)
     def asset(name: str, request: Request):
-        if not password or not (name == "style.css" or name in ("dashboard.js", "economy.js") and authorized(request)):
+        if not password or not (name == "style.css" or name in ("dashboard.js", "economy.js", "study.js", "study.css", "student.pdf") and authorized(request)):
             return Response(status_code=404, headers=HEADERS)
         return FileResponse(ASSETS / name, headers=HEADERS)
 

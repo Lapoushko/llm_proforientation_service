@@ -6,6 +6,7 @@ frontend/**
 !frontend/admin/*.html
 !frontend/admin/*.css
 !frontend/admin/*.js
+!frontend/admin/student.pdf
 !backend/
 backend/**
 !backend/*.py

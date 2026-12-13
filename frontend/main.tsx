@@ -250,6 +250,13 @@ function App() {
   </div>
 }
 
+const starters = [
+  "Я пока не знаю, кем хочу стать. С чего начать?",
+  "Как подобрать профессию по моим увлечениям?",
+  "Как понять, в чём мои сильные стороны?",
+  "Как сравнить два направления, если мне нравятся оба?"
+]
+
 function Conversation({stage,minor,paused,visible,analytics,change}:{
   stage:Stage
   minor:boolean;paused:boolean;visible:boolean;analytics:boolean;change:(on:boolean)=>void
@@ -335,8 +342,9 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
     input.current?.focus()
   }
 
-  async function send() {
-    const message = text.trim()
+  async function send(starter?:number) {
+    if (starter && (text || session || messages.length!==1)) return
+    const message = starter ? starters[starter-1] : text.trim()
     if (!message || lock.current || voice.blocked || expired) return
     voice.clear()
     setOverflow(false)
@@ -348,7 +356,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
     setBusy(true)
     setError(undefined)
     try {
-      const reply = await chat(message, session, demo)
+      const reply = await chat(message, session, demo, starter)
       const tasks = bindTasks(reply.hypotheses,reply.checklist)
       const advice = [reply.message, ...reply.hypotheses.flatMap(h =>
         [h.role.title,h.reason, ...h.skill_gaps, ...h.steps.flatMap(s=>[s.item.title,s.skill,s.why])]),
@@ -384,6 +392,10 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
           <p key={i} className={m.mine ? 'mine' : ''}>
             {!m.mine && <strong>{i ? m.text.split('\n')[0] : 'Пульс'}</strong>}
             {m.mine || !i ? m.text : m.text.slice(m.text.indexOf('\n')+1)}</p>)}</div>
+        {!session && messages.length===1 && !expired && <div className="starters" role="group" aria-label="Начать с вопроса">
+          {starters.map((question,i)=><button key={question} type="button"
+            disabled={busy || voice.blocked || !!text} onClick={()=>send(i+1)}>{question}</button>)}
+        </div>}
         {!expired && (noMatch || (stage && !session)) && <div className="suggestion">
           {noMatch && <p>Пока данных мало. Можно уточнить интересы или спросить, есть ли в каталоге дополнительный тест.</p>}
           <button type="button" disabled={busy || voice.blocked || !!text} onClick={()=>{
