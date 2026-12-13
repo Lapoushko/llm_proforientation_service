@@ -13,6 +13,8 @@ from urllib.parse import parse_qs
 from fastapi import Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
+from starlette.concurrency import run_in_threadpool
+from . import budget, economy
 from .metrics import hour, ratio
 
 BASE = "/admin/analytics"
@@ -131,7 +133,7 @@ def install(app, store, ttl):
 
     @app.get(BASE + "/assets/{name}", include_in_schema=False)
     def asset(name: str, request: Request):
-        if not password or not (name == "style.css" or name == "dashboard.js" and authorized(request)):
+        if not password or not (name == "style.css" or name in ("dashboard.js", "economy.js") and authorized(request)):
             return Response(status_code=404, headers=HEADERS)
         return FileResponse(ASSETS / name, headers=HEADERS)
 
@@ -171,6 +173,48 @@ def install(app, store, ttl):
                             secure=request.url.scheme == "https" or os.getenv("CAREER_ADMIN_SECURE") == "1")
         return response
 
+    @app.get(BASE + "/budget", include_in_schema=False)
+    def settings(request: Request):
+        if not authorized(request):
+            return Response(status_code=401, headers=HEADERS)
+        ledger = app.state.ledger
+        if not ledger:
+            return Response(status_code=503, headers=HEADERS)
+        model = app.state.model
+        names = {getattr(model, k, "") for k in ("model","review_model")}
+        with ledger.lock:
+            history = [dict(row) for row in ledger.db.execute(
+                "SELECT version,changed,model,input,output FROM model_pricing ORDER BY version DESC LIMIT 100")]
+            return JSONResponse(dict(config=ledger.config(),history=history,models=sorted(names-{""})),headers=HEADERS)
+
+    @app.put(BASE + "/budget", include_in_schema=False)
+    async def change(request: Request):
+        if not authorized(request):
+            return Response(status_code=401, headers=HEADERS)
+        if (request.headers.get("sec-fetch-site","same-origin") != "same-origin"
+                or request.headers.get("origin") != str(request.base_url).rstrip("/")
+                or request.headers.get("x-puls-admin") != "budget"):
+            return Response(status_code=403, headers=HEADERS)
+        if request.headers.get("content-type","").split(";")[0] != "application/json":
+            return Response(status_code=415, headers=HEADERS)
+        buf = bytearray()
+        async for part in request.stream():
+            if len(buf)+len(part)>32768:
+                return Response(status_code=413,headers=HEADERS)
+            buf.extend(part)
+        if not app.state.ledger:
+            return Response(status_code=503,headers=HEADERS)
+        try:
+            cfg = budget.Settings.model_validate_json(buf)
+            result = await run_in_threadpool(app.state.ledger.save,cfg)
+        except ValueError:
+            return Response(status_code=400,headers=HEADERS)
+        except budget.Conflict:
+            return Response(status_code=409,headers=HEADERS)
+        except sqlite3.Error:
+            return Response(status_code=503,headers=HEADERS)
+        return JSONResponse(result,headers=HEADERS)
+
     @app.get(BASE + "/data", include_in_schema=False)
     def data(request: Request):
         if not authorized(request):
@@ -178,6 +222,10 @@ def install(app, store, ttl):
         try:
             start, end = (date.fromisoformat(request.query_params.get(k, "")) for k in ("start", "end"))
             result = report(store.path, app.state.metrics, start, end, ttl)
+            if app.state.ledger:
+                begin = int(datetime.combine(start, datetime.min.time(), ZONE).timestamp())
+                result["ai"] = economy.compute(app.state.ledger, app.state.metrics, begin,
+                                               begin+((end-start).days+1)*86400, ttl)
         except (ValueError, OverflowError):
             return Response(status_code=400, headers=HEADERS)
         except (AttributeError, OSError, sqlite3.Error):

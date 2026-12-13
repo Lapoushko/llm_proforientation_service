@@ -14,7 +14,31 @@
 <form id="custom" class="panel" hidden><label>С<input type="date" required id="start"></label><label>По<input type="date" required id="end"></label><button class="primary">Применить</button></form>
 </div></section>
 <div id="error" class="warn" role="alert" hidden></div>
+<nav id="tabs" aria-label="Разделы аналитики">
+<button aria-pressed="true" data-page="overview">Обзор</button>
+<button aria-pressed="false" data-page="economy">Экономика AI</button>
+<button aria-pressed="false" data-page="manage">Управление бюджетом</button>
+</nav>
+<section id="manage" hidden>
+<form id="settings">
+<div class="panel"><div class="row"><h2>Бюджет на один диалог</h2><span class="tag" id="version"></span></div>
+<p class="note">Пустое поле отключает лимит. Ноль оставляет только локальные ответы. Изменения действуют с ближайшего запроса в том числе в открытых диалогах.</p>
+<div class="inputs"><label>Лимит токенов<input id="cap" type="number" min="0" placeholder="Без лимита"></label>
+<label>Резерв для карты<input id="reserve" type="number" min="0" required></label></div>
+<h2>Когда менять режим</h2>
+<p class="note">Доля израсходованного бюджета. До первого порога работает стандартный диалог, при 100% обращения к модели прекращаются.</p>
+<div class="inputs"><label>Сжать контекст, %<input id="t0" type="number" min="1" max="97" required></label><label>Приоритет карты, %<input id="t1" type="number" min="2" max="98" required></label><label>Экономия, %<input id="t2" type="number" min="3" max="99" required></label></div></div>
+<div class="panel"><div class="row"><h2>Тарифы моделей</h2><button type="button" class="chat" id="addRate">+ Добавить модель</button></div>
+<p class="note">Рубли за 1 000 токенов. Укажите ставки из вашего договора. Пустая пара означает неизвестную цену. Прошлые расходы не пересчитываются.</p>
+<div id="rates"></div>
+<details><summary>История тарифов</summary><div id="versions"></div></details></div>
+<div class="actions"><button id="submitBudget" class="primary" disabled>Сохранить настройки</button><button type="button" id="undo">Загрузить заново</button><span id="notice" role="status"></span></div>
+</form>
+</section>
 <div id="content" hidden>
+<section id="economy" hidden></section>
+<div id="overview">
+<div id="costStrip"></div>
 <section id="kpis" aria-label="Основные показатели"></section>
 <div class="layout">
 <section class="panel trends"><div class="row"><h2>Динамика диалогов</h2><span id="interval" class="tag"></span></div>
@@ -28,5 +52,5 @@
 <section class="panel"><div class="row"><h2>Эффективность</h2><span id="ehelp"></span></div><div id="eff"></div></section>
 <section class="panel"><div class="row"><h2><span class="spark" data-icon="spark"></span>GigaChat</h2><span id="ghelp"></span></div><div id="giga"></div></section>
 </div>
-<footer>Пульс для студентов <span>Часовой пояс Екатеринбурга · UTC+5</span></footer></div></main>
+</div><footer>Пульс для студентов <span>Часовой пояс Екатеринбурга · UTC+5</span></footer></div></main>
 <script src="/admin/analytics/assets/dashboard.js" type="module"></script></body></html>

@@ -120,3 +120,41 @@ footer{padding:8px 0 30px}
 #custom{display:grid;grid-template-columns:1fr 1fr;top:100%;width:100%;margin-top:6px;gap:8px}#custom button{grid-column:1/-1}#custom label{min-width:0}
 #kpis{grid-template-columns:1fr 1fr}.kpi{padding:14px 16px}.kpi .row{margin-bottom:9px}.hero{grid-column:1/-1;display:grid;grid-template-columns:1fr auto;align-items:center}.hero .row{margin:0;grid-column:1/-1}.hero .label{grid-area:2/1}.hero strong{grid-area:2/2}
 .layout,.lower{grid-template-columns:1fr}.panel{border-radius:16px}footer{display:grid;gap:5px}.tag{font-size:11px}#plot{height:195px}}
+
+#tabs,.actions,.ai-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#tabs{margin:0 0 20px;gap:4px;border-bottom:1px solid #d5e0ef}
+#tabs button{padding:10px 15px;border-radius:8px 8px 0 0;color:var(--muted)}
+#tabs button[aria-pressed=true]{background:#e2edff;color:#0758d5;box-shadow:inset 0 -3px var(--blue)}
+#manage,#economy{display:grid;gap:16px;margin-bottom:32px}
+#manage .panel{margin-bottom:16px}
+#manage .note,#economy .note{margin:9px 0}
+#manage .inputs,.statgrid,#costStrip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:14px}
+#manage .inputs{margin:18px 0}
+#manage input{width:100%;height:42px}
+#manage .price{grid-template-columns:2fr 1fr 1fr auto;align-items:end}
+.price button{height:42px;color:#a52c3b}
+#manage details{border-top:1px solid var(--line);padding-top:12px}
+#manage summary{cursor:pointer;color:var(--blue)}
+#costStrip{margin-bottom:16px}
+.tile{display:grid;gap:5px;align-content:start;min-width:0}
+.tile strong{font-size:clamp(21px,2vw,29px);letter-spacing:-.7px;overflow-wrap:anywhere}
+.tile span,.tile small{color:var(--muted)}
+.tile small{font-size:13px}
+.ai-head{justify-content:space-between}
+#economy table,#versions table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px}
+#economy td,#economy th,#versions td,#versions th{padding:11px 9px;border-bottom:1px solid var(--line);text-align:right}
+#economy th,#versions th{color:var(--muted);font-weight:500}
+#economy :is(th,td):first-child,#versions :is(th,td):first-child{text-align:left}
+.scroll{overflow:auto;max-height:335px;max-width:100%}
+#economy .panel,#manage .panel,#settings{min-width:0}
+#economy .bars{display:flex;height:9px;width:100%;min-width:90px}
+.bars i{background:var(--blue)}.bars b{background:#04a47b}
+#notice{color:#164d93}
+@media(max-width:680px){
+ #tabs button{padding:9px 7px;font-size:13px}
+ #manage .price{grid-template-columns:1fr 1fr}
+ .price label:first-child{grid-column:1/-1}
+ #manage .row{flex-wrap:wrap;gap:9px}
+ #economy,#manage{grid-template-columns:minmax(0,1fr)}
+ .actions{gap:16px}
+}

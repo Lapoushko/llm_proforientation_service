@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
@@ -18,7 +19,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from . import admin, demo, metrics, next_step, observability
+from . import admin, budget, demo, metrics, next_step, observability
 from .observability import event
 from .quick_replies import choose
 from .analytics import SQLiteStorage, Snapshot, persist
@@ -85,11 +86,18 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     @asynccontextmanager
     async def lifespan(app):
         app.state.model = model if model is not None else GigaChat()
+        try:
+            app.state.ledger = budget.Ledger(getattr(store, "path", ":memory:"))
+        except (sqlite3.Error, OSError):
+            app.state.ledger = None
+            event("budget.unavailable", logging.ERROR)
         event("service.started")
         try:
             yield
         finally:
             event("service.stopping")
+            if app.state.ledger:
+                app.state.ledger.db.close()
             app.state.metrics.db.close()
             if model is None:
                 await app.state.model.close()
@@ -186,6 +194,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
 
         message = redact(request.message)
         searches = Searches()
+        budget_token = None
         issued = False
         local = None
         phase = "queue"
@@ -194,6 +203,11 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
             async with asyncio.timeout(TURN_TIMEOUT), session.lock:
                 async with active_turns:
                     phase = "dialog"
+                    if app.state.ledger:
+                        turn = app.state.ledger.begin(session.analytics)
+                        budget_token = budget.current.set(turn)
+                    elif isinstance(app.state.model, GigaChat):
+                        return unavailable()
                     local = choose(message, previous=session.history[-1]["assistant"] if session.history else None,
                                    has_map=bool(session.last_map))
                     if local:
@@ -256,7 +270,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                 session.history = [*history[-11:], {"user": message, "assistant": reply, "status": status}]
                 session.updated = time.monotonic()
                 outcome = status
-        except (TimeoutError, ProviderUnavailable) as exc:
+        except (TimeoutError, ProviderUnavailable, sqlite3.Error) as exc:
             outcome = "timeout" if isinstance(exc, TimeoutError) else "unavailable"
             metrics.count("chat." + outcome)
             event("chat.failure", logging.WARNING, failure=outcome, stage=phase)
@@ -265,6 +279,8 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
             outcome = "error"
             raise
         finally:
+            if budget_token is not None:
+                budget.current.reset(budget_token)
             event("chat.turn", outcome=outcome, duration_ms=round(1000 * (time.monotonic() - now)))
             # No await between increment and copy. Late writes cannot roll back counters.
             session.analytics.record(outcome, session.profile, searches, issued,
