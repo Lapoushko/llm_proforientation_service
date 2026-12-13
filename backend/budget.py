@@ -79,6 +79,9 @@ class Ledger:
         self.db = sqlite3.connect(path, timeout=1, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript("""
+        CREATE TABLE IF NOT EXISTS checkpoints(
+          id BLOB PRIMARY KEY, saved REAL, revision INTEGER, payload BLOB);
+        CREATE INDEX IF NOT EXISTS checkpoint_time ON checkpoints(saved);
         CREATE TABLE IF NOT EXISTS budget_settings(
           version INTEGER PRIMARY KEY, changed REAL NOT NULL, config TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS model_pricing(

@@ -1,4 +1,8 @@
 import asyncio
+import base64
+import hashlib
+from dataclasses import asdict
+from cryptography.fernet import Fernet, InvalidToken
 import json
 import logging
 import os
@@ -63,6 +67,41 @@ class Session:
     refinement: Refinement = field(default_factory=Refinement)
     updated: float = field(default_factory=time.monotonic)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+
+def checkpoint_key(sid):
+    # The random bearer token never enters SQLite. Separate lookup and encryption keys.
+    raw = sid.encode()
+    return (hashlib.sha256(b"lookup:" + raw).digest(),
+            Fernet(base64.urlsafe_b64encode(hashlib.sha256(b"state:" + raw).digest())))
+
+
+def save_session(ledger, sid, state, revision, saved):
+    key, cipher = checkpoint_key(sid)
+    payload = cipher.encrypt(json.dumps(state).encode())
+    with ledger.transaction() as db:
+        db.execute("DELETE FROM checkpoints WHERE saved<=?", (time.time() - SESSION_TTL,))
+        db.execute("""INSERT INTO checkpoints VALUES(?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET saved=excluded.saved, revision=excluded.revision,
+            payload=excluded.payload WHERE excluded.revision>checkpoints.revision""",
+                   (key, saved, revision, payload))
+
+
+def restore_session(ledger, sid):
+    key, cipher = checkpoint_key(sid)
+    with ledger.lock:
+        row = ledger.db.execute("SELECT saved,payload FROM checkpoints WHERE id=?", (key,)).fetchone()
+    if not row or time.time() - row[0] >= SESSION_TTL:
+        return None
+    try:
+        data = json.loads(cipher.decrypt(row[1]))
+        data["analytics"] = Snapshot(**data["analytics"])
+        ref = data["refinement"]
+        data["refinement"] = Refinement(tuple(ref["messages"]), tuple(ref["types"]), ref["reason"])
+        offset = time.monotonic() - time.time()
+        return Session(**data, created=offset + data["analytics"].started, updated=offset + row[0])
+    except (InvalidToken, ValueError, TypeError, KeyError):
+        return None
 
 
 def error(status, code, message):
@@ -200,6 +239,13 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
         else:
             session_id = request.session_id
             session = sessions.get(session_id)
+            if session is None and app.state.ledger:
+                try:
+                    restored = await run_in_threadpool(restore_session, app.state.ledger, session_id)
+                except sqlite3.Error:
+                    return unavailable()
+                if restored:
+                    session = sessions.setdefault(session_id, restored)
             if session is None:
                 return error(404, "session_not_found", "Начните новую сессию.")
 
@@ -300,7 +346,17 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                 session.analytics.stage = "refine"
             if first_turn and not session.history:
                 sessions.pop(session_id, None)
-            await run_in_threadpool(persist, store, replace(session.analytics))
+            snapshot = replace(session.analytics)
+            if app.state.ledger and session.history and outcome in ("ready", "clarify", "insufficient_catalog"):
+                state = {k: getattr(session, k) for k in
+                         ("profile", "scope", "cohort", "turns", "mapped", "history", "last_map")}
+                state.update(analytics=asdict(snapshot), refinement=asdict(session.refinement))
+                try:
+                    await run_in_threadpool(save_session, app.state.ledger, session_id, state,
+                                            snapshot.user_messages, snapshot.last_active)
+                except sqlite3.Error:
+                    event("checkpoint.failed", logging.ERROR)
+            await run_in_threadpool(persist, store, snapshot)
 
         result = {"session_id": session_id, "status": status, "message": reply, "hypotheses": hypotheses}
         if status == "ready":
