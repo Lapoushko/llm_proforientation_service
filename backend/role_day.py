@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import budget
 from .catalog import CatalogRecord
-from .dialog import allowed, redact
+from .dialog import allowed, redact, clean_payload
 from .gigachat import ProviderUnavailable
 
 Text = Annotated[str, Field(min_length=5, max_length=250)]
@@ -118,7 +118,7 @@ async def generate(app, session, role, catalog):
                             gaps=role["skill_gaps"][:3], goal=redact(step["why"])[:180],
                             context=[redact(CatalogRecord.model_validate(c).description)[:300] for c in cards],
                             profile={k: session.profile.get(k, [])[-3:] for k in ("interests","skills","experience")})
-                tree = Scene.model_validate(await app.state.model.complete(PROMPT, data))
+                tree = Scene.model_validate(await app.state.model.complete(PROMPT, clean_payload(data)))
                 if await allowed(app.state.model, {"scene": tree.model_dump()}):
                     return tree
             finally:

@@ -128,6 +128,7 @@ def test_ot05_and_migration(setup):
     assert report["avg_session"] == 0.8 and report["avg_tokens"] == 225
     assert (
         report["direct"] == 0.4
+        and report["after_map"] == 0.6
         and report["incomplete"] == 0.6
         and report["full"] == 1.6
     )
