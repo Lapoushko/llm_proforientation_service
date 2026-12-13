@@ -21,6 +21,7 @@
 </nav>
 <section id="manage" hidden>
 <form id="settings">
+<fieldset id="budgetFields" disabled>
 <div class="panel"><div class="row"><h2>Бюджет на один диалог</h2><span class="tag" id="version"></span></div>
 <p class="note">Пустое поле отключает лимит. Ноль оставляет только локальные ответы. Изменения действуют с ближайшего запроса в том числе в открытых диалогах.</p>
 <div class="inputs"><label>Лимит токенов<input id="cap" type="number" min="0" placeholder="Без лимита"></label>
@@ -32,6 +33,7 @@
 <p class="note">Рубли за 1 000 токенов. Укажите ставки из вашего договора. Пустая пара означает неизвестную цену. Прошлые расходы не пересчитываются.</p>
 <div id="rates"></div>
 <details><summary>История тарифов</summary><div id="versions"></div></details></div>
+</fieldset>
 <div class="actions"><button id="submitBudget" class="primary" disabled>Сохранить настройки</button><button type="button" id="undo">Загрузить заново</button><span id="notice" role="status"></span></div>
 </form>
 </section>
