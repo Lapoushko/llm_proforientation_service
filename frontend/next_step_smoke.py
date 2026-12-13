@@ -17,18 +17,25 @@ def check_next_step(browser, ready, clarify):
         page.fill("textarea", "Анализ данных")
         page.press("textarea", "Enter")
         page.wait_for_function("!document.querySelector('textarea').disabled")
-        page.wait_for_selector(".next-step")
+        page.wait_for_selector(".next-step", state="attached")
 
     page.route("**/api/v1/chat", chat)
     page.on("request", lambda r: downloads.append(r) if r.url.endswith(".ics") else None)
     page.goto("http://127.0.0.1:5187/")
+    page.evaluate("document.cookie='calendar_test=ok;path=/api/v1/events'")
+    page.route("**/api/v1/events/*", lambda route: route.continue_()
+               if "calendar_test=ok" in (route.request.header_value("cookie") or "")
+               else route.fulfill(status=401))
     page.click("#adult")
     send()
+    field = page.locator("textarea")
+    field.fill("Мой черновик")
+    page.locator("#tab-0").press("ArrowRight")
     tasks = page.locator(".next-step li")
     marks = tasks.locator("input")
     assert tasks.count() == 3 and tasks.last.locator("p").inner_text().startswith("Практика по материалу")
     assert page.locator(".step .practice").count() == 1
-    assert "SQL" in page.inner_text(".step .practice")
+    assert "SQL" in page.text_content(".step .practice")
     for i, item in enumerate(["item-1", "item-2", "item-1"]):
         with page.expect_request("**/catalog/"+item):
             tasks.nth(i).locator("button").click()
@@ -36,8 +43,15 @@ def check_next_step(browser, ready, clarify):
         page.keyboard.press("Escape")
     marks.first.press("Space")
     page.wait_for_selector("text=Выполнено 1 из 3")
-    page.locator(".export-choice input").first.uncheck()
+    page.click(".expand")
+    assert not field.is_visible()
+    page.keyboard.press("Escape")
+    page.click(".close-panel")
+    assert not page.locator("#trajectory").is_visible()
+    page.click(".jump")
+    assert field.input_value()=="Мой черновик" and marks.first.is_checked()
     page.click(".download")
+    page.locator(".export-choice input").first.uncheck()
     with page.expect_download():
         page.click(".formats button:has-text('CSV')")
     assert marks.first.is_checked()
@@ -45,6 +59,7 @@ def check_next_step(browser, ready, clarify):
     assert not page.locator(".next-event b").count()
     assert page.inner_text(".next-step h3") == "С чего начать?"
     assert marks.first.bounding_box()["width"] <= 11
+    page.click("#tab-2")
     add = page.locator(".next-event button")
     with page.expect_download() as file:
         add.press("Enter")
@@ -63,7 +78,7 @@ def check_next_step(browser, ready, clarify):
     send()
     assert marks.first.is_checked()
     page.set_viewport_size({"width": 375, "height": 820})
-    assert page.locator(".next-event").bounding_box()["y"] > tasks.last.bounding_box()["y"]
+    assert page.locator(".next-event").is_visible() and not tasks.last.is_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.set_viewport_size({"width": 1280, "height": 900})
 
@@ -85,7 +100,9 @@ def check_next_step(browser, ready, clarify):
     answer["checklist"] = [dict(action="step", role_id=h["role"]["id"], item_id=s["item"]["id"],
                                 title=s["item"]["title"]) for h in roles for s in h["steps"]][:3]
     send()
+    page.click("#tab-2")
     page.wait_for_selector("text=Не удалось загрузить расписание")
+    page.click("#tab-1")
     assert not marks.first.is_checked() and page.inner_text(".progress") == "Выполнено 0 из 3"
     assert not page.locator(".practice").count()
     for i, task in enumerate(answer["checklist"]):
@@ -96,6 +113,7 @@ def check_next_step(browser, ready, clarify):
             row.locator("button").click()
         page.keyboard.press("Escape")
     marks.last.check()
+    page.click("#tab-2")
     add.click()
     page.wait_for_selector("text=Первая дата")
     event = dict(event,id="new",title="Новая дата")
@@ -110,12 +128,14 @@ def check_next_step(browser, ready, clarify):
     event = None
     answer["checklist"][0]["role_id"] = "missing"
     send()
+    page.click("#tab-2")
     page.wait_for_selector("text=В каталоге пока нет предстоящих мероприятий")
     assert not add.count() and tasks.count()==2 and not marks.last.is_checked()
     # Cancel an in-flight download when a new map replaces the old one.
     event = dict(id="pending", title="Встреча", start="2030-01-21T13:00:00Z", end="2030-01-21T13:45:00Z")
     answer.pop("checklist")
     send()
+    page.click("#tab-2")
     page.wait_for_selector(".next-event button")
     assert tasks.count() == 3 and "Дополнение 0" in tasks.nth(1).inner_text()
     pending = []
@@ -126,6 +146,7 @@ def check_next_step(browser, ready, clarify):
     event = None
     with page.expect_event("requestfailed", predicate=lambda r:r.url.endswith("pending.ics")):
         send()
+    page.click("#tab-2")
     page.wait_for_selector("text=В каталоге пока нет предстоящих мероприятий")
     assert len(pending) == 1
     page.close()

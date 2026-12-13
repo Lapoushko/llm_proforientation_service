@@ -58,8 +58,8 @@ try:
         page.locator("#accept").press("Enter")
         assert not page.locator(".mic").count()
         assert "предметы" in page.inner_text("#log")
-        page.locator(".suggestion button").press("Enter")
-        assert "поступать" in page.input_value("textarea") and not posts
+        assert not page.locator(".suggestion").count()
+        assert not page.input_value("textarea") and not posts
         page.fill("textarea","У меня диагноз")
         page.press("textarea","Enter")
         page.wait_for_selector("text=Сообщение не отправлено")
@@ -198,15 +198,22 @@ try:
         assert page.evaluate("localStorage.getItem('pulse-theme')") == "2"
         assert page.locator("#map article").count() == 2
         page.fill("textarea", "")
+        page.click(".mic")
+        page.wait_for_selector(".mic[aria-pressed=true]")
+        page.click(".expand")
+        page.wait_for_selector(".mic[aria-pressed=false]",state="attached")
+        page.keyboard.press("Escape")
         page.screenshot(path="map.png", full_page=True)
+        page.click(".about")
         assert "гипотезы" in page.inner_text(".map-note")
+        page.keyboard.press("Escape")
+        page.click(".download")
         choices = page.locator(".export-choice input")
         assert choices.first.is_checked() and choices.last.is_checked()
         choices.last.uncheck()
         choices.first.uncheck()
-        assert page.is_disabled(".download")
+        assert page.is_disabled(".formats button:first-of-type")
         choices.first.check()
-        page.locator(".download").press("Enter")
         page.keyboard.press("Escape")
         assert not page.locator(".formats").is_visible()
         for fmt in ("PDF", "PPTX", "XLSX", "CSV", "DOCX"):
@@ -243,7 +250,9 @@ try:
                     assert "Data Analyst" in texts[0] and "VBA" not in "".join(texts)
                     assert "Карточка прототипа" in texts[-1]
                     assert b"slide3.xml" in archive.read("ppt/slides/_rels/slide1.xml.rels")
+        page.click(".download")
         choices.last.check()
+        page.keyboard.press("Escape")
         page.set_viewport_size({"width":375,"height":812})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.wait_for_function("document.querySelector('#log').scrollTop > 0 && document.querySelector('#log').scrollTop + document.querySelector('#log').clientHeight >= document.querySelector('#log').scrollHeight - 1")
@@ -257,6 +266,9 @@ try:
         page.wait_for_selector(".gift-dialog", state="detached")
         page.emulate_media(reduced_motion="no-preference")
         page.set_viewport_size({"width":1280,"height":850})
+        page.locator("#trajectory").evaluate("el=>Promise.all(el.getAnimations().map(a=>a.finished))")
+        for summary in page.locator("#map summary").all():
+            summary.press("Enter")
         assert "Закрепить навык на практике" in page.inner_text("#map")
         # The UI follows the supplied tree and persists only the chosen indices.
         def scene(route):

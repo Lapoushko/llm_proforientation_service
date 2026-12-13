@@ -6,4 +6,5 @@
 !frontend/*.tsx
 !frontend/*.css
 !frontend/index.html
+!frontend/admin/student.pdf
 !frontend/tsconfig.json

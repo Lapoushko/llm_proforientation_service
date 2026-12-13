@@ -26,6 +26,8 @@ class Snapshot:
     cache_misses: int = 0
     status: str = "active"
     quick_replies: int = 0
+    start_source: str | None = None
+    start_code: int | None = None
 
     def record(self, outcome, profile, searches, issued, *, quick=False):
         # Milestones remain true after corrections. The current stage can move back.
@@ -75,10 +77,16 @@ class SQLiteStorage:
                 status TEXT NOT NULL, quick_replies INTEGER NOT NULL DEFAULT 0)""")
             if not any(col[1] == "quick_replies" for col in db.execute("PRAGMA table_info(dialogs)")):
                 db.execute("ALTER TABLE dialogs ADD COLUMN quick_replies INTEGER NOT NULL DEFAULT 0")
+            columns = {c[1] for c in db.execute("PRAGMA table_info(dialogs)")}
+            if "start_source" not in columns:
+                db.execute("ALTER TABLE dialogs ADD COLUMN start_source TEXT")
+            if "start_code" not in columns:
+                db.execute("ALTER TABLE dialogs ADD COLUMN start_code INTEGER")
             db.execute("""INSERT INTO dialogs (
                 anonymous_id, started, last_active, stage, user_messages, assistant_messages,
-                profile_filled, interests_selected, first_map_at, cache_hits, cache_misses, status, quick_replies)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(anonymous_id) DO UPDATE SET
+                profile_filled, interests_selected, first_map_at, cache_hits, cache_misses, status, quick_replies,
+                start_source, start_code)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(anonymous_id) DO UPDATE SET
                 last_active=excluded.last_active, stage=excluded.stage,
                 user_messages=excluded.user_messages, assistant_messages=excluded.assistant_messages,
                 profile_filled=excluded.profile_filled, interests_selected=excluded.interests_selected,
