@@ -119,3 +119,26 @@ def test_retry_on_shutdown():
     with TestClient(main.create_app(model=Model(), catalog=demo, analytics=store)) as c:
         assert c.post(CHAT, json={"message": "SQL"}).status_code == 200
     assert store.calls == 4 and store.saved.assistant_messages == 1
+
+
+def test_concurrent_dialogs(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from time import perf_counter
+    monkeypatch.setenv("CAREER_ANALYTICS_DB", str(tmp_path / "load.db"))
+    monkeypatch.setenv("CAREER_MAX_TURNS", "1")
+    with TestClient(main.create_app(model=Model(), catalog=demo)) as c:
+        def chat(index):
+            start = perf_counter()
+            body = {"message": "SQL"}
+            for _ in range(2):
+                response = c.post(CHAT, json=body)
+                assert response.status_code == 200
+                body["session_id"] = response.json()["session_id"]
+            return body["session_id"], perf_counter() - start
+
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            results = list(pool.map(chat, range(48)))
+        assert len({sid for sid, _ in results}) == 48
+        with c.app.state.ledger.reader() as db:
+            assert db.execute("SELECT COUNT(*) FROM dialogs WHERE assistant_messages=2").fetchone()[0] == 48
+        print("96 requests, p95 seconds per pair", sorted(t for _, t in results)[45])
