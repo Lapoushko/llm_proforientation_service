@@ -125,6 +125,8 @@ def test_invalid_request_never_reaches_model(body):
 
 
 def test_capacity_recovers_after_session_expiry(monkeypatch):
+    # Without durable storage we must never evict a live conversation.
+    monkeypatch.setenv("CAREER_ANALYTICS_DB", ":memory:")
     monkeypatch.setattr(main, "SESSION_LIMIT", 1)
     model = Model()
     with TestClient(main.create_app(model=model, catalog=demo)) as client:

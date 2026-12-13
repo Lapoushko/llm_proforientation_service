@@ -14,6 +14,7 @@ from .quick_replies import OPENING
 from .context import compact, search_text
 from .search_cache import normalized
 from .catalog import CatalogRecord, STEP_TYPES
+from .gigachat import ProviderTimeout
 from .gigachat import InvalidModelOutput, ProviderUnavailable
 
 from .observability import event
@@ -339,13 +340,21 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
 
     if mode == "local":
         turn = budget.current.get()
-        turn.ledger.local_limit(turn.sid)
+        await run_in_threadpool(turn.ledger.local_limit, turn.sid)
         return offline()
     for attempt in range(2):
         try:
             decision = Decision.model_validate(await model.complete(prompt, model_input))
             break
         except budget.Blocked:
+            if (not attempt and not explore and budget.current.get()
+                    and budget.current.get().can_use_reserve and matched_plan(message, candidates)
+                    and model_input["stage"] == "guide"):
+                model_input["stage"] = "map"
+                prompt += "\nСоставь итоговую карту по подтверждённым совпадениям без уточняющих вопросов."
+                continue
+            return offline()
+        except ProviderTimeout:
             return offline()
         except (ValidationError, InvalidModelOutput):
             count("llm.invalid_decision")
@@ -364,6 +373,8 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
                 "status, message, hypotheses. Для каждой роли один или два шага с item_id, skill, why."
             )
 
+    if model_input["stage"] == "map" and decision.status != "ready":
+        return offline()
     if explore and decision.status != "clarify":
         return "clarify", next_question(history, message), []
     if decision.status == "insufficient_catalog":
@@ -405,7 +416,7 @@ async def allowed(model, content):
         if not approved:
             count("llm.review.blocked")
         return approved
-    except budget.Blocked:
+    except (ProviderTimeout, budget.Blocked):
         return False
     except ValidationError:
         raise ProviderUnavailable("Invalid moderation response") from None

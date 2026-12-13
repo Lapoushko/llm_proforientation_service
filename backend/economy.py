@@ -10,10 +10,15 @@ class Totals:
         self.calls = self.input = self.output = self.tokens = self.missing = (
             self.unpriced
         ) = 0
+        self.pending = self.unknown = self.held = 0
         self.cost = Decimal(0)
 
     def add(self, r):
         self.calls += 1
+        if r["state"] in ("unknown", "pending"):
+            self.held += r["held"]
+            self.pending += int(r["state"] == "pending")
+            self.unknown += int(r["state"] == "unknown")
         self.input += r["prompt"] or 0
         self.output += r["completion"] or 0
         self.tokens += r["total"] or 0
@@ -40,8 +45,7 @@ def compute(ledger, metrics, start, end, ttl):
     hours = defaultdict(Totals)
     blocked, limited = 0, set()
     cohort, direct, incomplete, active = (Totals() for _ in range(4))
-    with ledger.lock:
-        db = ledger.db
+    with ledger.reader() as db:
         since = db.execute(
             "SELECT changed FROM budget_settings WHERE version=0"
         ).fetchone()[0]
@@ -55,13 +59,24 @@ def compute(ledger, metrics, start, end, ttl):
                 (start, end),
             )
         }
+        cohort_counts = dict(started=len(sessions), answered=0, failed_last_turn=0,
+                             active_without_map=0, unfinished=0, mapped=0, missing_snapshot=len(sessions))
         if exists:
             for r in db.execute(
-                "SELECT anonymous_id,first_map_at,last_active FROM dialogs WHERE started>=? AND started<?",
+                "SELECT anonymous_id,first_map_at,last_active,assistant_messages,status FROM dialogs WHERE started>=? AND started<?",
                 (start, end),
             ):
                 if r[0] in sessions:
                     sessions[r[0]] = (r[1], r[2])
+                    cohort_counts["missing_snapshot"] -= 1
+                    cohort_counts["answered"] += int(r[3] > 0)
+                    cohort_counts["failed_last_turn"] += int(r[4] in ("timeout", "error", "unavailable", "cancelled"))
+                    if r[1] is not None:
+                        cohort_counts["mapped"] += 1
+                    elif r[2] <= time.time() - ttl:
+                        cohort_counts["unfinished"] += 1
+                    else:
+                        cohort_counts["active_without_map"] += 1
         for r in db.execute(
             """SELECT * FROM llm_usage WHERE state!='session' AND ts>=?
               AND (ts<? OR sid IN (SELECT sid FROM llm_usage WHERE state='session' AND ts>=? AND ts<?))""",
@@ -119,6 +134,7 @@ def compute(ledger, metrics, start, end, ttl):
         "historic": historic,
         "blocked": blocked,
         "limited": len(limited),
+        "cohort_counts": cohort_counts,
         "sessions": n,
         "maps": maps,
         "avg_tokens": cohort.tokens / n if n and not cohort.missing else None,

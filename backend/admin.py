@@ -4,7 +4,8 @@ import os
 import secrets
 import sqlite3
 import time
-from collections import Counter, deque
+from collections import Counter
+import hashlib
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -35,15 +36,19 @@ def usage(store, start, end):
     """Request timestamps are independent of the cohort. Never extrapolate missing hours."""
     keys = ("llm.decision.requests", "llm.review.requests")
     with store.lock:
-        rows = store.db.execute(
-            "SELECT k,SUM(n) FROM counts WHERE h>=? AND h<? AND k IN (?,?) GROUP BY k",
-            (max(start // 3600, hour() - 719), end // 3600, *keys)).fetchall()
-        first = store.db.execute("SELECT MIN(h) FROM counts").fetchone()[0]
+        rows = store.db.execute("""
+            SELECT k,SUM(n) FROM (
+                SELECT h,k,n FROM counts WHERE h>=? AND h<?
+                UNION ALL SELECT day,k,n FROM daily_counts WHERE day>=? AND day<?
+            ) WHERE k IN (?,?) GROUP BY k""", (start // 3600, end // 3600,
+                                                start // 3600, end // 3600, *keys)).fetchall()
+        first = store.db.execute("""SELECT MIN(t) FROM
+            (SELECT MIN(h) t FROM counts UNION ALL SELECT MIN(day) FROM daily_counts)""").fetchone()[0]
     if not rows:
         return None
     counts = dict(rows)
     return dict(decisions=counts.get(keys[0], 0), reviews=counts.get(keys[1], 0),
-                since=max(start, first * 3600, (hour() - 719) * 3600))
+                since=max(start, first * 3600), hourly_since=max(start, (hour() - 719) * 3600))
 
 
 def report(path, metrics, start_day, end_day, ttl):
@@ -117,10 +122,40 @@ def report(path, metrics, start_day, end_day, ttl):
 
 def install(app, store, ttl):
     password = os.getenv("CAREER_ADMIN_PASSWORD", "").strip()
-    sessions, failures = {}, deque()
+    def digest(token):
+        return hmac.digest(password.encode(), token.encode(), hashlib.sha256)
 
     def authorized(request):
-        return bool(password) and sessions.get(request.cookies.get(COOKIE), 0) > time.monotonic()
+        token = request.cookies.get(COOKIE)
+        ledger = app.state.ledger
+        if not password or not token or not ledger:
+            return False
+        with ledger.reader() as db:
+            return bool(db.execute("SELECT 1 FROM admin_tokens WHERE digest=? AND expires>?",
+                                   (digest(token), time.time())).fetchone())
+
+    def authenticate(old, form):
+        ledger = app.state.ledger
+        if ledger is None:
+            return Response(status_code=503, headers=HEADERS)
+        now = time.time()
+        with ledger.transaction() as db:
+            db.execute("DELETE FROM admin_tokens WHERE expires<=?", (now,))
+            db.execute("DELETE FROM admin_errors WHERE ts<=?", (now - 60,))
+            if "logout" in form:
+                db.execute("DELETE FROM admin_tokens WHERE digest=?", (digest(old),))
+                response = redirect()
+                response.delete_cookie(COOKIE, path=BASE)
+                return response
+            if db.execute("SELECT COUNT(*) FROM admin_errors").fetchone()[0] >= 8:
+                return redirect("#limit")
+            if not hmac.compare_digest(form.get("password", [""])[0].encode(), password.encode()):
+                db.execute("INSERT INTO admin_errors VALUES (?)", (now,))
+                return redirect("#error")
+            db.execute("DELETE FROM admin_tokens WHERE digest=?", (digest(old),))
+            token = secrets.token_urlsafe(32)
+            db.execute("INSERT INTO admin_tokens VALUES (?,?)", (digest(token), now + 14400))
+            return token
 
     def redirect(suffix=""):
         return RedirectResponse(BASE + suffix, status_code=303, headers=HEADERS)
@@ -149,25 +184,9 @@ def install(app, store, ttl):
                 return Response(status_code=413, headers=HEADERS)
             body.extend(part)
         form = parse_qs(body.decode(errors="replace"))
-        if "logout" in form:
-            sessions.pop(request.cookies.get(COOKIE), None)
-            response = redirect()
-            response.delete_cookie(COOKIE, path=BASE)
-            return response
-        now = time.monotonic()
-        while failures and now - failures[0] > 60:
-            failures.popleft()
-        if len(failures) >= 8:
-            return redirect("#limit")
-        if not hmac.compare_digest(form.get("password", [""])[0].encode(), password.encode()):
-            failures.append(now)
-            return redirect("#error")
-        for token, expiry in list(sessions.items()):
-            if expiry <= now:
-                del sessions[token]
-        sessions.pop(request.cookies.get(COOKIE), None)
-        token = secrets.token_urlsafe(32)
-        sessions[token] = now + 14400
+        token = await run_in_threadpool(authenticate, request.cookies.get(COOKIE, ""), form)
+        if isinstance(token, Response):
+            return token
         response = redirect()
         response.set_cookie(COOKIE, token, max_age=14400, path=BASE, httponly=True, samesite="strict",
                             secure=request.url.scheme == "https" or os.getenv("CAREER_ADMIN_SECURE") == "1")
@@ -189,7 +208,7 @@ def install(app, store, ttl):
 
     @app.put(BASE + "/budget", include_in_schema=False)
     async def change(request: Request):
-        if not authorized(request):
+        if not await run_in_threadpool(authorized, request):
             return Response(status_code=401, headers=HEADERS)
         if (request.headers.get("sec-fetch-site","same-origin") != "same-origin"
                 or request.headers.get("origin") != str(request.base_url).rstrip("/")

@@ -1,4 +1,8 @@
 import asyncio
+import base64
+import hashlib
+from dataclasses import asdict
+from cryptography.fernet import Fernet, InvalidToken
 import json
 import logging
 import os
@@ -58,11 +62,47 @@ class Session:
     created: float = field(default_factory=time.monotonic)
     turns: int = 0
     mapped: bool = False
+    durable: bool = False
     history: list = field(default_factory=list)
     last_map: list = field(default_factory=list)
     refinement: Refinement = field(default_factory=Refinement)
     updated: float = field(default_factory=time.monotonic)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+
+def checkpoint_key(sid):
+    # The random bearer token never enters SQLite. Separate lookup and encryption keys.
+    raw = sid.encode()
+    return (hashlib.sha256(b"lookup:" + raw).digest(),
+            Fernet(base64.urlsafe_b64encode(hashlib.sha256(b"state:" + raw).digest())))
+
+
+def save_session(ledger, sid, state, revision, saved):
+    key, cipher = checkpoint_key(sid)
+    payload = cipher.encrypt(json.dumps(state).encode())
+    with ledger.transaction() as db:
+        db.execute("DELETE FROM checkpoints WHERE saved<=?", (time.time() - SESSION_TTL,))
+        db.execute("""INSERT INTO checkpoints VALUES(?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET saved=excluded.saved, revision=excluded.revision,
+            payload=excluded.payload WHERE excluded.revision>checkpoints.revision""",
+                   (key, saved, revision, payload))
+
+
+def restore_session(ledger, sid):
+    key, cipher = checkpoint_key(sid)
+    with ledger.lock:
+        row = ledger.db.execute("SELECT saved,payload FROM checkpoints WHERE id=?", (key,)).fetchone()
+    if not row or time.time() - row[0] >= SESSION_TTL:
+        return None
+    try:
+        data = json.loads(cipher.decrypt(row[1]))
+        data["analytics"] = Snapshot(**data["analytics"])
+        ref = data["refinement"]
+        data["refinement"] = Refinement(tuple(ref["messages"]), tuple(ref["types"]), ref["reason"])
+        offset = time.monotonic() - time.time()
+        return Session(**data, created=offset + data["analytics"].started, updated=offset + row[0])
+    except (InvalidToken, ValueError, TypeError, KeyError):
+        return None
 
 
 def error(status, code, message):
@@ -91,10 +131,26 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
         except (sqlite3.Error, OSError):
             app.state.ledger = None
             event("budget.unavailable", logging.ERROR)
+        async def flush():
+            for sid, row in list(backlog.items())[:32]:
+                if not await run_in_threadpool(persist, store, row):
+                    break
+                if backlog.get(sid) is row:
+                    backlog.pop(sid)
+
+        async def retry():
+            while True:
+                await asyncio.sleep(10)
+                await flush()
+
+        worker = asyncio.create_task(retry())
         event("service.started")
         try:
             yield
         finally:
+            worker.cancel()
+            await asyncio.gather(worker, return_exceptions=True)
+            await flush()
             event("service.stopping")
             if app.state.ledger:
                 app.state.ledger.db.close()
@@ -114,6 +170,8 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     # Swagger requests should follow the host and port serving this instance.
     schema["servers"] = [{"url": "/"}]
     app.openapi = lambda **kwargs: schema
+    capacity = max(1, int(os.getenv("CAREER_SESSION_LIMIT", SESSION_LIMIT)))
+    backlog: dict[str, Snapshot] = {}
     sessions: dict[str, Session] = {}
     limit = os.getenv("CAREER_MAX_TURNS")
     active_turns = asyncio.Semaphore(max(1, int(limit)) if limit else MAX_ACTIVE_TURNS)
@@ -129,9 +187,20 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     async def invalid_request(_request: Request, _exc: RequestValidationError):
         return error(400, "invalid_request", "Проверьте поля запроса и длину сообщения.")
 
+    @app.get("/health/live", include_in_schema=False)
+    def live():
+        return {"alive": True}
+
     @app.get("/health/ready", include_in_schema=False)
     def readiness():
         if catalog is None:
+            return unavailable()
+        if app.state.ledger is None:
+            return unavailable()
+        try:
+            with app.state.ledger.transaction() as db:
+                db.execute("UPDATE llm_usage SET held=held WHERE 0")
+        except sqlite3.Error:
             return unavailable()
         probes = getattr(app.state, "probe_ids", ())
         if catalog is demo:
@@ -166,6 +235,17 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
             return unavailable()
         return error(404, "catalog_item_not_found", "Запись каталога не найдена.")
 
+    def make_room():
+        if len(sessions) < capacity:
+            return True
+        idle = [(s.updated, key) for key, s in sessions.items() if s.durable and not s.lock.locked()]
+        if not idle:
+            metrics.count("sessions.at_capacity")
+            return False
+        del sessions[min(idle)[1]]
+        metrics.count("sessions.evicted")
+        return True
+
     @app.post("/api/v1/chat")
     async def chat(request: ChatRequest):
         if request.demo_profile_id is not None and (
@@ -180,7 +260,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
 
         first_turn = request.session_id is None
         if first_turn:
-            if len(sessions) >= SESSION_LIMIT:
+            if not make_room():
                 event("chat.failure", logging.WARNING, failure="session_limit")
                 return unavailable()
             session_id = str(uuid4())
@@ -189,6 +269,15 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
         else:
             session_id = request.session_id
             session = sessions.get(session_id)
+            if session is None and app.state.ledger:
+                try:
+                    restored = await run_in_threadpool(restore_session, app.state.ledger, session_id)
+                except sqlite3.Error:
+                    return unavailable()
+                if restored:
+                    if session_id not in sessions and not make_room():
+                        return unavailable()
+                    session = sessions.setdefault(session_id, restored)
             if session is None:
                 return error(404, "session_not_found", "Начните новую сессию.")
 
@@ -204,7 +293,9 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                 async with active_turns:
                     phase = "dialog"
                     if app.state.ledger:
-                        turn = app.state.ledger.begin(session.analytics)
+                        deadline = now + TURN_TIMEOUT
+                        turn = await run_in_threadpool(app.state.ledger.begin, session.analytics)
+                        turn.deadline = deadline
                         budget_token = budget.current.set(turn)
                     elif isinstance(app.state.model, GigaChat):
                         return unavailable()
@@ -289,7 +380,27 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                 session.analytics.stage = "refine"
             if first_turn and not session.history:
                 sessions.pop(session_id, None)
-            await run_in_threadpool(persist, store, replace(session.analytics))
+            snapshot = replace(session.analytics)
+            if app.state.ledger and session.history and outcome in ("ready", "clarify", "insufficient_catalog"):
+                state = {k: getattr(session, k) for k in
+                         ("profile", "scope", "cohort", "turns", "mapped", "history", "last_map")}
+                state.update(analytics=asdict(snapshot), refinement=asdict(session.refinement))
+                session.durable = False
+                try:
+                    await run_in_threadpool(save_session, app.state.ledger, session_id, state,
+                                            snapshot.user_messages, snapshot.last_active)
+                    if session.analytics.user_messages == snapshot.user_messages:
+                        session.durable = str(app.state.ledger.path) != ":memory:"
+                except sqlite3.Error:
+                    event("checkpoint.failed", logging.ERROR)
+            if not await run_in_threadpool(persist, store, snapshot):
+                key = snapshot.anonymous_id
+                if key not in backlog and len(backlog) >= 1024:
+                    metrics.count("analytics.dropped")
+                    backlog.pop(next(iter(backlog)))
+                if key not in backlog or backlog[key].user_messages < snapshot.user_messages:
+                    backlog[key] = snapshot
+                    metrics.count("analytics.queued")
 
         result = {"session_id": session_id, "status": status, "message": reply, "hypotheses": hypotheses}
         if status == "ready":

@@ -18,6 +18,10 @@ class ProviderUnavailable(Exception):
     pass
 
 
+class ProviderTimeout(ProviderUnavailable):
+    pass
+
+
 class InvalidModelOutput(ProviderUnavailable):
     """The provider responded, but its generated message was not JSON."""
 
@@ -62,6 +66,20 @@ class GigaChat:
             return self.token
 
     async def complete(self, system, data):
+        turn = budget.current.get()
+        decision = "history" in data
+        margin = 6 if decision else 1
+        remaining = turn.deadline - time.monotonic() if turn and turn.deadline else 25
+        if remaining <= margin:
+            raise ProviderTimeout
+        try:
+            async with asyncio.timeout(min(18 if decision else 5, remaining - margin)):
+                return await self._request(system, data)
+        except TimeoutError:
+            count("llm.timeout")
+            raise ProviderTimeout from None
+
+    async def _request(self, system, data):
         content = json.dumps(data, ensure_ascii=False)
         if isinstance(data, dict) and "history" in data:
             content += (
@@ -81,7 +99,7 @@ class GigaChat:
                 phase = (data.get("stage", "guide") if stage == "decision"
                          else "guide" if "plans" in data else "explore")
                 maximum = 520 if stage == "decision" else 32
-                with budget.attempt(model, phase, stage, messages, maximum) as entry:
+                async with budget.async_attempt(model, phase, stage, messages, maximum) as entry:
                     operation = stage
                     stage = "oauth"
                     token = await self._authorize()
@@ -133,6 +151,9 @@ class GigaChat:
                             and content.count("?") == 1 and not content.startswith(("{", "["))):
                         return {"status": "clarify", "message": content, "hypotheses": []}
                     raise InvalidModelOutput("Invalid model JSON") from None
+        except httpx.TimeoutException:
+            count("llm.timeout")
+            raise ProviderTimeout from None
         except (httpx.HTTPError, ValueError, KeyError, IndexError, AttributeError, TypeError) as exc:
             code = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else 0
             count("llm." + stage + ".errors")
