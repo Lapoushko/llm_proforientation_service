@@ -496,7 +496,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
               {server.wait > 0 && <p>Повтор через {server.wait} с.</p>}
             </> : <>
               {server.state === 'consent' && <>
-                <p id="voice-consent">Записать до 30 секунд и отправить звук через Cloudflare на сервер проекта для распознавания?
+                <p id="voice-consent">Записать до 30 секунд и отправить звук по защищённому соединению на сервер проекта для распознавания?
                   Сервис не сохраняет запись. Вы сможете исправить текст до отправки в чат.</p>
                 <button type="button" aria-describedby="voice-consent" onClick={server.start}>Согласен, начать запись</button>
               </>}
