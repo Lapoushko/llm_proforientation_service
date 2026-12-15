@@ -1,3 +1,4 @@
+import {EmailResults} from './EmailResults'
 import {NextEvent} from './NextEvent'
 import {bindTasks,type Tasks} from './nextStep'
 import {RoleDay} from './RoleDay'
@@ -257,6 +258,7 @@ function Trajectory({mode,changeMode,session,roles,tasks,version,minor,busy,visi
       <span role="status">{vote ? 'Ваш выбор — '+vote : !analytics && 'Выбор останется только на экране.'}</span>
     </div>}
     </div>
+    {!!roles.length && !minor && <EmailResults roles={roles}/>}
     {cardId && <Card cardId={cardId} close={() => setCardId('')}/>}
   </section>
 }

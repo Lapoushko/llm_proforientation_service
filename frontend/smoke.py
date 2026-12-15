@@ -204,6 +204,29 @@ try:
         page.wait_for_selector(".mic[aria-pressed=false]",state="attached")
         page.keyboard.press("Escape")
         page.screenshot(path="map.png", full_page=True)
+        page.evaluate("""() => {
+            const click = HTMLAnchorElement.prototype.click
+            HTMLAnchorElement.prototype.click = function(){
+                if(this.protocol==='mailto:') window.draftUrl=this.href
+                else click.call(this)
+            }
+        }""")
+        page.click(".email-results")
+        address = page.locator(".email-dialog input")
+        address.fill("invalid")
+        page.click(".compose")
+        assert not page.evaluate("window.draftUrl")
+        address.fill("student+test@example.org")
+        page.click(".compose")
+        from urllib.parse import urlsplit, parse_qs, unquote
+        draft = urlsplit(page.evaluate("window.draftUrl"))
+        assert unquote(draft.path) == "student+test@example.org"
+        body = parse_qs(draft.query)["body"][0]
+        assert "Data Analyst" in body and "VBA" in body and message not in body
+        page.keyboard.press("Escape")
+        page.click(".email-results")
+        assert not address.input_value()
+        page.keyboard.press("Escape")
         page.click(".about")
         assert "гипотезы" in page.inner_text(".map-note")
         page.keyboard.press("Escape")

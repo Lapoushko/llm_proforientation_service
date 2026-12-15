@@ -136,6 +136,7 @@ def exercise(page, contract, ready):
     page.fill("textarea", "Анализ данных")
     page.press("textarea", "Enter")
     page.wait_for_selector("#map article")
+    assert not page.locator(".email-results, .email-dialog").count()
     page.clock.fast_forward(6000)
     assert not batches
     page.reload()
