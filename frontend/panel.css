@@ -70,3 +70,16 @@ main[data-panel=full] :is(#pane-1,#pane-2){max-width:760px;margin:auto}
   [data-paused=false] .panel summary svg{transition:transform .18s}
 }
 @keyframes panel-in{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}
+.email-results{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:16px;padding:12px;background:#edf4ff;border-radius:12px}
+.email-results svg{width:21px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8}
+.email-dialog{width:min(92%,490px);color:var(--ink)}
+.email-dialog form{margin:0;padding:clamp(16px,4vw,28px);border:0;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.email-dialog h3{margin:0;font-size:1.45em}
+.email-dialog p{color:#394459}
+.email-dialog p:empty{display:none}
+.email-dialog label{font-weight:600}
+.email-dialog input,.email-dialog .letter-preview{display:block;width:100%;padding:12px;border:1px solid #687891;border-radius:10px;color:inherit;font:inherit;font-weight:400;margin-top:6px}
+.email-dialog .letter-preview{height:140px;background:#f4f7fc;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.email-dialog .letter-preview:focus{outline:2px solid var(--blue)}
+.email-dialog .compose{background:var(--blue);color:white;padding:12px}
+.email-actions{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
