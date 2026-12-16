@@ -330,6 +330,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
     setGift(false)
   }
   const [noMatch,setNoMatch] = useState(false)
+  const [askedAboutTest,setAskedAboutTest] = useState(false)
   const applicant = stage==='applicant'
   const first = stage ? {mine:false,text:applicant
     ? (minor ? 'Какие предметы или занятия тебе нравятся? Что тебе важно при выборе учёбы?' : 'Какие предметы вам нравятся? Что важно при выборе направления учёбы?')
@@ -391,6 +392,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
   function reset() {
     voice.clear()
     setNoMatch(false)
+    setAskedAboutTest(false)
     setSession('')
     setMessages([first])
     setMode('split')
@@ -427,6 +429,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
         return
       }
       setNoMatch(reply.status==='insufficient_catalog')
+      if (/(?:^|[^\p{L}])тест(?:ы|а|ов|ах|ам|ами|е|ом|у)?(?!\p{L})/iu.test(message)) setAskedAboutTest(true)
       setSession(reply.session_id)
       setMessages(prev => [...prev, {text:message,mine:true},
         {text:(minor ? (reply.status === 'clarify' ? 'Вопрос' : 'Пульс') : labels[reply.status]) + '\n' +
@@ -476,11 +479,12 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
             {m.mine || !i ? m.text : m.text.slice(m.text.indexOf('\n')+1)}</p>)}</div>
         <div ref={setChatActions} className="chat-actions"/>
         {!expired && noMatch && <div className="suggestion">
-          <p>Пока данных мало. Можно уточнить интересы или спросить, есть ли в каталоге дополнительный тест.</p>
-          <button type="button" disabled={busy || voice.blocked || !!text} onClick={()=>{
+          <p>{askedAboutTest ? 'Можно продолжить подбор без теста. Расскажите, какое занятие или задача вам понравились.' :
+            'Пока данных мало. Можно уточнить интересы или спросить, есть ли в каталоге дополнительный тест.'}</p>
+          {!askedAboutTest && <button type="button" disabled={busy || voice.blocked || !!text} onClick={()=>{
             setText('Есть ли в каталоге тест, который поможет уточнить мои интересы?')
             input.current?.focus()
-          }}>Спросить о тесте · в черновик</button>
+          }}>Спросить о тесте · в черновик</button>}
         </div>}
         {roles.length > 0 && !expired && <button className="reward" disabled={busy || voice.blocked}
           onClick={() => {track('gift_open');setGift(true)}} aria-haspopup="dialog">

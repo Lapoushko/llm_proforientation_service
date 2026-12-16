@@ -244,7 +244,9 @@ class Refinement:
 async def answer(model, catalog, history, message, profile, last_map=(), *, cache=None, scope=None,
                  searches=None, refinement=Refinement()):
     refining = bool(refinement.messages)
-    if refining and refinement.repeated(message):
+    test_request = bool(re.search(r"\bтест\w*\b", message, re.I) and re.search(
+        r"\b(есть\s+ли|подскаж\w*|посовет\w*|найд\w*|какой|можно\s+ли)\b", message, re.I))
+    if refining and refinement.repeated(message) and not test_request:
         return "insufficient_catalog", refinement.reason, []
     explore = bool(
         ((history and history[-1]["assistant"] == OPENING)
@@ -276,6 +278,14 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
             if cache is None:
                 return catalog.search_catalog(query, types, limit)
             return cache.search(catalog, query, types, limit, scope, searches)
+
+        if test_request:
+            records = await run_in_threadpool(search, ["test"], 5)
+            for raw in records:
+                record = CatalogRecord.model_validate(raw)
+                if record.type == "test" and (title := redact(record.title)):
+                    return "clarify", f"В каталоге нашёл тест «{title}». Если хотите продолжить подбор в чате, расскажите, какое занятие вам понравилось и почему.", []
+            return "insufficient_catalog", "Подходящего теста в каталоге не нашлось. Продолжим без теста: какое занятие вам понравилось в последнее время и почему?", []
 
         previous = await run_in_threadpool(recall_map, catalog, last_map)
         if len(types) == len(STEP_TYPES):
