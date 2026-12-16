@@ -118,7 +118,9 @@ svg{width:44%;stroke:var(--blue);stroke-width:1.8;fill:none;stroke-linecap:round
   .jump{display:inline-block;margin-bottom:16px}
   .primary,header button{padding:14px 16px}
   button{font-size:15px}
-  .orbit{max-width:490px;width:94%;overflow-clip-margin:6vw}
+  .orbit{max-width:560px;width:100%;overflow:hidden}
+  /* Keep the outer icons inside the box even without overflow-clip-margin. */
+  .orbit .rings{inset:7%}
   .intro{padding:6% 4%;width:65%}
   .intro p{font-size:15px;margin-top:10px}
   .intro h2{font-size:21px}
@@ -169,17 +171,22 @@ textarea::placeholder{color:#566177}
 .suggestion button{padding:10px 0;text-align:left}
 .access input{flex:none;width:22px;height:22px;accent-color:var(--blue)}
 main>.orbit{width:49%}
-.large,.large :is(button,a,small,strong,b,.hint,.description h4,.intro p){font-size:20px;line-height:1.6}
-.large h1{font-size:2rem}
-.large h3{font-size:1.5rem}
+.large { font-size: 20px; line-height: 1.6; }
+.large .accessibility-controls button { font-size: 18px; }
+.large main :is(button, a, small, strong, b, .hint, .description h4, .intro p, .voice-status, .card-bar) {
+  font-size: 20px;
+  line-height: 1.6;
+}
+.large .career-title { font-size: max(2rem, min(2.5vw, 34px)); }
+.large .role-copy strong { font-size: 1.26em; }
+.large .role-number { font-size: 1em; }
 .large .intro{width:90%}
-.large .brand small{font-size:16px}
 .large .chat,.large .trajectory{overflow-wrap:anywhere}
 [data-paused=true] *{animation:none!important;transition:none!important}
 [data-paused=true] .track,[data-paused=true] .track span{animation:orbit-turn calc(var(--period) / 1.5) linear calc(var(--phase) / 1.5) infinite paused!important}
 [data-paused=true] .track span{animation-direction:reverse!important}
 @media(max-width:850px){
-  main>.orbit{width:90%}
+  main>.orbit{width:100%}
   .brand{flex-basis:100%;transform:none}
   .brand small{text-align:left}
   .large .orbit{display:block;aspect-ratio:auto}
@@ -259,12 +266,52 @@ footer .cancel-voice{margin-right:auto;flex-shrink:1}
   border-radius: 50%;
 }
 .analytics button:hover, .analytics button[aria-expanded=true] { background: #edf3ff; }
-.analytics small {
-  grid-column: 1 / -1;
-  margin: 4px 0 0 30px;
-  color: #394459;
+.analytics-info { position: relative; }
+.analytics-info small {
+  position: absolute;
+  z-index: 20;
+  bottom: calc(100% + 10px);
+  width: min(390px, 100vw - 24px);
+  padding: 14px 18px;
+  overflow: auto;
+  background: white;
+  border: 1px solid #b8c5db;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px #132f561a;
+  color: #233957;
   font-size: .92em;
   line-height: 1.5;
+  @starting-style { opacity: 0; }
+  opacity: 1;
+}
+.analytics-info small[data-side=below] { top: calc(100% + 10px); bottom: auto; }
+.analytics-info small[aria-hidden=true] { display: none; opacity: 0; pointer-events: none; }
+.analytics-info:has([aria-expanded=true])::after {
+  content: "";
+  position: absolute;
+  z-index: 21;
+  top: -16px;
+  left: 16px;
+  width: 12px;
+  height: 12px;
+  background: white;
+  border: solid #b8c5db;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+.analytics-info:has([aria-expanded=true]):has([data-side=below])::after {
+  top: auto;
+  bottom: -16px;
+  transform: rotate(225deg);
+}
+.analytics-info:has([aria-expanded=true])::before {
+  content: "";
+  position: absolute;
+  inset: -11px 0;
+}
+.analytics-info button { position: relative; }
+@media (prefers-reduced-motion: no-preference) {
+  .analytics-info small { transition: opacity .15s, display .15s allow-discrete; }
 }
 
 .career-title {

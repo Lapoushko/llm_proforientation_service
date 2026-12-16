@@ -260,7 +260,7 @@ function Trajectory({chatActions,mode,changeMode,session,roles,tasks,version,min
     </div>
     {!!roles.length && <div className="feedback" role="group" aria-label="Карта была полезна?">
       <span role="status">{vote ? 'Ваш выбор — '+vote : !analytics && 'Выбор останется только на экране.'}</span>
-      <strong>Карта была полезна?</strong>
+      <p>Карта была полезна?</p>
       {['Да','Нет'].map(value=><button key={value} disabled={!!vote} aria-pressed={vote===value}
         onClick={()=>{if (!vote) {setVote(value);track(value==='Да'?'feedback_up':'feedback_down')}}}>{value}</button>)}
     </div>}
