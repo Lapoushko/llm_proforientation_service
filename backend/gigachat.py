@@ -119,6 +119,10 @@ class GigaChat:
                         },
                     )
                     entry["status"] = response.status_code
+                    if response.is_success:
+                        count(f"llm.{stage}.responses")
+                        count(f"llm.{stage}.response_ms",
+                              round((time.perf_counter() - started) * 1000))
                     try:
                         payload = response.json()
                     except ValueError:

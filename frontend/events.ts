@@ -12,6 +12,8 @@ let permitted = false
 let visited = false
 let timer:number|undefined
 let generation = 0
+let presenceTimer:number|undefined
+let tab:string|undefined
 const queue:Action[] = []
 
 function flush() {
@@ -47,9 +49,23 @@ export function consent(allow:boolean) {
   timer = undefined
   queue.length = 0
   window.removeEventListener('pagehide',flush)
+  window.clearInterval(presenceTimer)
+  document.removeEventListener('visibilitychange',heartbeat)
   if (permitted) {
+    heartbeat()
+    presenceTimer = window.setInterval(heartbeat,30000)
+    document.addEventListener('visibilitychange',heartbeat)
     window.addEventListener('pagehide',flush)
     if (!visited) track('visit')
     visited = true
   }
+}
+
+function heartbeat() {
+  if (!permitted || document.hidden || !globalThis.crypto?.randomUUID) return
+  tab ??= crypto.randomUUID()
+  void fetch(new URL('/api/v1/metrics/presence',base),{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({tab}),credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'
+  }).catch(()=>{})
 }

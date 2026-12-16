@@ -128,7 +128,8 @@ def report(path, metrics, start_day, end_day, ttl):
                 average=ratio(total["length"], n), replies=total["length"], stages=stages, active_stages=active_stages,
                 interests=total["interests"], filled=total["filled"], via=total["via"],
                 hits=total["hits"], misses=total["misses"], local=total["local"],
-                responses=total["responses"], series=series, step=step, giga=giga, updated=int(now))
+                responses=total["responses"], series=series, step=step, giga=giga, updated=int(now),
+                telemetry=metrics.dashboard(start, end))
 
 
 def install(app, store, ttl):

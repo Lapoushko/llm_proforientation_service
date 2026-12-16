@@ -21,7 +21,7 @@ function timeline(){
   const max=Math.max(1,...Object.values(points).map(p=>p.tokens))
   $('#timeline').innerHTML=Object.keys(points).length?table([daily?'День':'Час','Вход / выход','Вход','Выход','Всего'],
     Object.entries(points).sort(([a],[b])=>b-a).map(([k,p])=>[
-      daily?date(k).split(',')[0]:date(k),`<div class="bars"><i style="width:${100*p.input/max}%"></i><b style="width:${100*p.output/max}%"></b></div>`,num(p.input),num(p.output),num(p.tokens)
+      daily?date(k).split(',')[0]:date(k),`<div class="bars" aria-hidden="true"><i style="width:${100*p.input/max}%"></i><b style="width:${100*p.output/max}%"></b></div>`,num(p.input),num(p.output),num(p.tokens)
     ])):'<p class="note">За период нет измерений.</p>'
   all('[data-grain]').forEach(b=>b.ariaPressed=String((b.dataset.grain==='day')===daily))
 }
