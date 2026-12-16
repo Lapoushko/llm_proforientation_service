@@ -1,4 +1,4 @@
-import {useState} from 'react'
+import {useId, useState} from 'react'
 
 import {mock} from './api'
 import studentGuide from './admin/student.pdf?url'
@@ -16,14 +16,40 @@ export function StudentGuide() {
   </details>
 }
 
+export function CareerTitle() {
+  return <h1 className="career-title">
+    <svg aria-hidden="true" viewBox="0 0 48 48" fill="url(#career-glow)">
+      <linearGradient id="career-glow" x1="0" y1="1" x2="1" y2="0">
+        <stop stopColor="#009aff"/>
+        <stop offset="1" stopColor="#9041ff"/>
+      </linearGradient>
+      <path d="M24 4 Q26 22 44 24 Q26 26 24 44 Q22 26 4 24 Q22 22 24 4"/>
+      <path d="M7 1 Q8 7 14 8 Q8 9 7 15 Q6 9 0 8 Q6 7 7 1 M41 33 Q42 39 48 40 Q42 41 41 47 Q40 41 34 40 Q40 39 41 33"/>
+    </svg>
+    <span>Карьерный <span className="career-accent">помощник</span></span>
+  </h1>
+}
+
 export function AnalyticsChoice({enabled,change}:{enabled:boolean;change:(on:boolean)=>void}) {
+  const [expanded, setExpanded] = useState(false)
+  const descriptionId = useId()
   if (mock) return null
-  return <label className="analytics"><input type="checkbox" checked={enabled}
-    onChange={e=>change(e.target.checked)}/>
-    <span>Разрешить аналитику действий (18+)
-      <small>Передаём только названия действий, включая оценки, клики и использование диктовки. Без текста и звука. Можно отказаться в любой момент без потери функций.</small>
-    </span>
-  </label>
+  return <div className="analytics">
+    <label>
+      <input type="checkbox" checked={enabled} aria-describedby={descriptionId}
+        onChange={e => change(e.target.checked)}/>
+      Разрешить аналитику (18+)
+    </label>
+    <button type="button" aria-label="Какие данные собираются" aria-expanded={expanded}
+      aria-controls={descriptionId} onClick={() => setExpanded(!expanded)}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"/>
+        <path d="M12 11v5M12 8h.01"/>
+      </svg>
+    </button>
+    <small id={descriptionId} hidden={!expanded}>Передаём  только названия действий, включая оценки, клики и использование диктовки. Без текста и звука. Можно отказаться в любой момент без потери функций.</small>
+  </div>
 }
 
 export type Stage = '' | 'applicant' | 'student'
@@ -33,7 +59,7 @@ export function Access({start}:{start:(minor:boolean,stage:Stage,allow?:boolean)
   const [analytics,setAnalytics] = useState(false)
   const [minor,choose] = useState(false)
   return <section className="chat access" aria-labelledby="access-title">
-    <h1>Карьерный помощник</h1>
+    <CareerTitle/>
     <StudentGuide/>
     <h2 id="access-title">{minor ? 'Согласие представителя' : 'Выберите возрастную группу'}</h2>
     {!minor ? <>

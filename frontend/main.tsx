@@ -12,7 +12,7 @@ import './style.css'
 import './nextStep.css'
 import './panel.css'
 import {Gift, matchTheme, savedTheme, themes} from './Gift'
-import {Access, StudentGuide, type Stage, Consent, AnalyticsChoice, simpleReply} from './Access'
+import {CareerTitle, Access, StudentGuide, type Stage, Consent, AnalyticsChoice, simpleReply} from './Access'
 import {healthReference, questionableAdvice} from './privacy'
 import {useVoice} from './voice'
 
@@ -258,11 +258,11 @@ function Trajectory({chatActions,mode,changeMode,session,roles,tasks,version,min
         </details>
       </article>)}
     </div>
-    {!!roles.length && <div className="feedback" role="group" aria-label="Карта полезна?">
-      Карта полезна?
+    {!!roles.length && <div className="feedback" role="group" aria-label="Карта была полезна?">
+      <span role="status">{vote ? 'Ваш выбор — '+vote : !analytics && 'Выбор останется только на экране.'}</span>
+      <strong>Карта была полезна?</strong>
       {['Да','Нет'].map(value=><button key={value} disabled={!!vote} aria-pressed={vote===value}
         onClick={()=>{if (!vote) {setVote(value);track(value==='Да'?'feedback_up':'feedback_down')}}}>{value}</button>)}
-      <span role="status">{vote ? 'Ваш выбор — '+vote : !analytics && 'Выбор останется только на экране.'}</span>
     </div>}
     </div>
     {!!roles.length && !minor && <EmailResults roles={roles}/>}
@@ -468,7 +468,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
   return <>
     <main data-panel={roles.length?mode:undefined}>
       <section className="chat" hidden={mode==='full'} style={{'--accent':themes[theme][1]} as React.CSSProperties}>
-        <h1>Карьерный помощник</h1>
+        <CareerTitle/>
         <StudentGuide/>
         {(mock || demo) && <p className="sample-note">{mock ? 'Учебный режим. Ответы и каталог синтетические.' : 'Учебный профиль с примером результата теста.'}</p>}
         {roles.length > 0 && <button className="jump" ref={launch} aria-controls="trajectory"

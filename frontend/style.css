@@ -223,3 +223,75 @@ footer .cancel-voice{margin-right:auto;flex-shrink:1}
 .student-guide li+li{margin-top:6px}
 .student-guide a{font-size:inherit}
 .large .student-guide{font-size:20px}
+
+.analytics {
+  display: grid;
+  grid-template-columns: minmax(0, auto) 44px;
+  justify-content: start;
+  align-items: center;
+  margin-top: 12px;
+}
+.analytics label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  background: transparent;
+  padding: 0;
+  font-weight: 400;
+  cursor: pointer;
+}
+.analytics input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--blue);
+}
+.analytics button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--blue);
+  background: transparent;
+  border-radius: 50%;
+}
+.analytics button:hover, .analytics button[aria-expanded=true] { background: #edf3ff; }
+.analytics small {
+  grid-column: 1 / -1;
+  margin: 4px 0 0 30px;
+  color: #394459;
+  font-size: .92em;
+  line-height: 1.5;
+}
+
+.career-title {
+  display: flex;
+  align-items: center;
+  gap: .22em;
+  color: #101014;
+}
+.career-title svg {
+  flex: none;
+  width: 1.12em;
+  filter: drop-shadow(0 2px 6px #615cff38);
+}
+.career-accent { color: #154fcc; }
+@supports (background-clip: text) {
+  @media (forced-colors: none) {
+    .career-accent {
+      background: linear-gradient(100deg, #005be6, #7022da);
+      background-clip: text;
+      color: transparent;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .career-title svg { animation: career-sparkle 3s ease-in-out infinite; }
+}
+@keyframes career-sparkle {
+  50% { transform: scale(.89) rotate(7deg); opacity: .76; }
+}
+.career-title svg path { fill: url(#career-glow); stroke: none; }
