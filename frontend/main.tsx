@@ -1,3 +1,4 @@
+import {createPortal} from 'react-dom'
 import {EmailResults} from './EmailResults'
 import {NextEvent} from './NextEvent'
 import {bindTasks,type Tasks} from './nextStep'
@@ -94,7 +95,8 @@ function NextStep({tasks,open}:{tasks:Tasks;open:(id:string)=>void}) {
 
 type PanelMode = 'split' | 'full' | 'closed'
 const tabs = ['Профессии','План','События']
-function Trajectory({mode,changeMode,session,roles,tasks,version,minor,busy,visible,analytics}: {
+function Trajectory({chatActions,mode,changeMode,session,roles,tasks,version,minor,busy,visible,analytics}: {
+  chatActions:HTMLDivElement|null
   mode:PanelMode; changeMode:(mode:PanelMode)=>void
   session:string; tasks:Tasks; version:number
   visible:boolean; analytics:boolean;
@@ -128,7 +130,7 @@ function Trajectory({mode,changeMode,session,roles,tasks,version,minor,busy,visi
     }
   },[version])
   const picker = useRef<HTMLDialogElement>(null)
-  async function save({name:format,load}:typeof formats[number]) {
+  async function save({name:format,load}:typeof formats[number],all=false) {
     const report = actionTracker()
     if (activeExport.current) return
     const controller = new AbortController()
@@ -140,7 +142,7 @@ function Trajectory({mode,changeMode,session,roles,tasks,version,minor,busy,visi
     try {
       const {downloadMap} = await load()
       signal.throwIfAborted()
-      await downloadMap(roles.filter(h=>selected.includes(h.role.id)),signal)
+      await downloadMap(all ? roles : roles.filter(h=>selected.includes(h.role.id)),signal)
       if (signal.aborted) return
       const events = {PDF:'export_pdf',DOCX:'export_docx',CSV:'export_csv',PPTX:'export_pptx',XLSX:'export_xlsx'} as const
       report(events[format])
@@ -163,6 +165,12 @@ function Trajectory({mode,changeMode,session,roles,tasks,version,minor,busy,visi
   return <section className={'trajectory'+(roles.length?' panel':'')} id="trajectory" tabIndex={-1}
     aria-label="Карта развития" hidden={mode==='closed'}>
     {!!roles.length && <>
+      {chatActions && createPortal(<>
+        <button type="button" disabled={saving || busy} onClick={()=>save(formats[0],true)}>
+          ↓ Скачать всю карту в PDF
+        </button>
+        {mode==='closed' && notice && <span role="status">{notice}</span>}
+      </>,chatActions)}
       <div className="export-bar">
         <h2>Карта развития</h2>
         <button className="panel-icon about" aria-label="О рекомендациях" aria-haspopup="dialog" onClick={()=>info.current?.showModal()}>
@@ -278,7 +286,10 @@ function App() {
   const [large,enlarge] = useState(false)
   return <div className={large ? 'large' : ''} data-paused={paused}>
     <header>
-      <div className="brand">пульс<small>для студентов</small></div>
+      <a className="brand" href="/" aria-label="Пульс для студентов — на главную"
+        onClick={event=>{
+          if (minor!==undefined && !window.confirm('Вернуться на главную? Текущая беседа закроется.')) event.preventDefault()
+        }}>пульс<small>для студентов</small></a>
       <button ref={toggle} id="statistics" onClick={()=>stats?close():show(true)}>
         {stats ? (minor===undefined?'К началу':'Вернуться в чат') : 'Статистика'}
       </button>
@@ -352,6 +363,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
   const [{roles,tasks,version},setMap] = useState<{roles:Hypothesis[];tasks:Tasks;version:number}>({
     roles:[],tasks:[],version:0
   })
+  const [chatActions,setChatActions] = useState<HTMLDivElement|null>(null)
   const log = useRef<HTMLDivElement>(null)
   const lock = useRef(false)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -464,6 +476,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
           <p key={i} className={m.mine ? 'mine' : ''}>
             {!m.mine && <strong>{i ? m.text.split('\n')[0] : 'Пульс'}</strong>}
             {m.mine || !i ? m.text : m.text.slice(m.text.indexOf('\n')+1)}</p>)}</div>
+        <div ref={setChatActions} className="chat-actions"/>
         {!expired && noMatch && <div className="suggestion">
           <p>Пока данных мало. Можно уточнить интересы или спросить, есть ли в каталоге дополнительный тест.</p>
           <button type="button" disabled={busy || voice.blocked || !!text} onClick={()=>{
@@ -544,7 +557,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
         </button>}
         {!minor && <AnalyticsChoice enabled={analytics} change={change}/>}
       </section>
-      <Trajectory key={version} mode={mode} changeMode={changeMode} session={session} tasks={tasks} version={version} analytics={analytics} visible={visible} roles={roles} minor={minor} busy={busy}/>
+      <Trajectory key={version} chatActions={chatActions} mode={mode} changeMode={changeMode} session={session} tasks={tasks} version={version} analytics={analytics} visible={visible} roles={roles} minor={minor} busy={busy}/>
     </main>
   </>
 }
