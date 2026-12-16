@@ -1,4 +1,4 @@
-import {useId, useState} from 'react'
+import {useId, useLayoutEffect, useRef, useState} from 'react'
 
 import {mock} from './api'
 import studentGuide from './admin/student.pdf?url'
@@ -33,6 +33,46 @@ export function CareerTitle() {
 export function AnalyticsChoice({enabled,change}:{enabled:boolean;change:(on:boolean)=>void}) {
   const [expanded, setExpanded] = useState(false)
   const descriptionId = useId()
+  const anchor = useRef<HTMLDivElement>(null)
+  const tooltip = useRef<HTMLElement>(null)
+
+  useLayoutEffect(() => {
+    const host = anchor.current
+    const box = tooltip.current
+    if (!expanded || !host || !box) return
+
+    function position() {
+      if (!host || !box) return
+      const rect = host.getBoundingClientRect()
+      const center = rect.left + rect.width / 2
+      const left = Math.max(12, Math.min(center - box.offsetWidth / 2, innerWidth - box.offsetWidth - 12))
+      box.style.left = (left - rect.left) + 'px'
+      const below = innerHeight - rect.bottom
+      const above = rect.top >= box.scrollHeight + 24 || rect.top >= below
+      box.dataset.side = above ? 'above' : 'below'
+      box.style.maxHeight = Math.max(60, (above ? rect.top : below) - 24) + 'px'
+    }
+    function dismiss(event: PointerEvent) {
+      if (!host?.contains(event.target as Node)) setExpanded(false)
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        setExpanded(false)
+      }
+    }
+    position()
+    window.addEventListener('resize', position)
+    window.addEventListener('scroll', position, true)
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('keydown', escape, true)
+    return () => {
+      window.removeEventListener('resize', position)
+      window.removeEventListener('scroll', position, true)
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('keydown', escape, true)
+    }
+  }, [expanded])
   if (mock) return null
   return <div className="analytics">
     <label>
@@ -40,15 +80,25 @@ export function AnalyticsChoice({enabled,change}:{enabled:boolean;change:(on:boo
         onChange={e => change(e.target.checked)}/>
       Разрешить аналитику (18+)
     </label>
-    <button type="button" aria-label="Какие данные собираются" aria-expanded={expanded}
-      aria-controls={descriptionId} onClick={() => setExpanded(!expanded)}>
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-        strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="9"/>
-        <path d="M12 11v5M12 8h.01"/>
-      </svg>
-    </button>
-    <small id={descriptionId} hidden={!expanded}>Передаём  только названия действий, включая оценки, клики и использование диктовки. Без текста и звука. Можно отказаться в любой момент без потери функций.</small>
+    <div className="analytics-info" ref={anchor}
+      onPointerEnter={e => { if (e.pointerType === 'mouse') setExpanded(true) }}
+      onPointerLeave={e => { if (e.pointerType === 'mouse') setExpanded(false) }}
+      onBlur={() => setExpanded(false)}>
+      <button type="button" aria-label="Какие данные собираются" aria-expanded={expanded}
+        aria-describedby={descriptionId} aria-controls={descriptionId}
+        onFocus={e => { if (e.currentTarget.matches(':focus-visible')) setExpanded(true) }}
+        onClick={() => {
+          if (matchMedia('(hover: hover)').matches) setExpanded(true)
+          else setExpanded(!expanded)
+        }}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/>
+          <path d="M12 11v5M12 8h.01"/>
+        </svg>
+      </button>
+      <small ref={tooltip} id={descriptionId} role="tooltip" aria-hidden={!expanded}>Передаём только названия действий, включая оценки, клики и использование диктовки. Без текста и звука. Можно отказаться в любой момент без потери функций.</small>
+    </div>
   </div>
 }
 

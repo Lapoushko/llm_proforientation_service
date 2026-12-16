@@ -40,6 +40,21 @@ try:
         page.goto("http://127.0.0.1:5187/?profile=partial-data-profile")
         assert page.locator("button").filter(has_text="демо").count() == 0
         assert page.locator("h1").evaluate("e => getComputedStyle(e).fontSize") == "32px"
+        def text_size(selector):
+            return page.locator(selector).first.evaluate("e => parseFloat(getComputedStyle(e).fontSize)")
+
+        page.set_viewport_size({"width":1440,"height":850})
+        brand = page.locator(".brand")
+        original_logo = brand.screenshot()
+        title_size = text_size(".career-title")
+        guide_size = text_size(".student-guide")
+        large_text = page.get_by_text("Крупный текст", exact=True)
+        large_text.click()
+        assert brand.screenshot() == original_logo
+        assert text_size(".career-title") >= title_size
+        assert text_size(".student-guide") > guide_size
+        large_text.click()
+        page.set_viewport_size({"width":1280,"height":850})
         tracks = page.locator(".track")
         assert tracks.count() == 4
         page.wait_for_function("getComputedStyle(document.querySelector('.rings')).opacity === '1'")
