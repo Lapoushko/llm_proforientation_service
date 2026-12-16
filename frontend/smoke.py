@@ -185,6 +185,17 @@ try:
         assert "Сервис временно недоступен" in page.inner_text("#status")
         page.click(".primary")
         page.wait_for_selector("#map article")
+        feedback = page.get_by_role("group", name="Карта была полезна?")
+        original_size = page.viewport_size
+        for width in (1440, 375):
+            page.set_viewport_size({"width":width,"height":850})
+            feedback.wait_for()
+            assert feedback.evaluate("""el => {
+                const [note, question, yes, no] = Array.from(el.children, child => child.getBoundingClientRect())
+                return note.height > 0 && note.bottom <= question.top &&
+                    no.left - yes.right >= 15 && yes.top === no.top && el.scrollWidth <= el.clientWidth
+            }""")
+        page.set_viewport_size(original_size)
         assert posts[1] == posts[2] and "demo_profile_id" not in posts[2]
         assert page.locator("#map article").count() == 2
         page.fill("textarea", "Черновик")
