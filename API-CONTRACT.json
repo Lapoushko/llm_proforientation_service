@@ -213,6 +213,33 @@
         }
       }
     },
+    "/api/v1/metrics/presence": {
+      "post": {
+        "operationId": "recordPresence",
+        "description": "Сигнал видимой вкладки с согласием на аналитику. Случайный UUID вкладки используется для подсчёта онлайна.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["tab"],
+                "properties": {
+                  "tab": {"type": "string", "format": "uuid"}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {"description": "Сигнал принят"},
+          "400": {"description": "Некорректный запрос"},
+          "429": {"description": "Слишком много сигналов"},
+          "503": {"description": "Хранилище метрик временно недоступно"}
+        }
+      }
+    },
     "/api/v1/metrics/events": {
       "post": {
         "operationId": "recordEvents",
