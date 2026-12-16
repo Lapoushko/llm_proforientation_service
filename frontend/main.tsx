@@ -3,7 +3,6 @@ import {EmailResults} from './EmailResults'
 import {NextEvent} from './NextEvent'
 import {bindTasks,type Tasks} from './nextStep'
 import {RoleDay} from './RoleDay'
-import {Metrics} from './Metrics'
 import {consent,track,actionTracker} from './events'
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
@@ -274,10 +273,7 @@ function Trajectory({chatActions,mode,changeMode,session,roles,tasks,version,min
 function App() {
   const [stage,setStage] = useState<Stage>('')
   const [minor,start] = useState<boolean>()
-  const [stats,show] = useState(false)
   const [analytics,allow] = useState(false)
-  const toggle = useRef<HTMLButtonElement>(null)
-  const close = useCallback(()=>{show(false);toggle.current?.focus()},[])
   function change(on:boolean) {
     consent(on)
     allow(on)
@@ -290,22 +286,24 @@ function App() {
         onClick={event=>{
           if (minor!==undefined && !window.confirm('Вернуться на главную? Текущая беседа закроется.')) event.preventDefault()
         }}>пульс<small>для студентов</small></a>
-      <button ref={toggle} id="statistics" onClick={()=>stats?close():show(true)}>
-        {stats ? (minor===undefined?'К началу':'Вернуться в чат') : 'Статистика'}
-      </button>
-      <button aria-pressed={large} onClick={()=>enlarge(!large)}>Крупный текст</button>
-      <button aria-pressed={paused} onClick={()=>pause(!paused)}>Без движения</button>
+      <div className="accessibility-controls" role="group" aria-label="Настройки доступности">
+        <button type="button" role="switch" aria-checked={large} onClick={()=>enlarge(!large)}>
+          Крупный текст<i aria-hidden="true"/>
+        </button>
+        <button type="button" role="switch" aria-checked={paused} onClick={()=>pause(!paused)}>
+          Без движения<i aria-hidden="true"/>
+        </button>
+      </div>
     </header>
-    <div hidden={stats}>
+    <div>
       {minor === undefined ? <main><Access start={(young,level,on)=>{
         setStage(level)
         change(!young && !!on)
         track('chat_open')
         start(young)
       }}/><Orbit/></main> :
-        <Conversation stage={stage} minor={minor} paused={paused} visible={!stats} analytics={analytics} change={change}/>}
+        <Conversation stage={stage} minor={minor} paused={paused} visible={true} analytics={analytics} change={change}/>}
     </div>
-    {stats && <Metrics close={close}/>}
   </div>
 }
 

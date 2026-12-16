@@ -9,6 +9,7 @@ from collections import Counter
 from contextvars import ContextVar
 from datetime import datetime, timezone
 from typing import Literal
+from uuid import UUID
 
 from .observability import event as log_event
 from fastapi import Request
@@ -31,6 +32,11 @@ pending = ContextVar("metrics", default=None)
 class Batch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     events: list[Literal[*EVENTS]] = Field(min_length=1, max_length=20)
+
+
+class Presence(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tab: UUID
 
 
 def hour():
@@ -70,6 +76,36 @@ class Store:
 
         self.db.execute("""CREATE TABLE IF NOT EXISTS daily_counts (
             day INTEGER, k TEXT, n INTEGER, PRIMARY KEY(day,k))""")
+        self.db.execute("CREATE TABLE IF NOT EXISTS online_peaks (h INTEGER PRIMARY KEY, n INTEGER)")
+        self.tabs = {}
+
+    def heartbeat(self, tab):
+        with self.lock, self.db:
+            now = time.monotonic()
+            self.tabs = {key: seen for key, seen in self.tabs.items() if now - seen < 75}
+            self.tabs[tab] = now
+            current = hour()
+            self.db.execute("DELETE FROM online_peaks WHERE h < ?", (current - 367 * 24,))
+            self.db.execute("""INSERT INTO online_peaks VALUES (?,?)
+                ON CONFLICT(h) DO UPDATE SET n=MAX(n,excluded.n)""", (current, len(self.tabs)))
+
+    def dashboard(self, start, end):
+        first, last = start // 3600, (end - 1) // 3600
+        with self.lock:
+            counters = dict(self.db.execute("""SELECT k,SUM(n) FROM (
+                SELECT k,n FROM counts WHERE h BETWEEN ? AND ?
+                UNION ALL SELECT k,n FROM daily_counts WHERE day BETWEEN ? AND ?
+                ) WHERE k LIKE 'ui.%' OR k LIKE 'llm.%' GROUP BY k""", (first, last, first, last)))
+            peak = self.db.execute("SELECT MAX(n) FROM online_peaks WHERE h BETWEEN ? AND ?",
+                                   (first, last)).fetchone()[0]
+        latency = {}
+        for stage in ("decision", "review"):
+            key = f"llm.{stage}."
+            samples = counters.get(key + "responses", 0)
+            latency[stage] = {"samples": samples,
+                              "avg_ms": ratio(counters.get(key + "response_ms", 0), samples)}
+        return {"features": {name: counters.get("ui." + name, 0) for name in EVENTS},
+                "latency": latency, "peak_online": peak}
 
     def add(self, counters):
         with self.lock, self.db:
@@ -114,6 +150,22 @@ def install(app):
     store = app.state.metrics = Store()
     secret = os.getenv("CAREER_METRICS_KEY", "")
     window, batches = 0, 0
+    presence_second, presence_batches = 0, 0
+
+    @app.post("/api/v1/metrics/presence")
+    async def presence(batch: Presence):
+        nonlocal presence_second, presence_batches
+        second = int(time.monotonic())
+        if second != presence_second:
+            presence_second, presence_batches = second, 0
+        if presence_batches >= 30:
+            return Response(status_code=429)
+        presence_batches += 1
+        try:
+            await run_in_threadpool(store.heartbeat, batch.tab)
+        except sqlite3.Error:
+            return Response(status_code=503)
+        return Response(status_code=204)
 
     @app.middleware("http")
     async def collect(request: Request, call_next):

@@ -93,6 +93,21 @@ function render(d){
     panel.append(dist)
   }
   renderAI(d)
+  const telemetry=d.telemetry
+  if(telemetry){
+    const latency=(label,s)=>line(label,s.avg_ms==null?'—':number(s.avg_ms)+' мс · '+number(s.samples)+' ответов')
+    const f=telemetry.features
+    $('#telemetry').innerHTML='<h2>Скорость, функции и онлайн</h2>'+
+      latency('Среднее время генерации',telemetry.latency.decision)+
+      latency('Среднее время модерации',telemetry.latency.review)+
+      line('Пик активных вкладок',telemetry.peak_online??'—')+
+      '<p class="note">Видимые вкладки с согласием на аналитику, от которых поступил сигнал за последние 75 секунд.</p>'+
+      line('Просмотры карты',f.map_view)+line('Открытия карточек',f.card_open)+
+      line('Открытия подарка',f.gift_open)+line('Применения темы',f.theme_apply)+
+      line('Успешные распознавания голоса',f.voice_browser_success+f.voice_server_success)+
+      line('Скачивания PDF',f.export_pdf)+
+      line('Скачивания других форматов',f.export_docx+f.export_csv+f.export_pptx+f.export_xlsx)
+  }
   const n=d.dialogs
   const cards=[
     ['chat','Диалоги',number(n),'Все диалоги с ответом, начатые за выбранный период. Включены незавершённые.',colors[0],'#eaf2ff'],
