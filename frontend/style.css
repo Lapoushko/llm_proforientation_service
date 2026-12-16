@@ -131,9 +131,21 @@ header{height:auto;min-height:88px;padding:16px 0;gap:12px;flex-wrap:wrap}
 .chat-actions:empty{display:none}
 .chat-actions button{width:100%;margin:4px 0}
 .brand small{font-size:12px}
-header button,header button:hover{margin:0;padding:12px 16px;color:#003d99;background:#edf3ff}
-header button[aria-pressed=true]{color:white;background:#003d99}
-header button[aria-pressed=true]::before{content:"✓ "}
+.accessibility-controls{display:flex;flex-wrap:wrap;gap:8px;max-width:100%}
+.accessibility-controls button{
+  display:flex;align-items:center;gap:9px;min-height:44px;margin:0;
+  padding:8px 12px;border:1px solid var(--line);border-radius:24px;
+  background:var(--fog);color:var(--ink);font-size:.875rem;
+}
+.accessibility-controls button:hover{color:var(--ink);background:#edf3ff;border-color:#a1b9df}
+.accessibility-controls button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.accessibility-controls i{
+  display:flex;align-items:center;flex:none;width:30px;height:18px;
+  padding:2px;border-radius:12px;background:#62728a;
+}
+.accessibility-controls i::before{content:"";width:14px;height:14px;border-radius:50%;background:white}
+.accessibility-controls [aria-checked=true]{border-color:var(--blue);color:#003d99}
+.accessibility-controls [aria-checked=true] i{background:var(--blue);justify-content:flex-end}
 :focus-visible{outline:3px solid #142c60;outline-offset:3px;box-shadow:0 0 0 3px white}
 button,a{min-height:44px;overflow-wrap:anywhere}
 a{text-decoration:underline;text-underline-offset:3px}
@@ -170,7 +182,6 @@ main>.orbit{width:49%}
   main>.orbit{width:90%}
   .brand{flex-basis:100%;transform:none}
   .brand small{text-align:left}
-  header button,header button:hover{padding:10px;font-size:16px}
   .large .orbit{display:block;aspect-ratio:auto}
   .large .rings{display:none}
   .large .intro{width:100%}
