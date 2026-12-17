@@ -328,6 +328,28 @@ try:
                 for i in range(2)])
             route.fulfill(json=dict(id="example", tree=tree, path=body.get("path", []), rating=body.get("rating")))
         page.route("**/role-day", scene)
+        page.click("#tab-1")
+        plan = page.locator(".orbitPlan")
+        assert plan.locator(".planet").count() == 3
+        plan.locator(".planet").first.click()
+        for goal in plan.locator(".aim").all():
+            goal.click()
+        assert plan.locator(".aim[aria-pressed=true]").count() == 4
+        plan.locator(".exercise button").click()
+        for width in (320, 1280):
+            page.set_viewport_size({"width":width,"height":850})
+            assert plan.evaluate("el=>el.scrollWidth<=el.clientWidth+1"), width
+        plan.locator(".bar button").click()
+        plan.locator(".planet").nth(1).click()
+        for operation in plan.locator(".planFlow button").all():
+            operation.click()
+        assert "Сводный отчёт" in plan.inner_text()
+        plan.locator(".bar button").click()
+        plan.locator(".planet").last.click()
+        page.locator(".practiceLaunch .tryRole").click()
+        page.locator("dialog.workday:visible .option").first.wait_for()
+        page.keyboard.press("Escape")
+        page.click("#tab-0")
         assert page.locator(".tryRole").count() == len(example(200, "ready")["hypotheses"])
         for width in (320, 375, 768, 1024, 1440, 1280):
             page.set_viewport_size({"width":width,"height":850})

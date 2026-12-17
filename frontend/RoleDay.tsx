@@ -1,3 +1,4 @@
+import {createPortal} from 'react-dom'
 import {useRef,useState} from 'react'
 import {base,type Hypothesis} from './api'
 import './roleDay.css'
@@ -35,7 +36,7 @@ function celebrate(layer:HTMLDivElement,button:HTMLButtonElement,emoji:string){
   }
 }
 
-export function RoleDay({session,h,busy,chosen,choose}:{session:string;h:Hypothesis;busy:boolean;chosen:boolean;choose:()=>void}){
+export function RoleDay({target,session,h,busy,chosen,choose}:{target:HTMLDivElement|null;session:string;h:Hypothesis;busy:boolean;chosen:boolean;choose:()=>void}){
   const panel=useRef<HTMLDivElement>(null)
   const confetti=useRef<HTMLDivElement>(null)
   const modal=useRef<HTMLDialogElement>(null)
@@ -64,7 +65,7 @@ export function RoleDay({session,h,busy,chosen,choose}:{session:string;h:Hypothe
     finally{setWaiting(false)}
   }
   function close(){modal.current?.close()}
-  return <>
+  const view=<>
     <button className="tryRole" disabled={busy} onClick={()=>{modal.current?.showModal();if(!day)void play()}}>
       <svg aria-hidden="true" width="22" height="22" viewBox="0 0 34 34">
         <circle cx="17" cy="17" r="15" fill="none" stroke="currentColor" strokeWidth="2.5"/>
@@ -108,4 +109,5 @@ export function RoleDay({session,h,busy,chosen,choose}:{session:string;h:Hypothe
       </div>
     </dialog>
   </>
+  return target?createPortal(view,target):view
 }

@@ -1,3 +1,4 @@
+import {OrbitPlan} from './OrbitPlan'
 import {ApplicantResources, InternshipLink} from './ApplicantResources'
 import {createPortal} from 'react-dom'
 import {EmailResults} from './EmailResults'
@@ -104,6 +105,8 @@ function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,v
   visible:boolean; analytics:boolean;
   roles:Hypothesis[]; minor:boolean; busy:boolean
 }) {
+  const [practiceId,setPracticeId]=useState('')
+  const [target,setTarget]=useState<HTMLDivElement|null>(null)
   const [direction,chooseDirection] = useState('')
   useEffect(()=>chooseDirection(''),[version])
   const practice = tasks.find(t=>t.action==='practice')
@@ -207,6 +210,7 @@ function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,v
           }}>{name}</button>)}
       </div>
       <div id="pane-1" role="tabpanel" aria-labelledby="tab-1" hidden={tab!==1}>
+        <OrbitPlan roles={roles} direction={direction} link={item=><CatalogLink entry={item} open={setCardId}/>} mount={setTarget} practice={setPracticeId}/>
         <NextStep tasks={tasks} open={setCardId}/>
         {applicant && <ApplicantResources/>}
       </div>
@@ -255,7 +259,7 @@ function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,v
             <p className="practice"><b>Практика по материалу</b>{practice.title}</p>}
         </div>)}
         {applicant && <InternshipLink title={hypothesis.role.title}/>}
-        <RoleDay key={version+':'+hypothesis.role.id} session={session} h={hypothesis} busy={busy}
+        <RoleDay target={tab===1 && practiceId===hypothesis.role.id?target:null} key={version+':'+hypothesis.role.id} session={session} h={hypothesis} busy={busy}
           chosen={direction===hypothesis.role.id} choose={()=>{
             chooseDirection(hypothesis.role.id)
             select([hypothesis.role.id])
