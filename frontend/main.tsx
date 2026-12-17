@@ -166,8 +166,9 @@ function Trajectory({chatActions,mode,changeMode,session,roles,tasks,version,min
     aria-label="Карта развития" hidden={mode==='closed'}>
     {!!roles.length && <>
       {chatActions && createPortal(<>
-        <button type="button" disabled={saving || busy} onClick={()=>save(formats[0],true)}>
-          ↓ Скачать всю карту в PDF
+        <button type="button" className="quick-pdf" disabled={saving || busy} onClick={()=>save(formats[0],true)}>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+          Скачать PDF
         </button>
         {mode==='closed' && notice && <span role="status">{notice}</span>}
       </>,chatActions)}
@@ -490,13 +491,18 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
         <CareerTitle/>
         <StudentGuide/>
         {(mock || demo) && <p className="sample-note">{mock ? 'Учебный режим. Ответы и каталог синтетические.' : 'Учебный профиль с примером результата теста.'}</p>}
-        {roles.length > 0 && <button className="jump" ref={launch} aria-controls="trajectory"
-          onClick={()=>changeMode(matchMedia('(max-width:850px)').matches?'full':'split')}>Открыть карту развития →</button>}
+        <div ref={setChatActions} className="chat-actions">
+          {roles.length > 0 && <button type="button" className="jump" ref={launch} aria-controls="trajectory"
+            onClick={()=>changeMode(matchMedia('(max-width:850px)').matches?'full':'split')}>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17M15 5v17"/></svg>
+            Открыть карту развития
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h20m-7-7 7 7-7 7"/></svg>
+          </button>}
+        </div>
         <div id="log" ref={log} role="log" tabIndex={0} aria-label="История беседы">{messages.map((m,i) =>
           <p key={i} className={m.mine ? 'mine' : ''}>
             {!m.mine && <strong>{i ? m.text.split('\n')[0] : 'Пульс'}</strong>}
             {m.mine || !i ? m.text : m.text.slice(m.text.indexOf('\n')+1)}</p>)}</div>
-        <div ref={setChatActions} className="chat-actions"/>
         {!expired && !minor && analytics && operator.feedback && <div className="operator-rating" role="group" aria-label="Оценка оператора">
           {operator.feedback==='saved' ? <span role="status">Спасибо за оценку оператора!</span> : <>
             <span>Как вам помощь оператора? От 1 до 5</span>
@@ -534,6 +540,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
           color={matchTheme(messages.filter(m => m.mine).map(m => m.text), roles.map(h => h.role.title))}/>}
         <p id="privacy" className="hint">{minor ? 'Не пиши имя, контакты и сведения о здоровье.' :
           'Не указывайте имя, контакты и сведения о здоровье. При диктовке браузер может передавать звук сервису распознавания.'}</p>
+        {!minor && <AnalyticsChoice enabled={analytics} change={change}/>}
         <form onSubmit={e => {e.preventDefault(); send()}}>
           <textarea ref={input} value={text} disabled={busy} onChange={e => {setOverflow(false);setText(e.target.value)}}
             aria-label="Сообщение" aria-describedby="privacy" placeholder={minor ? 'Напиши ответ' : 'Напишите сообщение'} required maxLength={4000}
@@ -597,7 +604,6 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
         }}>
           Начать новую беседу с этим текстом
         </button>}
-        {!minor && <AnalyticsChoice enabled={analytics} change={change}/>}
       </section>
       <Trajectory key={version} chatActions={chatActions} mode={mode} changeMode={changeMode} session={session} tasks={tasks} version={version} analytics={analytics} visible={visible} roles={roles} minor={minor} busy={busy}/>
     </main>
