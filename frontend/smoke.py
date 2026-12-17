@@ -476,8 +476,11 @@ try:
                     icon.y + icon.height/2 - box.y - box.height/2) - radius) < 1
             }""")
         page.goto("http://127.0.0.1:5187/")
+        page.click(".access-toggle")
         page.click("text=Крупный текст")
         page.click("text=Без движения")
+        page.keyboard.press("Escape")
+        assert page.locator(".accessibility-controls").is_hidden()
         page.click("#minor")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.check("input[type=checkbox]")

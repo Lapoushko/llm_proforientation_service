@@ -320,19 +320,58 @@ function App() {
   }
   const [paused,pause] = useState(false)
   const [large,enlarge] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const settings = useRef<HTMLDivElement>(null)
+  const toggleSettings = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!settingsOpen) return
+    const desktop = matchMedia('(min-width: 851px)')
+    const close = () => setSettingsOpen(false)
+    function outside(event: PointerEvent) {
+      if (!settings.current?.contains(event.target as Node)) close()
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        close()
+        toggleSettings.current?.focus()
+      }
+    }
+    desktop.addEventListener('change', close)
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      desktop.removeEventListener('change', close)
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [settingsOpen])
   return <GuideSettings.Provider value={{paused,large}}><div className={large ? 'large' : ''} data-paused={paused}>
     <header>
       <a className="brand" href="/" aria-label="Пульс для студентов — на главную"
         onClick={event=>{
           if (minor!==undefined && !window.confirm('Вернуться на главную? Текущая беседа закроется.')) event.preventDefault()
         }}>пульс<small>для студентов</small></a>
-      <div className="accessibility-controls" role="group" aria-label="Настройки доступности">
-        <button type="button" role="switch" aria-checked={large} onClick={()=>enlarge(!large)}>
-          Крупный текст<i aria-hidden="true"/>
+      <div className="access-settings" ref={settings}
+        onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setSettingsOpen(false)
+        }}>
+        <button type="button" className="access-toggle" ref={toggleSettings}
+          aria-expanded={settingsOpen} aria-controls="access-options"
+          onClick={() => setSettingsOpen(!settingsOpen)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="4" r="2"/>
+            <path d="M3 8q9 3 18 0M12 10v4m-5 7 5-7 5 7"/>
+          </svg>
+          Доступность
         </button>
-        <button type="button" role="switch" aria-checked={paused} onClick={()=>pause(!paused)}>
-          Без движения<i aria-hidden="true"/>
-        </button>
+        <div id="access-options" className="accessibility-controls" role="group" aria-label="Настройки доступности">
+          <button type="button" role="switch" aria-checked={large} onClick={()=>enlarge(!large)}>
+            Крупный текст<i aria-hidden="true"/>
+          </button>
+          <button type="button" role="switch" aria-checked={paused} onClick={()=>pause(!paused)}>
+            Без движения<i aria-hidden="true"/>
+          </button>
+        </div>
       </div>
     </header>
     <div>
@@ -575,7 +614,11 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
         </button>}
         {gift && <Gift paused={paused} close={() => setGift(false)} apply={applyTheme}
           color={matchTheme(messages.filter(m => m.mine).map(m => m.text), roles.map(h => h.role.title))}/>}
-        <p id="privacy" className="hint">{minor ? 'Не пиши имя, контакты и сведения о здоровье.' :
+        {!session && messages.length===1 && !expired && <div className="starters" role="group" aria-label="Начать с вопроса">
+          {starters.map(({label,question},i)=><button key={label} title={question} type="button"
+            disabled={busy || voice.blocked || !!text} onClick={()=>send(i+1)}>{label}</button>)}
+        </div>}
+        <p id="privacy" hidden={!minor} className="hint">{minor ? 'Не пиши имя, контакты и сведения о здоровье.' :
           'Не указывайте имя, контакты и сведения о здоровье. При диктовке браузер может передавать звук сервису распознавания.'}</p>
         {!minor && <AnalyticsChoice enabled={analytics} change={change}/>}
         <form onSubmit={e => {e.preventDefault(); send()}}>
@@ -614,6 +657,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
             {!minor && voice.listening && <button type="button" className="cancel-voice" onClick={cancelVoice}>Отменить</button>}
             {!minor && server.state === 'idle' && <button type="button" className="mic" disabled={busy || expired}
               aria-pressed={voice.listening} aria-label={voice.listening ? 'Остановить запись' : 'Голосовой ввод'}
+              aria-describedby="privacy" title="При диктовке браузер может передавать звук сервису распознавания."
               onClick={voice.toggle}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 {voice.listening ? <rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/> :
@@ -626,10 +670,6 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
             </button>
           </footer>
         </form>
-        {!session && messages.length===1 && !expired && <div className="starters" role="group" aria-label="Начать с вопроса">
-          {starters.map(({label,question},i)=><button key={label} title={question} type="button"
-            disabled={busy || voice.blocked || !!text} onClick={()=>send(i+1)}>{label}</button>)}
-        </div>}
         <p id="status" role="status">{busy ? 'Ждём ответ…' : error &&
           <>{error.message} {text ? 'Сообщение сохранено.' : 'Попробуйте снова.'}</>}</p>
         {renew ? <div className="access">

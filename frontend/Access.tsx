@@ -15,9 +15,8 @@ export function CareerTitle() {
   </h1>
 }
 
-export function AnalyticsChoice({enabled,change}:{enabled:boolean;change:(on:boolean)=>void}) {
+function InfoTip({descriptionId, label, children}: {descriptionId: string; label: string; children: string}) {
   const [expanded, setExpanded] = useState(false)
-  const descriptionId = useId()
   const anchor = useRef<HTMLDivElement>(null)
   const tooltip = useRef<HTMLElement>(null)
 
@@ -58,6 +57,29 @@ export function AnalyticsChoice({enabled,change}:{enabled:boolean;change:(on:boo
       document.removeEventListener('keydown', escape, true)
     }
   }, [expanded])
+  return <div className="info-anchor" ref={anchor}
+    onPointerEnter={e => { if (e.pointerType === 'mouse') setExpanded(true) }}
+    onPointerLeave={e => { if (e.pointerType === 'mouse') setExpanded(false) }}
+    onBlur={() => setExpanded(false)}>
+    <button type="button" aria-label={label} aria-expanded={expanded}
+      aria-describedby={descriptionId} aria-controls={descriptionId}
+      onFocus={e => { if (e.currentTarget.matches(':focus-visible')) setExpanded(true) }}
+      onClick={() => {
+        if (matchMedia('(hover: hover)').matches) setExpanded(true)
+        else setExpanded(!expanded)
+      }}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"/>
+        <path d="M12 11v5M12 8h.01"/>
+      </svg>
+    </button>
+    <small ref={tooltip} id={descriptionId} role="tooltip" aria-hidden={!expanded}>{children}</small>
+  </div>
+}
+
+export function AnalyticsChoice({enabled,change}:{enabled:boolean;change:(on:boolean)=>void}) {
+  const descriptionId = useId()
   if (mock) return null
   return <div className="analytics">
     <label>
@@ -65,25 +87,7 @@ export function AnalyticsChoice({enabled,change}:{enabled:boolean;change:(on:boo
         onChange={e => change(e.target.checked)}/>
       Разрешить аналитику (18+)
     </label>
-    <div className="analytics-info" ref={anchor}
-      onPointerEnter={e => { if (e.pointerType === 'mouse') setExpanded(true) }}
-      onPointerLeave={e => { if (e.pointerType === 'mouse') setExpanded(false) }}
-      onBlur={() => setExpanded(false)}>
-      <button type="button" aria-label="Какие данные собираются" aria-expanded={expanded}
-        aria-describedby={descriptionId} aria-controls={descriptionId}
-        onFocus={e => { if (e.currentTarget.matches(':focus-visible')) setExpanded(true) }}
-        onClick={() => {
-          if (matchMedia('(hover: hover)').matches) setExpanded(true)
-          else setExpanded(!expanded)
-        }}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="9"/>
-          <path d="M12 11v5M12 8h.01"/>
-        </svg>
-      </button>
-      <small ref={tooltip} id={descriptionId} role="tooltip" aria-hidden={!expanded}>Передаём только названия действий, включая оценки, клики и использование диктовки. Без текста и звука. Можно отказаться в любой момент без потери функций.</small>
-    </div>
+    <InfoTip descriptionId={descriptionId} label="Какие данные собираются">Передаём только названия действий, включая оценки, клики и использование диктовки. Без текста и звука. Можно отказаться в любой момент без потери функций.</InfoTip>
   </div>
 }
 
@@ -92,20 +96,23 @@ export type Stage = '' | 'applicant' | 'student'
 export function Access({start}:{start:(minor:boolean,stage:Stage,allow?:boolean)=>void}) {
   const [stage,setStage] = useState<Stage>('')
   const [analytics,setAnalytics] = useState(false)
+  const stageHint = useId()
   const [minor,choose] = useState(false)
   return <section className="chat access" aria-labelledby="access-title">
     <CareerTitle/>
-    <h2 id="access-title">{minor ? 'Согласие представителя' : 'Выберите возрастную группу'}</h2>
+    {minor && <h2 id="access-title">Согласие представителя</h2>}
     {!minor ? <>
-      <p>Поможем выбрать профессию по интересам и навыкам. Дата рождения не нужна.</p>
-      <label className="study-stage">Этап учёбы (по желанию)
-        <select value={stage} onChange={e=>setStage(e.target.value as Stage)}>
+      <div className="study-stage">
+        <div className="stage-heading">
+          <h2 id="access-title">Выберите возрастную группу</h2>
+          <InfoTip descriptionId={stageHint} label="Как этап учёбы влияет на подсказки">Выбор меняет подсказки в чате. Ассистент узнает об учёбе, только если вы напишете об этом.</InfoTip>
+        </div>
+        <select aria-label="Этап учёбы (по желанию)" aria-describedby={stageHint} value={stage} onChange={e=>setStage(e.target.value as Stage)}>
           <option value="">Не указывать</option>
           <option value="applicant">Абитуриент</option>
           <option value="student">Студент</option>
         </select>
-        <small>Выбор меняет подсказки в чате. Ассистент узнает об учёбе, только если вы напишете об этом.</small>
-      </label>
+      </div>
       <AnalyticsChoice enabled={analytics} change={setAnalytics}/>
       <div className="choices">
         <button id="adult" className="primary" onClick={()=>start(false,stage,analytics)}>Мне есть 18</button>
