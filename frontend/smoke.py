@@ -328,6 +328,45 @@ try:
                 for i in range(2)])
             route.fulfill(json=dict(id="example", tree=tree, path=body.get("path", []), rating=body.get("rating")))
         page.route("**/role-day", scene)
+        assert page.locator(".map-tabs button").count()==2
+        page.locator(".openPlan").first.click()
+        plan = page.locator(".orbitPlan")
+        assert plan.locator(".planet").count() == 3
+        plan.locator(".planet").first.click()
+        for goal in plan.locator(".aim").all():
+            goal.click()
+        assert plan.locator(".aim[aria-pressed=true]").count() == 4
+        assert not page.locator(".planMaterials,.hh-resources").count()
+        task = plan.locator(".tile:not(.aim):not(.branchToggle)").first
+        task.click()
+        assert task.get_attribute("aria-pressed") == "true"
+        branch = plan.locator(".branchToggle").first
+        assert branch.get_attribute("aria-pressed") == "mixed"
+        branch.click()
+        assert branch.get_attribute("aria-pressed") == "true"
+        branch.click()
+        assert task.get_attribute("aria-pressed") == "false"
+        plan.locator(".bar button").click()
+        plan.locator(".planet").nth(1).click()
+        assert plan.locator(".jobCard").count()==4
+        actions = plan.locator(".jobActions").first.locator("button")
+        actions.nth(0).click()
+        actions.nth(1).click()
+        plan.locator(".jobNote textarea").fill("Проверить требования")
+        plan.locator(".jobNote .primary").click()
+        actions.nth(2).click()
+        assert all(actions.nth(i).get_attribute("aria-pressed")=="true" for i in range(3))
+        plan.locator(".jobRail").press("ArrowDown")
+        page.wait_for_function("document.querySelector('.jobRail').scrollTop>100")
+        plan.locator(".jobRail").press("ArrowUp")
+        page.wait_for_function("document.querySelector('.jobRail').scrollTop<1")
+        assert actions.nth(2).get_attribute("aria-pressed")=="true"
+        plan.locator(".bar button").click()
+        plan.locator(".planet").last.click()
+        assert page.locator(".planMaterials").is_visible()
+        assert "Дополнительные ресурсы" in plan.inner_text()
+        page.click(".backPlan")
+        page.click("#tab-0")
         assert page.locator(".tryRole").count() == len(example(200, "ready")["hypotheses"])
         for width in (320, 375, 768, 1024, 1440, 1280):
             page.set_viewport_size({"width":width,"height":850})

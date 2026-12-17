@@ -1,3 +1,4 @@
+import {OrbitPlan} from './OrbitPlan'
 import {ApplicantResources, InternshipLink} from './ApplicantResources'
 import {createPortal} from 'react-dom'
 import {EmailResults} from './EmailResults'
@@ -61,7 +62,8 @@ function CatalogLink({entry, open}: {entry:Entry; open:(id:string)=>void}) {
   if (entry.link_kind === 'prototype') {
     return <button onClick={() => {track('card_open');open(entry.id)}}>Карточка прототипа</button>
   }
-  return <a onClick={()=>track('platform_click')} href={entry.url} target="_blank" rel="noopener noreferrer">Открыть в Пульсе ↗</a>
+  return <a onClick={()=>track('platform_click')} href={entry.url} target="_blank" rel="noopener noreferrer">
+    {entry.id.startsWith('stepik-')?'Открыть на Stepik':'Открыть в Пульсе'} ↗</a>
 }
 
 const formats = [
@@ -72,30 +74,8 @@ const formats = [
   {name:'DOCX',label:'Документ Word',load:()=>import('./docx')}
 ] as const
 
-function NextStep({tasks,open}:{tasks:Tasks;open:(id:string)=>void}) {
-  const [done,setDone] = useState<string[]>([])
-  return <section className="next-step" aria-labelledby="checklist-title">
-    <div>
-      <h3 id="checklist-title">С чего начать?</h3>
-      <p className="progress" aria-live="polite">Выполнено {done.length} из {tasks.length}</p>
-      <ul>{tasks.map(({key,action,title,item,role})=>
-        <li key={key}>
-          <label>
-            <input type="checkbox" checked={done.includes(key)} onChange={e=>{
-              setDone(e.target.checked ? [...done,key] : done.filter(k=>k!==key))
-            }}/>
-            <span>{title}<small>{role.title}</small></span>
-          </label>
-          {action==='practice' && <p>Практика по материалу «{item.title}»</p>}
-          <CatalogLink entry={item} open={open}/>
-        </li>)}</ul>
-    </div>
-    {!tasks.length && <p>Пока нет связанных заданий.</p>}
-  </section>
-}
-
 type PanelMode = 'split' | 'full' | 'closed'
-const tabs = ['Профессии','План','События']
+const tabs = ['Профессии','События']
 function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,version,minor,busy,visible,analytics}: {
   applicant: boolean
   chatActions:HTMLDivElement|null
@@ -104,6 +84,8 @@ function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,v
   visible:boolean; analytics:boolean;
   roles:Hypothesis[]; minor:boolean; busy:boolean
 }) {
+  const [planId,setPlanId]=useState('')
+  const [orbit,setOrbit]=useState(-1)
   const [direction,chooseDirection] = useState('')
   useEffect(()=>chooseDirection(''),[version])
   const practice = tasks.find(t=>t.action==='practice')
@@ -163,6 +145,39 @@ function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,v
   const [cardId,setCardId] = useState('')
   const info = useRef<HTMLDialogElement>(null)
   const [tab,setTab] = useState(0)
+  const [inPlan,setInPlan]=useState(false)
+  const launchPlan=useRef<HTMLButtonElement|null>(null)
+  const backPlan=useRef<HTMLButtonElement>(null)
+  // Keep the plan mounted so browser navigation preserves exercises and the chat draft.
+  useEffect(()=>{
+    const sync=()=>{
+      const active=location.hash==='#plan' && history.state?.planVersion===version && roles.some(h=>h.role.id===history.state?.planRole)
+      setInPlan(active)
+      if(active) {
+        setTab(0)
+        setPlanId(history.state.planRole)
+        setOrbit(-1)
+      }
+      else if(location.hash==='#plan') history.replaceState(null,'',location.pathname+location.search)
+    }
+    const escape=(e:KeyboardEvent)=>{
+      if(e.key==='Escape' && location.hash==='#plan' && !document.querySelector('dialog[open]')){
+        e.stopPropagation()
+        history.back()
+      }
+    }
+    sync()
+    window.addEventListener('popstate',sync)
+    window.addEventListener('keydown',escape,true)
+    return ()=>{
+      window.removeEventListener('popstate',sync)
+      window.removeEventListener('keydown',escape,true)
+    }
+  },[version,roles])
+  useLayoutEffect(()=>{
+    if(inPlan) backPlan.current?.focus()
+    else launchPlan.current?.focus({preventScroll:true})
+  },[inPlan])
   const full = mode==='full'
   return <section className={'trajectory'+(roles.length?' panel':'')} id="trajectory" tabIndex={-1}
     aria-label="Карта развития" hidden={mode==='closed'}>
@@ -199,18 +214,23 @@ function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,v
         {tabs.map((name,i)=><button key={name} id={'tab-'+i} role="tab" aria-selected={tab===i}
           aria-controls={'pane-'+i} tabIndex={tab===i?0:-1} onClick={()=>setTab(i)}
           onKeyDown={e=>{
-            const next = ({ArrowRight:(i+1)%3,ArrowLeft:(i+2)%3,Home:0,End:2} as Record<string,number>)[e.key]
+            const next = ({ArrowRight:1-i,ArrowLeft:1-i,Home:0,End:1} as Record<string,number>)[e.key]
             if (next===undefined) return
             e.preventDefault()
             setTab(next)
             document.getElementById('tab-'+next)?.focus()
           }}>{name}</button>)}
       </div>
+      {createPortal(<div className="planPage" hidden={!inPlan} role="main" aria-label="План развития">
+        <button ref={backPlan} className="backPlan" onClick={()=>history.back()}>← К карте развития</button>
+        <h1>План развития</h1>
+        {roles.map(h=><OrbitPlan key={h.role.id} h={h} active={inPlan && planId===h.role.id}
+          page={orbit} show={setOrbit} tasks={tasks.filter(t=>t.role.id===h.role.id)}
+          link={item=><CatalogLink entry={item} open={setCardId}/>} />)}
+        {inPlan && applicant && orbit===2 && <ApplicantResources/>}
+        {inPlan && cardId && <Card cardId={cardId} close={()=>setCardId("")}/>}
+      </div>,document.body)}
       <div id="pane-1" role="tabpanel" aria-labelledby="tab-1" hidden={tab!==1}>
-        <NextStep tasks={tasks} open={setCardId}/>
-        {applicant && <ApplicantResources/>}
-      </div>
-      <div id="pane-2" role="tabpanel" aria-labelledby="tab-2" hidden={tab!==2}>
         <NextEvent/>
       </div>
       <dialog ref={picker} className="formats" aria-labelledby="format-title">
@@ -262,6 +282,17 @@ function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,v
             track('role_select')
           }}/>
         </details>
+        <button className="openPlan" aria-label={'План развития · '+hypothesis.role.title} onClick={e=>{
+          launchPlan.current=e.currentTarget
+          const planRole=hypothesis.role.id
+          history.pushState({planVersion:version,planRole},'','#plan')
+          setPlanId(planRole)
+          setOrbit(-1)
+          setInPlan(true)
+        }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><path d="M12 8v4M5 16v-4h14v4"/></svg>
+          План развития
+        </button>
       </article>)}
     </div>
     {!!roles.length && <div className="feedback" role="group" aria-label="Карта была полезна?">
@@ -272,7 +303,7 @@ function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,v
     </div>}
     </div>
     {!!roles.length && !minor && <EmailResults roles={roles}/>}
-    {cardId && <Card cardId={cardId} close={() => setCardId('')}/>}
+    {!inPlan && cardId && <Card cardId={cardId} close={() => setCardId('')}/>}
   </section>
 }
 

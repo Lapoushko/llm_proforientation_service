@@ -1003,6 +1003,21 @@
           "reason": {
             "type": "string"
           },
+          "learning": {
+            "type": "array",
+            "description": "Темы по графу навыков. Дисциплины ЛЭТИ не предполагают открытой записи.",
+            "items": {
+              "type": "object",
+              "required": ["key","skill","resources"],
+              "properties": {
+                "key": {"type":"string"},
+                "skill": {"type":"string"},
+                "discipline": {"type":"string"},
+                "terms": {"type":"string"},
+                "resources": {"type":"array","items":{"$ref":"#/components/schemas/Material"}}
+              }
+            }
+          },
           "skill_gaps": {
             "type": "array",
             "items": {

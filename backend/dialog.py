@@ -1,4 +1,5 @@
 import logging
+import os
 import re
 from dataclasses import dataclass
 from typing import Literal
@@ -12,6 +13,7 @@ from . import budget
 from .metrics import count
 from .quick_replies import OPENING
 from .context import compact, search_text
+from .learning import attach_learning, graph_plan, merge_materials
 from .search_cache import normalized
 from .catalog import CatalogRecord, STEP_TYPES
 from .gigachat import ProviderTimeout
@@ -275,6 +277,8 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
     after_miss = bool(history and history[-1].get("status") == "insufficient_catalog")
     query = message if refining or after_miss else search_text(profile, reversed(recent), message)
     types = refinement.filters(message)
+    build_routes = getattr(catalog, "learning_routes", None)
+    routes = {}
     try:
         if hasattr(catalog, "snapshot"):
             catalog = await run_in_threadpool(catalog.snapshot)
@@ -309,6 +313,20 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
             count("rag.materials", len(steps))
             if not roles and not steps:
                 count("rag.empty")
+        if roles and build_routes:
+            try:
+                routes = await run_in_threadpool(build_routes, catalog, roles, profile, query)
+                if len(types) < len(STEP_TYPES):
+                    for branches in routes.values():
+                        for b in branches:
+                            b["materials"] = [c for c in b["materials"] if c["type"] in types]
+                            b.pop("discipline", None)
+                            if "course" not in types:
+                                b.pop("course", None)
+                steps = merge_materials(routes, steps)
+            except Exception:
+                routes = {}
+                event("learning.unavailable", logging.WARNING)
         records = [*roles, *steps]
         candidates = {
             record.id: record for raw in records
@@ -334,7 +352,7 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
     }
     if model_input["profile"]:
         model_input["profile"]["missing_fields"] = profile.get("missing_fields", [])
-    selected = compact(model_input, candidates, redact)
+    selected = compact(model_input, candidates, redact, routes)
     if selected is None:
         return "clarify", "Сократите сообщение, пожалуйста. Какую задачу вы хотите решать?", []
     # Local recovery uses the original retrieval order, limited to visible IDs.
@@ -345,17 +363,23 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
             for item in model_input[field]:
                 item["description"] = item["description"][:48 if mode == "economy" else 100]
     prompt = EXPLORE if explore else DECIDE
+    if routes:
+        prompt += ("\nlearning — темы для развития по графу. Учитывай их при выборе шагов. "
+                   "ЛЭТИ — учебная дисциплина, запись не гарантирована. "
+                   "Используй только ID из materials. Не выдавай платный курс за бесплатный.")
     if mode in ("map", "economy"):
         prompt += "\nЕсли есть подтверждённые совпадения, сразу составь карту. Ответь кратко."
 
-    def offline():
-        plan = matched_plan(message, candidates)
+    def offline(preview=False):
+        plan = (graph_plan(routes, candidates, query) if preview else None) or matched_plan(message, candidates)
         if plan:
             rows, _ = resolve_hypotheses(plan, candidates, catalog)
             if len(rows) >= 2:
-                return "ready", plan.message, rows
+                return "ready", plan.message, attach_learning(rows, routes)
         return "clarify", "Сейчас доступен локальный поиск. Назовите знакомые инструменты, например SQL или Python.", []
 
+    if os.getenv("CAREER_LOCAL_GUIDE") == "1" and build_routes:
+        return offline(preview=True)
     if mode == "local":
         turn = budget.current.get()
         await run_in_threadpool(turn.ledger.local_limit, turn.sid)
@@ -425,7 +449,7 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
         intro += " Часть шагов не удалось подтвердить по доступному каталогу."
     if "?" not in intro:
         intro += " Какой из этих вариантов хочется разобрать подробнее?"
-    return "ready", intro, hypotheses
+    return "ready", intro, attach_learning(hypotheses, routes)
 
 
 async def allowed(model, content):

@@ -71,7 +71,7 @@ export function RoleDay({session,h,busy,chosen,choose}:{session:string;h:Hypothe
         <path d="M14 10.5 24 17 14 23.5Z" fill="#0054cf" stroke="#0054cf" strokeLinejoin="round" strokeWidth="2"/>
       </svg>
       <span>{path.length===1?'Продолжить день':'Примерить роль'}
-        <small>{chosen?'✓ Направление выбрано':path.length===2?'Посмотреть итоги дня':'Рабочий день · 2 решения'}</small>
+        {(chosen||path.length===2)&&<small>{chosen?'✓ Направление выбрано':'Посмотреть итоги дня'}</small>}
       </span>
     </button>
     <dialog onClose={()=>confetti.current?.replaceChildren()} className="workday" ref={modal} aria-label={'Рабочий день · '+h.role.title}>

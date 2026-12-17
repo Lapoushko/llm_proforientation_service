@@ -20,7 +20,7 @@ function ResourceLink({icon, url, children}: {
 
 export function ApplicantResources() {
   return <section className="hh-resources" aria-label="Дополнительные ресурсы">
-    <h3>Дополнительные ресурсы</h3>
+    <h3>Профориентация и стажировки</h3>
     <p>Для абитуриентов · hh.ru</p>
     <ResourceLink icon="course" url="https://career.hh.ru/collection/edprogram/kursy-po-proforientacii">
       Курсы по профориентации
