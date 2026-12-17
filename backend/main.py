@@ -40,6 +40,7 @@ SESSION_TTL = 3600
 SESSION_LIMIT = 1024
 TURN_TIMEOUT = 25
 MAX_ACTIVE_TURNS = 4
+MAX_PENDING_CHAT = 4
 CHANGE_TOPIC = re.compile(
     r"\b(?:передумал[аи]?|сменить (?:направление|профессию|сферу)|"
     r"теперь (?:мне интересн\w*|хочу заниматься|интересует)|вместо этого|давай (?:заново|о другом))\b",
@@ -126,6 +127,31 @@ def unavailable():
     return error(503, "provider_unavailable", "Сервис временно недоступен. Попробуйте ещё раз.")
 
 
+class ChatAdmission:
+    """Bound in-flight chat requests before reading the body or opening a session."""
+
+    def __init__(self, app, capacity):
+        self.app = app
+        self.capacity = capacity
+        self.in_flight = 0
+
+    async def __call__(self, scope, receive, send):
+        if (scope["type"] != "http" or scope["method"] != "POST"
+                or scope["path"].rstrip("/") != "/api/v1/chat"):
+            await self.app(scope, receive, send)
+            return
+        if self.in_flight >= self.capacity:
+            response = error(503, "provider_unavailable", "Сейчас много запросов. Попробуйте чуть позже.")
+            response.headers["Retry-After"] = "5"
+            await response(scope, receive, send)
+            return
+        self.in_flight += 1
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            self.in_flight -= 1
+
+
 def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     if demo_enabled is None:
         demo_enabled = os.getenv("CAREER_DEMO_MODE") == "1"
@@ -201,12 +227,15 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     capacity = max(1, int(os.getenv("CAREER_SESSION_LIMIT", SESSION_LIMIT)))
     backlog: dict[str, Snapshot] = {}
     limit = os.getenv("CAREER_MAX_TURNS")
-    active_turns = asyncio.Semaphore(max(1, int(limit)) if limit else MAX_ACTIVE_TURNS)
+    active_limit = max(1, int(limit)) if limit else MAX_ACTIVE_TURNS
+    active_turns = asyncio.Semaphore(active_limit)
+    pending_limit = max(0, int(os.getenv("CAREER_MAX_PENDING_CHAT", MAX_PENDING_CHAT)))
+    app.add_middleware(ChatAdmission, capacity=active_limit + pending_limit)
     origins = os.getenv("CAREER_UI_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
     app.add_middleware(
         CORSMiddleware, allow_origins=[origin.strip() for origin in origins.split(",") if origin.strip()],
         allow_methods=["POST", "GET"], allow_headers=["Content-Type", "X-Metrics-Key"],
-        expose_headers=["X-Request-ID"],
+        expose_headers=["X-Request-ID", "Retry-After"],
     )
     app.add_middleware(observability.RequestLog)
 
