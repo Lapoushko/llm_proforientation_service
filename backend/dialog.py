@@ -11,7 +11,7 @@ from time import perf_counter
 from . import budget
 from .metrics import count
 from .quick_replies import OPENING
-from .context import compact, search_text
+from .context import compact, conflicts_with_preferences, search_text
 from .search_cache import normalized
 from .catalog import CatalogRecord, STEP_TYPES
 from .gigachat import ProviderTimeout
@@ -34,6 +34,9 @@ previous_map хранит номера показанных ролей и их �
 Если интересы пока неясны, даже при пустом каталоге сначала помоги их выяснить.
 {"status":"clarify","message":"Вы упомянули командный проект. Какая его часть увлекла вас больше всего?","hypotheses":[]}
 При противоречии уточни его. Когда известны интересы и цели, предложи 2–3 разные роли.
+Соблюдай ограничения profile.excluded. Не приписывай человеку навыки, опыт или
+интересы из описания вакансии. Предпочтение не доказывает уровень навыка.
+Если вариант смежный, обозначь это и объясни, что ещё предстоит проверить.
 Добавляй третью роль, только если она соответствует профилю и для неё есть подходящий материал из каталога.
 Пример структуры (замени ВСЕ значения по данным студента и каталога):
 {"status":"ready","message":"","hypotheses":[
@@ -69,6 +72,7 @@ FOLLOWUPS = (
 def next_question(history, message=""):
     asked = {turn["assistant"].casefold() for turn in history}
     for pattern, question in [
+        (r"математ|вероятност", "Что в математике вам ближе — искать закономерности в данных или придумывать алгоритмы?"),
         (r"опрос|таблиц|данны|excel", "В работе с данными что увлекло больше — найти закономерность или объяснить её другим?"),
         (r"рисова|дизайн|макет", "Когда вы создаёте что-то визуальное, что интереснее — придумать образ или сделать его удобным для людей?"),
         (r"не знаю|боюсь|не получ", "Можно начать с маленькой пробы. Что вам ближе — разобраться в задаче самостоятельно или помочь кому-то её решить?"),
@@ -226,24 +230,43 @@ class Refinement:
             words(old) == text for old in self.messages
         )
 
-    def ask(self, message, reason, profile):
+    def ask(self, message, reason, profile, history):
         # Ask at most two questions. Keep the initial request for repeat detection.
         updated = Refinement((*self.messages[:2], message), tuple(self.filters(message)), reason)
-        if not self.messages:
-            question = "Какие задачи в этом направлении вам хотелось бы попробовать?"
+        asked = set()
+        for turn in reversed(history):
+            if turn.get("status") == "ready":
+                break
+            asked.add(turn["assistant"])
+        if not self.messages and re.search(r"математ|вероятност|не знаю|затрудняюсь", message, re.I):
+            question = next_question(history, message)
+        elif not self.messages:
+            question = "Какие задачи вам ближе — работать с людьми, анализировать данные или создавать что-то визуальное?"
         elif len(self.messages) == 1:
             if profile.get("skills") or profile.get("experience"):
                 question = "Какой результат вы хотели бы получить — сделать свой проект, найти стажировку или освоить новую профессию?"
             else:
                 question = "Что вы уже пробовали делать на учёбе или в свободное время, даже если это было всего один раз?"
         else:
-            return updated, "insufficient_catalog", reason + " Если захотите, назовите другую тему или навык для поиска."
+            reply = reason + " Если захотите, назовите другую тему или навык для поиска."
+            if history and history[-1]["assistant"] == reply:
+                reply = "Можно написать «оператор» для связи с человеком или выбрать другую задачу, например организовать встречу или сравнить данные."
+            return updated, "insufficient_catalog", reply
+        if question in asked:
+            question = next_question(history, message)
         return updated, "clarify", question
 
 
 def is_test_request(message):
-    return bool(re.search(r"\bтест\w*\b", message, re.I) and re.search(
-        r"\b(есть\s+ли|подскаж\w*|посовет\w*|найд\w*|какой|можно\s+ли)\b", message, re.I))
+    for clause in re.split(r"[.!?;\n]", message.casefold()):
+        if not re.search(rf"\b{TYPE_WORDS['test']}\b", clause):
+            continue
+        if re.search(r"\b(?:не\s+(?:хочу|нуж\w*|предлаг\w*)|без|писать|написать|автоматизировать)\b", clause):
+            continue
+        if re.search(r"\b(?:есть\s+ли|подскаж\w*|посовет\w*|найд\w*|како\w*|можно\s+ли|"
+                     r"дайте|дай|нужен|нужны|пройти|предложи\w*|хочу|покажи\w*)\b", clause):
+            return True
+    return False
 
 
 async def answer(model, catalog, history, message, profile, last_map=(), *, cache=None, scope=None,
@@ -310,9 +333,11 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
             if not roles and not steps:
                 count("rag.empty")
         records = [*roles, *steps]
+        excluded = profile.get("excluded", [])
         candidates = {
             record.id: record for raw in records
             if (record := CatalogRecord.model_validate(raw)).type in ["role", *types]
+            and not conflicts_with_preferences(record.title, excluded)
         }
     except Exception:
         count("rag.errors")
@@ -407,7 +432,7 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
             return "clarify", question, []
         return "clarify", next_question(history, message), []
 
-    hypotheses, dropped = await run_in_threadpool(resolve_hypotheses, decision, candidates, catalog)
+    hypotheses, dropped = await run_in_threadpool(resolve_hypotheses, decision, candidates, catalog, excluded)
     if dropped:
         count("rag.unconfirmed")
     if len(hypotheses) < 2:
@@ -458,7 +483,7 @@ def canonical(item_id, candidates, catalog):
     return record
 
 
-def resolve_hypotheses(decision, candidates, catalog):
+def resolve_hypotheses(decision, candidates, catalog, excluded=()):
     hypotheses = []
     used_roles = set()
     dropped = False
@@ -475,7 +500,7 @@ def resolve_hypotheses(decision, candidates, catalog):
                 dropped = True
                 continue
             skill, why = redact(step.skill), redact(step.why)
-            if not skill or not why:
+            if not skill or not why or conflicts_with_preferences(skill, excluded):
                 dropped = True
                 continue
             used_items.add(item.id)

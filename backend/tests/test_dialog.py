@@ -1,4 +1,5 @@
 from backend.smoke_test import Model, TestClient, create_app, demo, proposal
+from backend.dialog import is_test_request
 
 CHAT = "/api/v1/chat"
 
@@ -199,7 +200,72 @@ def test_new_interest_after_missing_test(monkeypatch):
         assert send("Нет")["status"] == "insufficient_catalog"
         test = send("Есть ли в каталоге тест, который поможет уточнить мои интересы?")
         assert "Подходящего теста" in test["message"]
-        assert send("люблю математику")["status"] == "clarify"
+        math = send("люблю математику")
+        assert math["status"] == "clarify" and "математ" in math["message"].lower()
+        assert math["message"] != result["message"]
+        assert send("Решаю задачи по статистике в Excel")["message"] != result["message"]
+
+
+def test_test_intent_distinguishes_qa_and_assessment():
+    for text in ("Посоветуйте профессию тестировщика ПО", "Подскажите, как тестировать API",
+                 "Есть ли тестирование ПО?", "Не хочу проходить тест", "Я прошёл тест",
+                 "Хочу писать тесты на Python"):
+        assert not is_test_request(text)
+    for text in ("Хочу пройти тест", "Дай тест", "Нужен профориентационный тест",
+                 "Есть ли в каталоге тест, который поможет уточнить мои интересы?",
+                 "Можно ли пройти тест?"):
+        assert is_test_request(text)
+
+
+def test_search_variants():
+    from catalog_rag.search import query_tokens
+    for query, term in (("люблю математику", "математика"), ("Эксель", "excel"), ("пайтон", "python")):
+        assert term in query_tokens(query)
+
+
+def test_repeated_uncertainty_offers_a_way_out(monkeypatch):
+    monkeypatch.setattr(demo, "search_catalog", lambda *args: [])
+    with TestClient(create_app(model=ready_model(), catalog=demo)) as client:
+        for text in ("Не знаю", "фвы"):
+            sid = None
+            replies = []
+            for _ in range(4):
+                result = client.post(CHAT, json={"message": text, "session_id": sid}).json()
+                sid = result["session_id"]
+                replies.append(result["message"])
+            assert len(set(replies)) == 4
+            assert "оператор" in replies[-1].lower()
+            assert "в этом направлении" not in replies[0]
+
+
+def test_exclusions_survive_followups_and_can_be_reversed(monkeypatch):
+    role = demo.ITEMS["role-2"].model_copy(update={"title": "Стажер Python"})
+    monkeypatch.setitem(demo.ITEMS, "role-2", role)
+    with TestClient(create_app(model=ready_model(), catalog=demo)) as client:
+        first = client.post(CHAT, json={"message": "Не люблю программирование, нравятся переговоры"}).json()
+        assert not first["hypotheses"]
+        def send(message):
+            return client.post(CHAT, json={"message": message, "session_id": first["session_id"]}).json()
+        assert not send("Знаю Python, подбери роли")["hypotheses"]
+        assert send("Я передумал, хочу программировать на Python")["status"] == "ready"
+        assert not send("Подбери варианты без SQL")["hypotheses"]
+
+
+def test_exclusions_do_not_turn_inexperience_into_a_ban():
+    from backend.context import update_exclusions
+    assert update_exclusions([], "Не знаю SQL, хочу изучить Python") == []
+    assert update_exclusions([], "Не люблю программирование и SQL, нравятся переговоры") == [
+        "sql", "программирование"]
+    assert update_exclusions([], "Не хочу Java, Python и SQL, знаю Excel") == ["java", "python", "sql"]
+    assert update_exclusions(["java"], "Хочу JavaScript") == ["java"]
+
+
+def test_excluded_skill_cannot_return_in_generated_step():
+    model = ready_model()
+    model.decision["hypotheses"][0]["steps"][0]["skill"] = "Python"
+    with TestClient(create_app(model=model, catalog=demo)) as client:
+        result = client.post(CHAT, json={"message": "Предложи роли без Python"}).json()
+        assert result["status"] == "clarify" and not result["hypotheses"]
 
 
 def test_useful_detail_can_finish_before_second_question():

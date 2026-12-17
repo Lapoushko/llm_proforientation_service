@@ -381,7 +381,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                             cache=cache, scope=scope, searches=searches, refinement=refinement,
                         )
                         if status == "insufficient_catalog" and not is_test_request(message):
-                            session.refinement, status, reply = refinement.ask(message, reply, profile)
+                            session.refinement, status, reply = refinement.ask(message, reply, profile, history)
                         else:
                             session.refinement = Refinement()
                 if not session.turns:
