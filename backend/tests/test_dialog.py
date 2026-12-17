@@ -134,6 +134,21 @@ def test_exploration_fallback_reflects_activity():
         assert result["status"] == "clarify" and "закономерность" in result["message"]
 
 
+def test_timeout_uses_the_current_topic():
+    from backend.gigachat import ProviderTimeout
+
+    async def timeout(system, data):
+        raise ProviderTimeout
+
+    model = Model()
+    model.complete = timeout
+    with TestClient(create_app(model=model, catalog=demo)) as client:
+        result = client.post(CHAT, json={"message": "Мне нравится рисовать"}).json()
+        assert result["status"] == "clarify" and "визуальное" in result["message"]
+        second = client.post(CHAT, json={"message": "Рисовать макеты", "session_id": result["session_id"]}).json()
+        assert second["message"] != result["message"]
+
+
 def test_missing_then_refine_without_repeating_stale_search(monkeypatch):
     model = ready_model()
     calls = []
@@ -266,6 +281,44 @@ def test_excluded_skill_cannot_return_in_generated_step():
     with TestClient(create_app(model=model, catalog=demo)) as client:
         result = client.post(CHAT, json={"message": "Предложи роли без Python"}).json()
         assert result["status"] == "clarify" and not result["hypotheses"]
+
+
+def test_shared_step_reserved_for_role_without_alternatives():
+    model = ready_model()
+    first, second = model.decision["hypotheses"]
+    first["steps"].insert(0, dict(second["steps"][0], skill="VBA"))
+    with TestClient(create_app(model=model, catalog=demo)) as client:
+        result = client.post(CHAT, json={"message": "SQL и VBA"}).json()
+        assert [[s["item"]["id"] for s in h["steps"]] for h in result["hypotheses"]] == [
+            ["item-1"], ["item-2"]]
+        first["steps"] = [second["steps"][0]]
+        result = client.post(CHAT, json={"message": "SQL и VBA"}).json()
+        assert result["status"] == "clarify" and not result["hypotheses"]
+
+
+def test_review_compares_claims_and_materials_to_student_evidence():
+    model = ready_model()
+    model.decision["hypotheses"][0]["reason"] = "Вы уже проводили собеседования"
+    original = model.complete
+    reviews = []
+
+    async def review(system, data):
+        if "plans" in data:
+            reviews.append(data)
+            return {"allow": False}
+        return await original(system, data)
+
+    model.complete = review
+    with TestClient(create_app(model=model, catalog=demo)) as client:
+        result = client.post(CHAT, json={"message": "Люблю SQL и VBA, user@example.org"}).json()
+        assert result["status"] == "clarify" and not result["hypotheses"]
+    assert len(reviews) == 1
+    assert "user@example.org" not in str(reviews)
+    assert "SQL" in reviews[0]["student"]["message"]
+    plan = reviews[0]["plans"][0]
+    assert "собеседования" in plan["reason"]
+    assert plan["role"]["title"] == demo.ITEMS["role-1"].title
+    assert plan["steps"][0]["material"]["description"] == demo.ITEMS["item-1"].description
 
 
 def test_useful_detail_can_finish_before_second_question():
