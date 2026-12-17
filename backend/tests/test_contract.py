@@ -42,7 +42,7 @@ def test_contract_across_turns():
     with TestClient(create_app(model=model, catalog=demo, demo_enabled=True)) as client:
         first = check(client.post(CHAT, json={"message": "SQL"}), 200)
         assert first["status"] == "clarify"
-        request = {"session_id": first["session_id"], "message": "SQL Excel"}
+        request = {"session_id": first["session_id"], "message": "Дай карту SQL Excel"}
         model.decision = dict(status="ready", message="", hypotheses=[
             proposal("role-1", "item-1"), proposal("role-2", "item-2"),
         ])
