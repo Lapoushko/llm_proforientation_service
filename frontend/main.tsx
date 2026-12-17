@@ -497,6 +497,17 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
             {!m.mine && <strong>{i ? m.text.split('\n')[0] : 'Пульс'}</strong>}
             {m.mine || !i ? m.text : m.text.slice(m.text.indexOf('\n')+1)}</p>)}</div>
         <div ref={setChatActions} className="chat-actions"/>
+        {!expired && !minor && analytics && operator.feedback && <div className="operator-rating" role="group" aria-label="Оценка оператора">
+          {operator.feedback==='saved' ? <span role="status">Спасибо за оценку оператора!</span> : <>
+            <span>Как вам помощь оператора? От 1 до 5</span>
+            <div>{[1,2,3,4,5].map(score=><button type="button" key={score}
+              aria-label={score+' из 5'} disabled={operator.feedback==='saving'}
+              onClick={()=>void operator.rate(score)}>{score}</button>)}
+              <button type="button" onClick={operator.dismiss}>Пропустить</button>
+            </div>
+            {operator.feedback==='failed' && <span role="alert">Оценку не удалось сохранить. Попробуйте ещё раз.</span>}
+          </>}
+        </div>}
         {!expired && !mock && <div className="operator">
           {operator.state ? <>
             <span role="status">{operator.offline ? 'Восстанавливаем связь…' :

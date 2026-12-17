@@ -2,7 +2,7 @@ from fastapi.testclient import TestClient
 
 from backend.admin import BASE
 from backend.smoke_test import Model, create_app, demo
-from backend.tests.test_admin import login, env
+from backend.tests.test_admin import get, login, env
 
 CHAT = "/api/v1/chat"
 SUPPORT = "/api/v1/operator"
@@ -109,6 +109,9 @@ def test_operator_recommends_catalog_map(env):
         assert publish(roles).is_success
         assert publish(roles).is_success
         assert not poll(1)
+        totals = get(client).json()["operators"]["totals"]
+        assert totals["maps"] == totals["with_map"] == 1
+        assert totals["steps"] == totals["roles"] == 2
         message, = poll()
         assert message["hypotheses"][0]["role"]["title"] == demo.ITEMS["role-1"].title
         assert len(message["checklist"]) == 3
@@ -116,3 +119,86 @@ def test_operator_recommends_catalog_map(env):
         assert desk("send", message="Есть вопросы?", nonce="next").is_success
         assert poll(1)[0]["text"] == "Есть вопросы?"
         assert not model.inputs
+
+
+def test_operator_report_and_rating(env):
+    import sqlite3
+    from contextlib import closing
+
+    app = create_app(model=Model(), catalog=demo, analytics=env)
+    with TestClient(app) as client:
+        result = client.post(CHAT, json={"message": "оператор"}).json()
+        sid, ticket = result["session_id"], result["operator_ticket"]
+
+        def student(action, **fields):
+            return client.post(SUPPORT, json=dict(session_id=sid, ticket=ticket, action=action, **fields))
+
+        def operator(action, **fields):
+            return client.post(DESK, headers={"X-Puls-Admin": "operator"},
+                               json=dict(action=action, ticket=ticket, **fields))
+
+        login(client)
+        assert get(client).json()["operators"]["live"]["waiting"] == 1
+        assert student("rate", rating=5).status_code == 400
+        for _ in range(2):
+            assert operator("claim").is_success
+            assert student("send", message="Частная реплика", nonce="s").is_success
+            assert operator("send", message="Частный ответ", nonce="a", status="clarify").is_success
+        assert get(client).json()["operators"]["live"]["active"] == 1
+        assert operator("close").is_success
+        assert student("rate", rating=6).status_code == 400
+        assert student("rate", rating=2).is_success
+        assert student("rate", rating=5).is_success
+        ticket = client.post(CHAT, json=dict(session_id=sid, message="оператор")).json()["operator_ticket"]
+        assert student("close").is_success
+        assert student("rate", rating=4).status_code == 400
+        stats = get(client).json()["operators"]
+        assert stats["answered"] == stats["accepted"] == stats["completed"] == 1
+        assert stats["totals"]["requests"] == 2 and stats["totals"]["repeated"] == 1
+        assert stats["totals"]["reassigned"] == 0
+        assert stats["totals"]["abandoned"] == stats["totals"]["unanswered"] == 1
+        assert stats["totals"]["student"] == stats["totals"]["replies"] == stats["totals"]["questions"] == 1
+        assert stats["ratings"] == [0, 0, 0, 0, 1]
+        assert stats["outcomes"] == {"student": 1, "operator": 1}
+        assert sum(row[1] for row in stats["series"]) == 2
+
+    with closing(sqlite3.connect(env.path)) as db:
+        records = db.execute("SELECT * FROM operator_requests").fetchall()
+        assert len(records) == 2
+        for secret in (sid, ticket, "Частная реплика", "Частный ответ"):
+            assert secret not in str(records) and secret not in str(stats)
+    with TestClient(create_app(model=Model(), catalog=demo, analytics=env)) as client:
+        login(client)
+        assert get(client).json()["operators"]["totals"] == stats["totals"]
+
+
+def test_support_time_buckets():
+    from backend.operator_stats import RequestStats, summarize
+
+    rows = [RequestStats(started=0, accepted=5, answered=10, ended=30, outcome="operator"),
+            RequestStats(started=3600, accepted=3615, answered=3640, outcome="expired")]
+    stats = summarize(rows, 0, 86400, {})
+    assert stats["first"] == 25 and stats["first_p90"] == 40
+    assert stats["duration"] == 25 and stats["wait"] == 10
+    assert stats["series"][:2] == [[0, 1, 1, 0], [3600, 1, 1, 0]]
+
+
+def test_operator_restart_and_expiry(tmp_path):
+    from backend.handoff import Ticket
+    from backend.operator_stats import OperatorStats
+
+    path = tmp_path / "report.sqlite3"
+    stats = OperatorStats(path)
+    active = Ticket()
+    active.stats.started = 100
+    stats.record(active.stats)
+    expired = Ticket()
+    expired.stats.started = 200
+    stats.finish(expired, "expired")
+    stats.flush()
+    assert stats.report(0, 86400, {}, 3600)["outcomes"] == {"expired": 1}
+    restarted = OperatorStats(path)
+    result = restarted.report(0, 86400, {}, 3600)
+    assert result["outcomes"] == {"expired": 1, "interrupted": 1}
+    assert result["totals"]["unanswered"] == 2
+    assert not restarted.report(86400, 172800, {}, 3600)["totals"]

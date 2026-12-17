@@ -676,7 +676,7 @@
     "/api/v1/operator": {
       "post": {
         "summary": "Вызвать оператора или продолжить переписку",
-        "description": "start передаёт до 12 последних пар реплик. Для poll, send, close укажите ticket. offset — число полученных сообщений. Для send передайте message и уникальный nonce, при повторе используйте тот же nonce.",
+        "description": "start передаёт до 12 последних пар реплик. Для poll, send, close укажите ticket. offset — число полученных сообщений. Для send передайте message и уникальный nonce, при повторе используйте тот же nonce. После ответа оператора и завершения чата действие rate сохраняет последнюю оценку rating от 1 до 5.",
         "requestBody": {
           "required": true,
           "content": {
@@ -690,7 +690,8 @@
                       "start",
                       "poll",
                       "send",
-                      "close"
+                      "close",
+                      "rate"
                     ]
                   },
                   "session_id": {
@@ -716,6 +717,11 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 64
+                  },
+                  "rating": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
                   }
                 },
                 "required": [

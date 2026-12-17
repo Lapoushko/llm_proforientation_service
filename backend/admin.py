@@ -134,7 +134,7 @@ def report(path, metrics, start_day, end_day, ttl):
                 telemetry=metrics.dashboard(start, end))
 
 
-def install(app, store, ttl):
+def install(app, store, ttl, sessions):
     password = os.getenv("CAREER_ADMIN_PASSWORD", "").strip()
     def digest(token):
         return hmac.digest(password.encode(), token.encode(), hashlib.sha256)
@@ -266,10 +266,11 @@ def install(app, store, ttl):
         try:
             start, end = (date.fromisoformat(request.query_params.get(k, "")) for k in ("start", "end"))
             result = report(store.path, app.state.metrics, start, end, ttl)
+            begin = int(datetime.combine(start, datetime.min.time(), ZONE).timestamp())
+            stop = begin + ((end-start).days+1)*86400
+            result["operators"] = app.state.operator_stats.report(begin, stop, sessions, ttl)
             if app.state.ledger:
-                begin = int(datetime.combine(start, datetime.min.time(), ZONE).timestamp())
-                result["ai"] = economy.compute(app.state.ledger, app.state.metrics, begin,
-                                               begin+((end-start).days+1)*86400, ttl)
+                result["ai"] = economy.compute(app.state.ledger, app.state.metrics, begin, stop, ttl)
         except (ValueError, OverflowError):
             return Response(status_code=400, headers=HEADERS)
         except (AttributeError, OSError, sqlite3.Error):

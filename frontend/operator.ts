@@ -13,6 +13,8 @@ export function useOperator(session:string, append:Dispatch<SetStateAction<Line[
                             fail:(error:ApiError|undefined)=>void,
                             showMap:(roles:Hypothesis[],checklist?:Task[])=>void) {
   const [current,setCurrent] = useState<Update>()
+  const [feedback,setFeedback] = useState<{ticket:string; status:'open'|'saving'|'saved'|'failed'}>()
+  const answered = useRef(false)
   const [offline,setOffline] = useState(false)
   const offset = useRef(0)
   const pending = useRef({message:'',nonce:''})
@@ -20,6 +22,8 @@ export function useOperator(session:string, append:Dispatch<SetStateAction<Line[
 
   function reset() {
     generation.current++
+    answered.current = false
+    setFeedback(undefined)
     offset.current = 0
     pending.current = {message:'',nonce:''}
     setCurrent(undefined)
@@ -48,6 +52,7 @@ export function useOperator(session:string, append:Dispatch<SetStateAction<Line[
         if (advice.some(questionableAdvice)) {
           return {mine:false,text:'Пульс\nОтвет скрыт. Попросите оператора уточнить рекомендацию.'}
         }
+        answered.current = true
         if (row.hypotheses) showMap(row.hypotheses,row.checklist)
         const status = row.hypotheses ? 'ready' : row.status
         const title = status ? 'Оператор · '+labels[status] : 'Оператор'
@@ -56,7 +61,9 @@ export function useOperator(session:string, append:Dispatch<SetStateAction<Line[
       offset.current += lines.length
       if (update.state==='closed') {
         lines.push({mine:false,text:'Пульс\nДиалог с оператором завершён. Снова отвечает помощник.'})
+        const canRate = answered.current
         reset()
+        if (canRate) setFeedback({ticket:update.ticket,status:'open'})
       } else {
         setCurrent(update)
       }
@@ -96,5 +103,21 @@ export function useOperator(session:string, append:Dispatch<SetStateAction<Line[
     reset()
     setCurrent({ticket,state:'waiting',messages:[]})
   }
-  return {state:current?.state,offline,working,act,reset,join}
+  async function rate(rating:number) {
+    if (!feedback || feedback.status==='saving') return
+    const ticket = feedback.ticket
+    setFeedback({ticket,status:'saving'})
+    try {
+      await request('operator',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({session_id:session,ticket,action:'rate',rating,offset:200}),
+        signal:AbortSignal.timeout(8000)
+      })
+      setFeedback(previous=>previous?.ticket===ticket ? {ticket,status:'saved'} : previous)
+    } catch {
+      setFeedback(previous=>previous?.ticket===ticket ? {ticket,status:'failed'} : previous)
+    }
+  }
+  return {state:current?.state,offline,working,act,reset,join,rate,feedback:feedback?.status,
+    dismiss:()=>setFeedback(undefined)}
 }
