@@ -136,3 +136,36 @@ main[data-panel=full] :is(#pane-1,#pane-2){max-width:760px;margin:auto}
   .chat-actions { flex-direction: column; gap: 8px; }
   .chat-actions button { flex: auto; min-width: 0; padding: 10px; }
 }
+
+.hh-resources {
+  background: #edf4ff;
+  padding: 18px;
+  margin-top: 20px;
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+.hh-resources h3 { font-size: 1.2em; margin: 0 0 5px; line-height: 1.25; }
+.hh-resources p { color: #435675; margin-bottom: 8px; }
+.panel .hh-link {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  color: #0046b3;
+  text-decoration: none;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.hh-link svg { width: 100%; stroke: currentColor; }
+.hh-link:hover span, .hh-link:focus-visible span { text-decoration: underline; }
+.panel article .hh-link {
+  padding: 12px;
+  background: #e2edff;
+  border-radius: 12px;
+  margin-top: 16px;
+}
+@container (max-width: 400px) {
+  .hh-resources { padding: 12px; }
+  .panel .hh-link { gap: 8px; }
+}

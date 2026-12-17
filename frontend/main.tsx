@@ -1,3 +1,4 @@
+import {ApplicantResources, InternshipLink} from './ApplicantResources'
 import {createPortal} from 'react-dom'
 import {EmailResults} from './EmailResults'
 import {NextEvent} from './NextEvent'
@@ -95,7 +96,8 @@ function NextStep({tasks,open}:{tasks:Tasks;open:(id:string)=>void}) {
 
 type PanelMode = 'split' | 'full' | 'closed'
 const tabs = ['Профессии','План','События']
-function Trajectory({chatActions,mode,changeMode,session,roles,tasks,version,minor,busy,visible,analytics}: {
+function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,version,minor,busy,visible,analytics}: {
+  applicant: boolean
   chatActions:HTMLDivElement|null
   mode:PanelMode; changeMode:(mode:PanelMode)=>void
   session:string; tasks:Tasks; version:number
@@ -206,6 +208,7 @@ function Trajectory({chatActions,mode,changeMode,session,roles,tasks,version,min
       </div>
       <div id="pane-1" role="tabpanel" aria-labelledby="tab-1" hidden={tab!==1}>
         <NextStep tasks={tasks} open={setCardId}/>
+        {applicant && <ApplicantResources/>}
       </div>
       <div id="pane-2" role="tabpanel" aria-labelledby="tab-2" hidden={tab!==2}>
         <NextEvent/>
@@ -251,6 +254,7 @@ function Trajectory({chatActions,mode,changeMode,session,roles,tasks,version,min
           {practice && practice.role.id===hypothesis.role.id && practice.item.id===item.id &&
             <p className="practice"><b>Практика по материалу</b>{practice.title}</p>}
         </div>)}
+        {applicant && <InternshipLink title={hypothesis.role.title}/>}
         <RoleDay key={version+':'+hypothesis.role.id} session={session} h={hypothesis} busy={busy}
           chosen={direction===hypothesis.role.id} choose={()=>{
             chooseDirection(hypothesis.role.id)
@@ -605,7 +609,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
           Начать новую беседу с этим текстом
         </button>}
       </section>
-      <Trajectory key={version} chatActions={chatActions} mode={mode} changeMode={changeMode} session={session} tasks={tasks} version={version} analytics={analytics} visible={visible} roles={roles} minor={minor} busy={busy}/>
+      <Trajectory applicant={applicant} key={version} chatActions={chatActions} mode={mode} changeMode={changeMode} session={session} tasks={tasks} version={version} analytics={analytics} visible={visible} roles={roles} minor={minor} busy={busy}/>
     </main>
   </>
 }
