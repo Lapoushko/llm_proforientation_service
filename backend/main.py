@@ -23,7 +23,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from . import role_day, admin, budget, demo, metrics, next_step, observability
+from . import role_day, admin, handoff, budget, demo, metrics, next_step, observability
 from .observability import event
 from .quick_replies import STARTERS, choose
 from .analytics import SQLiteStorage, Snapshot, persist
@@ -64,6 +64,7 @@ class Session:
     turns: int = 0
     mapped: bool = False
     durable: bool = False
+    ticket: handoff.Ticket | None = None
     history: list = field(default_factory=list)
     scenes: dict = field(default_factory=dict)
     recommendations: dict = field(default_factory=dict)
@@ -144,6 +145,9 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
         async def retry():
             while True:
                 await asyncio.sleep(10)
+                for entry in list(sessions.values()):
+                    if entry.ticket and time.monotonic() - entry.updated >= SESSION_TTL:
+                        entry.ticket = None
                 await flush()
 
         worker = asyncio.create_task(retry())
@@ -166,7 +170,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     metrics.install(app)
     next_step.install(app, demo_enabled)
     store = analytics if analytics is not None else SQLiteStorage()
-    admin.install(app, store, SESSION_TTL)
+    authorized = admin.install(app, store, SESSION_TTL)
     cache = SearchCache()
     contract = Path(__file__).resolve().parents[1] / "API-CONTRACT.json"
     schema = json.loads(contract.read_text(encoding="utf-8"))
@@ -241,7 +245,8 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     def make_room():
         if len(sessions) < capacity:
             return True
-        idle = [(s.updated, key) for key, s in sessions.items() if s.durable and not s.lock.locked()]
+        idle = [(s.updated, key) for key, s in sessions.items() if s.durable and not s.lock.locked()
+                and (not s.ticket or s.ticket.closed)]
         if not idle:
             metrics.count("sessions.at_capacity")
             return False
@@ -260,6 +265,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                 session = sessions.setdefault(session_id, restored)
         return session
 
+    handoff.install(app, sessions, SESSION_TTL, authorized, error)
     role_day.install(app, get_session, store, catalog, SESSION_TTL)
 
     @app.post("/api/v1/chat")
@@ -297,6 +303,8 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
             if session is None:
                 return error(404, "session_not_found", "Начните новую сессию.")
 
+        if session.ticket and not session.ticket.closed:
+            return error(409, "operator_active", "Беседа передана оператору.")
         message = redact(request.message)
         searches = Searches()
         budget_token = None

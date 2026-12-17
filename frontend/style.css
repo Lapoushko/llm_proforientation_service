@@ -342,3 +342,8 @@ footer .cancel-voice{margin-right:auto;flex-shrink:1}
   50% { transform: scale(.89) rotate(7deg); opacity: .76; }
 }
 .career-title svg path { fill: url(#career-glow); stroke: none; }
+
+.operator{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 14px;font-size:14px}
+.operator button{padding:10px 0;font-size:14px}
+.operator span{color:#00694f;font-weight:600}
+.operator p{padding:12px;background:var(--fog);border-radius:12px}

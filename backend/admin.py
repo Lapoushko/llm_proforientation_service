@@ -188,7 +188,7 @@ def install(app, store, ttl):
 
     @app.get(BASE + "/assets/{name}", include_in_schema=False)
     def asset(name: str, request: Request):
-        if not password or not (name == "style.css" or name in ("dashboard.js", "economy.js", "study.js", "study.css", "student.pdf") and authorized(request)):
+        if not password or not (name == "style.css" or name in ("dashboard.js", "economy.js", "study.js", "study.css", "student.pdf", "operator.js") and authorized(request)):
             return Response(status_code=404, headers=HEADERS)
         return FileResponse(ASSETS / name, headers=HEADERS)
 
@@ -270,3 +270,5 @@ def install(app, store, ttl):
         except (AttributeError, OSError, sqlite3.Error):
             return Response(status_code=503, headers=HEADERS)
         return JSONResponse(result, headers=HEADERS)
+
+    return authorized

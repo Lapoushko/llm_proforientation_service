@@ -14,6 +14,7 @@ import './panel.css'
 import {Gift, matchTheme, savedTheme, themes} from './Gift'
 import {CareerTitle, Access, StudentGuide, type Stage, Consent, AnalyticsChoice, simpleReply} from './Access'
 import {healthReference, questionableAdvice} from './privacy'
+import {useOperator} from './operator'
 import {useVoice} from './voice'
 
 function Orbit({minor=false}:{minor?:boolean}) {
@@ -357,6 +358,8 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
   const [demo,setDemo] = useState(!minor && useSample && !stage)
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState<ApiError>()
+  const operator = useOperator(session,setMessages,setError)
+  const [confirmTransfer,setConfirmTransfer] = useState(false)
   const [renew,setRenew] = useState(false)
   const expired = error?.code === 'session_not_found' || error?.code === 'advice'
   const [{roles,tasks,version},setMap] = useState<{roles:Hypothesis[];tasks:Tasks;version:number}>({
@@ -390,6 +393,8 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
   }, [busy])
 
   function reset() {
+    operator.reset()
+    setConfirmTransfer(false)
     voice.clear()
     setNoMatch(false)
     setAskedAboutTest(false)
@@ -407,7 +412,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
   async function send(starter?:number) {
     if (starter && (text || session || messages.length!==1)) return
     const message = starter ? starters[starter-1] : text.trim()
-    if (!message || lock.current || voice.blocked || expired) return
+    if (!message || operator.working || lock.current || voice.blocked || expired) return
     voice.clear()
     setOverflow(false)
     if (healthReference(message)) {
@@ -419,6 +424,11 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
     setBusy(true)
     setError(undefined)
     try {
+      setConfirmTransfer(false)
+      if (operator.state) {
+        if (await operator.act('send',message)) setText('')
+        return
+      }
       const reply = await chat(message, session, demo, starter)
       const tasks = bindTasks(reply.hypotheses,reply.checklist)
       const advice = [reply.message, ...reply.hypotheses.flatMap(h =>
@@ -478,6 +488,22 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
             {!m.mine && <strong>{i ? m.text.split('\n')[0] : 'Пульс'}</strong>}
             {m.mine || !i ? m.text : m.text.slice(m.text.indexOf('\n')+1)}</p>)}</div>
         <div ref={setChatActions} className="chat-actions"/>
+        {!!session && !expired && !mock && <div className="operator">
+          {operator.state ? <>
+            <span role="status">{operator.offline ? 'Восстанавливаем связь…' :
+              operator.state==='active' ? 'Оператор в чате' : 'Ждём оператора. Уже можно писать.'}</span>
+            <button disabled={busy || operator.working} onClick={()=>void operator.act('close')}>Вернуться к боту</button>
+          </> : confirmTransfer ? <>
+            <p>Оператор увидит до 12 последних сообщений и ответы помощника. Пока вы ждёте, бот отвечать не будет.</p>
+            <button disabled={operator.working || busy} onClick={async ()=>{
+              if (await operator.act('start')) {
+                setNoMatch(false)
+                setConfirmTransfer(false)
+              }
+            }}>Передать диалог</button>
+            <button disabled={operator.working} onClick={()=>setConfirmTransfer(false)}>Отмена</button>
+          </> : <button disabled={busy || voice.blocked} onClick={()=>setConfirmTransfer(true)}>Вызвать оператора</button>}
+        </div>}
         {!expired && noMatch && <div className="suggestion">
           <p>{askedAboutTest ? 'Можно продолжить подбор без теста. Расскажите, какое занятие или задача вам понравились.' :
             'Пока данных мало. Можно уточнить интересы или спросить, есть ли в каталоге дополнительный тест.'}</p>
@@ -536,7 +562,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
                   <><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></>}
               </svg>
             </button>}
-            <button disabled={busy || expired || voice.blocked || !text.trim()} className="primary"
+            <button disabled={busy || operator.working || expired || voice.blocked || !text.trim()} className="primary"
               aria-busy={busy} aria-label={busy ? 'Ждём ответ' : 'Отправить'}>
               {!busy && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>}
             </button>
