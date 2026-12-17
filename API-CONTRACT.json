@@ -224,19 +224,32 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["tab"],
+                "required": [
+                  "tab"
+                ],
                 "properties": {
-                  "tab": {"type": "string", "format": "uuid"}
+                  "tab": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
                 }
               }
             }
           }
         },
         "responses": {
-          "204": {"description": "Сигнал принят"},
-          "400": {"description": "Некорректный запрос"},
-          "429": {"description": "Слишком много сигналов"},
-          "503": {"description": "Хранилище метрик временно недоступно"}
+          "204": {
+            "description": "Сигнал принят"
+          },
+          "400": {
+            "description": "Некорректный запрос"
+          },
+          "429": {
+            "description": "Слишком много сигналов"
+          },
+          "503": {
+            "description": "Хранилище метрик временно недоступно"
+          }
         }
       }
     },
@@ -488,6 +501,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Диалог передан оператору",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -646,6 +669,155 @@
           },
           "503": {
             "description": "Event feed unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/operator": {
+      "post": {
+        "summary": "Вызвать оператора или продолжить переписку",
+        "description": "start передаёт до 12 последних пар реплик. Для poll, send, close укажите ticket. offset — число полученных сообщений. Для send передайте message и уникальный nonce, при повторе используйте тот же nonce.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "enum": [
+                      "start",
+                      "poll",
+                      "send",
+                      "close"
+                    ]
+                  },
+                  "session_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "ticket": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 36
+                  },
+                  "offset": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  },
+                  "nonce": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "action",
+                  "session_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Новые сообщения",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "ticket": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 36
+                    },
+                    "state": {
+                      "enum": [
+                        "waiting",
+                        "active",
+                        "closed"
+                      ]
+                    },
+                    "messages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "role": {
+                            "enum": [
+                              "student",
+                              "operator"
+                            ]
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "role",
+                          "text"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "ticket",
+                    "state",
+                    "messages"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ошибка запроса",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Беседа завершена",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Конфликт состояния",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Оператор недоступен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -1055,7 +1227,11 @@
                   "invalid_request",
                   "session_not_found",
                   "catalog_item_not_found",
-                  "provider_unavailable"
+                  "provider_unavailable",
+                  "operator_active",
+                  "busy",
+                  "closed",
+                  "unavailable"
                 ]
               },
               "message": {

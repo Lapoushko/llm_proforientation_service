@@ -33,7 +33,7 @@ function validEntry(entry:Entry) {
   return !url.username && !url.password
 }
 
-async function request(path:string, options:RequestInit = {}) {
+export async function request(path:string, options:RequestInit = {}) {
   const url = new URL('/api/v1/' + path, base)
   const response = await fetch(url, {redirect:'error', signal:AbortSignal.timeout(30000), ...options})
   const data = await response.json()

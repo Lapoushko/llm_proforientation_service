@@ -1,0 +1,151 @@
+"""Single-process live support. Transcripts stay out of analytics and model history."""
+import hashlib
+import os
+import time
+from dataclasses import dataclass, field
+from typing import Literal
+from uuid import uuid4
+
+from fastapi import Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
+
+from .admin import ASSETS, BASE, HEADERS, OPERATOR, OPERATOR_COOKIE
+from .dialog import redact
+
+
+class Command(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    action: Literal["start", "poll", "send", "close"]
+    session_id: str = Field(min_length=1, max_length=128)
+    ticket: str = Field(default="", max_length=36)
+    message: str = Field(default="", min_length=1, max_length=4000)
+    nonce: str = Field(default="", min_length=1, max_length=64)
+    offset: int = Field(default=0, ge=0)
+
+
+class DeskCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    action: Literal["list", "claim", "send", "close"]
+    ticket: str = Field(default="", max_length=36)
+    message: str = Field(default="", min_length=1, max_length=4000)
+    nonce: str = Field(default="", min_length=1, max_length=64)
+
+
+@dataclass
+class Ticket:
+    id: str = field(default_factory=lambda: str(uuid4()))
+    owner: str = ""
+    lease: float = 0
+    closed: bool = False
+    messages: list = field(default_factory=list)
+    seen: set = field(default_factory=set)
+
+    def state(self):
+        if self.closed:
+            return "closed"
+        if self.lease <= time.monotonic():
+            self.owner = ""
+        return "active" if self.owner else "waiting"
+
+    def append(self, role, cmd):
+        key = (role, cmd.nonce)
+        if key in self.seen:
+            return True
+        if not cmd.message or not cmd.nonce or len(self.messages) >= 200:
+            return False
+        self.messages.append(dict(role=role, text=redact(cmd.message)))
+        self.seen.add(key)
+        return True
+
+
+def install(app, sessions, ttl, authorized, error):
+    @app.get(BASE + "/operator", include_in_schema=False)
+    async def legacy_page():
+        return RedirectResponse(OPERATOR, status_code=303, headers=HEADERS)
+
+    def missing():
+        return error(404, "session_not_found", "Беседа завершена. Начните новую.")
+
+    @app.post("/api/v1/operator")
+    async def student(cmd: Command):
+        session = sessions.get(cmd.session_id)
+        if not session or time.monotonic() - session.updated >= ttl:
+            return missing()
+        if session.lock.locked():
+            return error(409, "busy", "Дождитесь ответа и повторите попытку.")
+        async with session.lock:
+            if sessions.get(cmd.session_id) is not session:
+                return missing()
+            ticket = session.ticket
+            if cmd.action == "start":
+                if not os.getenv("CAREER_ADMIN_PASSWORD", "").strip():
+                    return error(503, "unavailable", "Оператор сейчас недоступен.")
+                if not ticket or ticket.closed:
+                    session.ticket = ticket = Ticket()
+                    session.updated = time.monotonic()
+            elif not ticket or cmd.ticket != ticket.id:
+                return missing()
+            if cmd.action == "send":
+                if ticket.closed:
+                    return error(409, "closed", "Оператор завершил диалог. Текст сохранён.")
+                if not ticket.append("student", cmd):
+                    return error(400, "invalid_request", "Проверьте текст или завершите длинный диалог.")
+                session.updated = time.monotonic()
+            if cmd.action == "close":
+                ticket.closed = True
+            return JSONResponse(dict(ticket=ticket.id, state=ticket.state(),
+                                     messages=ticket.messages[cmd.offset:]), headers=HEADERS)
+
+    @app.get(OPERATOR, include_in_schema=False)
+    async def page(request: Request):
+        if not await run_in_threadpool(authorized, request):
+            login = (ASSETS / "login.html").read_text(encoding="utf-8")
+            login = login.replace("Вход в аналитику", "Вход для оператора").replace(
+                BASE + "/session", BASE + "/session?next=operator")
+            return HTMLResponse(login, headers=HEADERS)
+        return FileResponse(ASSETS / "operator.html", headers=HEADERS)
+
+    @app.post(OPERATOR, include_in_schema=False)
+    async def operator(request: Request, cmd: DeskCommand):
+        if not await run_in_threadpool(authorized, request):
+            return Response(status_code=401, headers=HEADERS)
+        if request.headers.get("x-puls-admin") != "operator" or request.headers.get(
+                "sec-fetch-site", "same-origin") != "same-origin":
+            return Response(status_code=403, headers=HEADERS)
+        owner = hashlib.sha256(request.cookies[OPERATOR_COOKIE].encode()).hexdigest()
+        now = time.monotonic()
+        queue = {s.ticket.id: s for s in sessions.values()
+                 if s.ticket and not s.ticket.closed and now - s.updated < ttl}
+        for entry in queue.values():
+            entry.ticket.state()
+            if entry.ticket.owner == owner:
+                entry.ticket.lease = now + 60
+
+        def rows():
+            return [dict(ticket=key, state=s.ticket.state(), mine=s.ticket.owner == owner,
+                         count=len(s.ticket.messages)) for key, s in queue.items() if not s.ticket.closed]
+
+        session = queue.get(cmd.ticket)
+        if cmd.action == "list" and not session:
+            return JSONResponse(dict(queue=rows()), headers=HEADERS)
+        if not session:
+            return Response(status_code=409, headers=HEADERS)
+        ticket = session.ticket
+        if cmd.action == "claim" and not ticket.owner:
+            ticket.owner = owner
+            ticket.lease = now + 60
+        if ticket.owner != owner:
+            return Response(status_code=409, headers=HEADERS)
+        if cmd.action == "send":
+            if not ticket.append("operator", cmd):
+                return Response(status_code=400, headers=HEADERS)
+            session.updated = now
+        if cmd.action == "close":
+            ticket.closed = True
+            return JSONResponse(dict(queue=rows()), headers=HEADERS)
+        history = [dict(role=role, text=turn[name]) for turn in session.history
+                   for role, name in (("student", "user"), ("bot", "assistant"))]
+        return JSONResponse(dict(queue=rows(), ticket=ticket.id,
+                                 messages=history + ticket.messages), headers=HEADERS)

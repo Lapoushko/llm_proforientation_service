@@ -21,6 +21,8 @@ from .metrics import hour, ratio
 
 BASE = "/admin/analytics"
 COOKIE = "puls_admin"
+OPERATOR = "/operator"
+OPERATOR_COOKIE = "puls_operator"
 ASSETS = Path(__file__).resolve().parents[1] / "frontend" / "admin"
 ZONE = timezone(timedelta(hours=5))
 HEADERS = {
@@ -138,7 +140,7 @@ def install(app, store, ttl):
         return hmac.digest(password.encode(), token.encode(), hashlib.sha256)
 
     def authorized(request):
-        token = request.cookies.get(COOKIE)
+        token = request.cookies.get(OPERATOR_COOKIE if request.url.path == OPERATOR else COOKIE)
         ledger = app.state.ledger
         if not password or not token or not ledger:
             return False
@@ -146,7 +148,7 @@ def install(app, store, ttl):
             return bool(db.execute("SELECT 1 FROM admin_tokens WHERE digest=? AND expires>?",
                                    (digest(token), time.time())).fetchone())
 
-    def authenticate(old, form):
+    def authenticate(old, form, destination):
         ledger = app.state.ledger
         if ledger is None:
             return Response(status_code=503, headers=HEADERS)
@@ -158,12 +160,13 @@ def install(app, store, ttl):
                 db.execute("DELETE FROM admin_tokens WHERE digest=?", (digest(old),))
                 response = redirect()
                 response.delete_cookie(COOKIE, path=BASE)
+                response.delete_cookie(OPERATOR_COOKIE, path=OPERATOR)
                 return response
             if db.execute("SELECT COUNT(*) FROM admin_errors").fetchone()[0] >= 8:
-                return redirect("#limit")
+                return RedirectResponse(destination + "#limit", status_code=303, headers=HEADERS)
             if not hmac.compare_digest(form.get("password", [""])[0].encode(), password.encode()):
                 db.execute("INSERT INTO admin_errors VALUES (?)", (now,))
-                return redirect("#error")
+                return RedirectResponse(destination + "#error", status_code=303, headers=HEADERS)
             db.execute("DELETE FROM admin_tokens WHERE digest=?", (digest(old),))
             token = secrets.token_urlsafe(32)
             db.execute("INSERT INTO admin_tokens VALUES (?,?)", (digest(token), now + 14400))
@@ -188,7 +191,7 @@ def install(app, store, ttl):
 
     @app.get(BASE + "/assets/{name}", include_in_schema=False)
     def asset(name: str, request: Request):
-        if not password or not (name == "style.css" or name in ("dashboard.js", "economy.js", "study.js", "study.css", "student.pdf") and authorized(request)):
+        if not password or not (name == "style.css" or name in ("dashboard.js", "economy.js", "study.js", "study.css", "student.pdf", "operator.js") and authorized(request)):
             return Response(status_code=404, headers=HEADERS)
         return FileResponse(ASSETS / name, headers=HEADERS)
 
@@ -204,12 +207,14 @@ def install(app, store, ttl):
                 return Response(status_code=413, headers=HEADERS)
             body.extend(part)
         form = parse_qs(body.decode(errors="replace"))
-        token = await run_in_threadpool(authenticate, request.cookies.get(COOKIE, ""), form)
+        destination = OPERATOR if request.query_params.get("next") == "operator" else BASE
+        token = await run_in_threadpool(authenticate, request.cookies.get(COOKIE, ""), form, destination)
         if isinstance(token, Response):
             return token
-        response = redirect()
-        response.set_cookie(COOKIE, token, max_age=14400, path=BASE, httponly=True, samesite="strict",
-                            secure=request.url.scheme == "https" or os.getenv("CAREER_ADMIN_SECURE") == "1")
+        response = RedirectResponse(destination, status_code=303, headers=HEADERS)
+        for name, path in ((COOKIE, BASE), (OPERATOR_COOKIE, OPERATOR)):
+            response.set_cookie(name, token, max_age=14400, path=path, httponly=True, samesite="strict",
+                                secure=request.url.scheme == "https" or os.getenv("CAREER_ADMIN_SECURE") == "1")
         return response
 
     @app.get(BASE + "/budget", include_in_schema=False)
@@ -270,3 +275,5 @@ def install(app, store, ttl):
         except (AttributeError, OSError, sqlite3.Error):
             return Response(status_code=503, headers=HEADERS)
         return JSONResponse(result, headers=HEADERS)
+
+    return authorized
