@@ -11,7 +11,7 @@ from time import perf_counter
 
 from . import budget
 from .metrics import count
-from .quick_replies import OPENING
+from .quick_replies import OPENING, STARTERS, choose
 from .context import compact, conflicts_with_preferences, search_text
 from .search_cache import normalized
 from .catalog import CatalogRecord, STEP_TYPES
@@ -277,18 +277,62 @@ def is_test_request(message):
     return False
 
 
+DIRECT_MAP = re.compile(
+    r"\b(?:без (?:лишних )?(?:уточнений|вопросов)|сразу (?:карту|план|варианты)|"
+    r"(?:дай(?:те)?|составь(?:те)?|покажи(?:те)?|предложи(?:те)?|подбери(?:те)?|"
+    r"порекомендуй(?:те)?|хочу(?: получить)?)\s+(?:\w+\s+){0,3}"
+    r"(?:карт[уы]|план|професси[ию]|роли|направлени[яе]|варианты|рекомендации))\b", re.I)
+UNCERTAIN = re.compile(r"\b(?:не знаю|не уверен[а]?|затрудняюсь|не могу выбрать|теряюсь)\b", re.I)
+DEFER_MAP = re.compile(
+    r"\b(?:не (?:хочу|давай|показывай|предлагай|составляй|нужна?) (?:пока )?"
+    r"(?:карт\w*|план\w*|рекомендаци\w*|вариант\w*)|сначала (?:спроси|задай)|"
+    r"без рекомендаций|не спеши)\b", re.I)
+
+
+def interview_focus(history, message, profile):
+    """Choose one missing detail, or allow the model to propose a map."""
+    if DEFER_MAP.search(message):
+        return "Что вы хотите уточнить, прежде чем выбирать направление?"
+    if DIRECT_MAP.search(message) or re.search(r"\b(?:сравни|сравните|предложи|подбери|порекомендуй)\b", message, re.I):
+        return ""
+    turns = [turn["user"] for turn in history] + [message]
+    details = set()
+    uncertain = False
+    for text in turns:
+        uncertain |= bool(UNCERTAIN.search(text)) or text in (STARTERS[0], STARTERS[3])
+        if choose(text) or is_test_request(text):
+            continue
+        words = " ".join(re.findall(r"\w+", normalized(text)))
+        if words and words not in {"да", "нет", "ок", "не знаю", "затрудняюсь", "дальше"}:
+            details.add(words)
+    practice = profile.get("experience") or profile.get("skills")
+    direction = profile.get("goal") or profile.get("interests")
+    if practice and direction and (len(details) >= 2 or profile.get("experience") or profile.get("goal")):
+        return ""
+    if len(details) >= (4 if uncertain else 3):
+        return ""
+    if not direction and len(details) <= 1:
+        return "Вам интереснее самостоятельно разбираться в задаче или обсуждать решение с другими?"
+    if not practice and len(details) <= 1:
+        return "Что вы уже пробовали делать в этой области на учёбе или в свободное время?"
+    if uncertain and len(details) >= 3:
+        return "Что вам сейчас важнее — глубже освоить знакомое занятие или попробовать новое?"
+    return "Какой результат вам хотелось бы получить — свой проект, стажировку или новый навык?"
+
+
 async def answer(model, catalog, history, message, profile, last_map=(), *, cache=None, scope=None,
                  searches=None, refinement=Refinement()):
     refining = bool(refinement.messages)
     test_request = is_test_request(message)
     if refining and refinement.repeated(message) and not test_request:
         return "insufficient_catalog", refinement.reason, []
-    explore = bool(
+    focus = "" if last_map or test_request else interview_focus(history, message, profile)
+    explore = bool(focus and (
         ((history and history[-1]["assistant"] == OPENING)
          or (not history and re.search(r"\b(мне нравится|увлекаюсь|не уверен[а]?|боюсь|теряюсь)\b", message, re.I)))
         and len(message.split()) <= 12
         and not re.search(r"предлож|подбер|покаж|порекомендуй|сразу|без вопросов|только", message, re.I)
-    )
+    ))
     mode = budget.mode()
     if mode in ("map", "economy", "local"):
         explore = False
@@ -378,10 +422,20 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
             for item in model_input[field]:
                 item["description"] = item["description"][:48 if mode == "economy" else 100]
     prompt = EXPLORE if explore else DECIDE
-    if mode in ("map", "economy"):
+    if focus:
+        prompt += ("\nНа этом ходу верни только clarify без гипотез. Адаптируй вопрос к последнему "
+                   "ответу студента, избегай повторов. Пример вопроса: " + focus)
+    elif mode in ("map", "economy") or not last_map:
         prompt += "\nЕсли есть подтверждённые совпадения, сразу составь карту. Ответь кратко."
 
+    def follow_up():
+        if focus and all(turn["assistant"] != focus for turn in history):
+            return focus
+        return next_question(history, message)
+
     def offline():
+        if focus:
+            return "clarify", next_question(history, message), []
         plan = matched_plan(message, candidates)
         if plan:
             rows, _ = resolve_hypotheses(plan, candidates, catalog, excluded)
@@ -398,7 +452,7 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
             decision = Decision.model_validate(await model.complete(prompt, model_input))
             break
         except budget.Blocked:
-            if (not attempt and not explore and budget.current.get()
+            if (not attempt and not focus and not explore and budget.current.get()
                     and budget.current.get().can_use_reserve and matched_plan(message, candidates)
                     and model_input["stage"] == "guide"):
                 model_input["stage"] = "map"
@@ -426,6 +480,9 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
 
     if model_input["stage"] == "map" and decision.status != "ready":
         return offline()
+    if focus and decision.status == "ready":
+        count("chat.early_map_prevented")
+        return "clarify", follow_up(), []
     if explore and decision.status != "clarify":
         return "clarify", next_question(history, message), []
     if decision.status == "insufficient_catalog":

@@ -16,7 +16,7 @@ def test_map_order_and_short_map():
     model.decision = dict(status="ready", message="", hypotheses=[first, second])
     with TestClient(create_app(model=model, catalog=demo)) as client:
         for extra in (False, True):
-            sid = client.post("/api/v1/chat", json={"message": "SQL"}).json()["session_id"]
+            sid = client.post("/api/v1/chat", json={"message": "Дай карту SQL"}).json()["session_id"]
             if extra:
                 first["steps"].append(second["steps"][0])
             r = client.post("/api/v1/chat", json={"message": "SQL Excel", "session_id": sid}).json()

@@ -40,7 +40,7 @@ def smoke():
         second = client.post(endpoint, json={"message": "Новая беседа"}).json()
         assert first["session_id"] != second["session_id"]
         assert not model.inputs[-1]["history"] and not model.inputs[-1]["profile"]
-        followup = {"session_id": first["session_id"], "message": "Хочу анализировать данные"}
+        followup = {"session_id": first["session_id"], "message": "Подбери роли для анализа данных"}
         model.decision = {"status": "ready", "message": "bad.example",
                           "hypotheses": [proposal("role-1", "item-1"), proposal("role-2", "item-2")]}
         ready = client.post(endpoint, json=followup).json()

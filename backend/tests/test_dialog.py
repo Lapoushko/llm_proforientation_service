@@ -12,10 +12,40 @@ def ready_model():
     return model
 
 
+def interview(messages):
+    with TestClient(create_app(model=ready_model(), catalog=demo)) as client:
+        sid = None
+        replies = []
+        for message in messages:
+            response = client.post(CHAT, json={"message": message, "session_id": sid}).json()
+            sid = response["session_id"]
+            replies.append(response)
+        return replies
+
+
+def test_short_interest_needs_three_details_even_if_model_rushes():
+    replies = interview(["Люблю SQL", "Спасибо", "SQL-запросы", "SQL-запросы!", "Отчёты для команды"])
+    assert [r["status"] for r in replies] == ["clarify"] * 4 + ["ready"]
+    assert all(not r["hypotheses"] and "checklist" not in r for r in replies[:-1])
+    assert len({r["message"] for r in replies[:-1]}) == 4
+
+
+def test_undecided_student_gets_an_extra_comparison():
+    replies = interview(["Я не знаю, кем хочу стать", "Таблицы", "Отчёты", "Графики", "Сравнение продаж"])
+    assert [r["status"] for r in replies] == ["clarify"] * 4 + ["ready"]
+
+
+def test_complete_profile_and_explicit_request_can_finish_early():
+    for text in ("Умею SQL, хочу стать аналитиком", "Составь карту по SQL без вопросов"):
+        assert interview([text])[0]["status"] == "ready"
+    assert interview(["Мне нравится математика", "Дай карту"])[-1]["status"] == "ready"
+    assert interview(["Умею SQL, хочу стать аналитиком. Пока не хочу карту"])[0]["status"] == "clarify"
+
+
 def test_previous_map_keeps_order_across_clarifications(monkeypatch):
     model = ready_model()
     with TestClient(create_app(model=model, catalog=demo)) as client:
-        sid = client.post(CHAT, json={"message": "SQL VBA"}).json()["session_id"]
+        sid = client.post(CHAT, json={"message": "Дай карту SQL VBA"}).json()["session_id"]
         model.decision = Model().decision
         original_search = demo.search_catalog
         monkeypatch.setattr(demo, "search_catalog", lambda *args: [])
@@ -64,11 +94,11 @@ def test_only_courses_restricts_search_and_rejects_stray_model_choice(monkeypatc
 
     monkeypatch.setattr(demo, "search_catalog", unfiltered)
     with TestClient(create_app(model=model, catalog=demo)) as client:
-        result = client.post(CHAT, json={"message": "Только курсы"}).json()
+        result = client.post(CHAT, json={"message": "Дай карту. Только курсы"}).json()
         assert calls[-1] == ["course"]
         assert [x["type"] for x in model.inputs[-1]["materials"]] == ["course"]
         assert result["status"] == "clarify"
-        assert client.post(CHAT, json={"message": "Только статьи и курсы"}).json()["status"] == "ready"
+        assert client.post(CHAT, json={"message": "Дай карту. Только статьи и курсы"}).json()["status"] == "ready"
         assert set(calls[-1]) == {"course", "article"}
         client.post(CHAT, json={"message": "Хочу только стать аналитиком"})
         assert "course" in calls[-1]
@@ -82,12 +112,12 @@ def test_blank_steps_are_removed_before_ready():
     step = role["steps"][0]
     role["steps"].insert(0, dict(step, why=" "))
     with TestClient(create_app(model=model, catalog=demo)) as client:
-        result = client.post(CHAT, json={"message": "SQL"}).json()
+        result = client.post(CHAT, json={"message": "Дай карту SQL"}).json()
         h = result["hypotheses"][0]
         assert h["reason"].strip() and h["skill_gaps"] == ["SQL"]
         assert len(h["steps"]) == 1 and h["steps"][0]["why"].strip()
         step["skill"] = " "
-        result = client.post(CHAT, json={"message": "SQL"}).json()
+        result = client.post(CHAT, json={"message": "Дай карту SQL"}).json()
         assert result["status"] == "clarify" and not result["hypotheses"]
 
 
@@ -167,7 +197,7 @@ def test_missing_then_refine_without_repeating_stale_search(monkeypatch):
             result = client.post(CHAT, json={**session, "message": reply}).json()
             assert result["message"] != first["message"]
         assert len(calls) == 2 and not model.inputs
-        detail = "Мне интересны отчёты SQL и VBA"
+        detail = "Мне интересны отчёты SQL и VBA. Дай карту"
         result = client.post(CHAT, json={**session, "message": detail}).json()
         assert result["status"] == "ready" and result["session_id"] == first["session_id"]
         assert calls[2:] == [detail, detail]
@@ -257,12 +287,12 @@ def test_exclusions_survive_followups_and_can_be_reversed(monkeypatch):
     role = demo.ITEMS["role-2"].model_copy(update={"title": "Стажер Python"})
     monkeypatch.setitem(demo.ITEMS, "role-2", role)
     with TestClient(create_app(model=ready_model(), catalog=demo)) as client:
-        first = client.post(CHAT, json={"message": "Не люблю программирование, нравятся переговоры"}).json()
+        first = client.post(CHAT, json={"message": "Не люблю программирование, нравятся переговоры. Дай карту"}).json()
         assert not first["hypotheses"]
         def send(message):
             return client.post(CHAT, json={"message": message, "session_id": first["session_id"]}).json()
         assert not send("Знаю Python, подбери роли")["hypotheses"]
-        assert send("Я передумал, хочу программировать на Python")["status"] == "ready"
+        assert send("Я передумал, хочу программировать на Python. Дай карту")["status"] == "ready"
         assert not send("Подбери варианты без SQL")["hypotheses"]
 
 
@@ -288,11 +318,11 @@ def test_shared_step_reserved_for_role_without_alternatives():
     first, second = model.decision["hypotheses"]
     first["steps"].insert(0, dict(second["steps"][0], skill="VBA"))
     with TestClient(create_app(model=model, catalog=demo)) as client:
-        result = client.post(CHAT, json={"message": "SQL и VBA"}).json()
+        result = client.post(CHAT, json={"message": "Дай карту SQL и VBA"}).json()
         assert [[s["item"]["id"] for s in h["steps"]] for h in result["hypotheses"]] == [
             ["item-1"], ["item-2"]]
         first["steps"] = [second["steps"][0]]
-        result = client.post(CHAT, json={"message": "SQL и VBA"}).json()
+        result = client.post(CHAT, json={"message": "Дай карту SQL и VBA"}).json()
         assert result["status"] == "clarify" and not result["hypotheses"]
 
 
@@ -310,7 +340,7 @@ def test_review_compares_claims_and_materials_to_student_evidence():
 
     model.complete = review
     with TestClient(create_app(model=model, catalog=demo)) as client:
-        result = client.post(CHAT, json={"message": "Люблю SQL и VBA, user@example.org"}).json()
+        result = client.post(CHAT, json={"message": "Дай карту. Люблю SQL и VBA, user@example.org"}).json()
         assert result["status"] == "clarify" and not result["hypotheses"]
     assert len(reviews) == 1
     assert "user@example.org" not in str(reviews)
@@ -329,7 +359,7 @@ def test_useful_detail_can_finish_before_second_question():
         first = client.post(CHAT, json={"message": "Хочу подобрать профессию"}).json()
         assert first["status"] == "clarify"
         model.decision = valid
-        ready = client.post(CHAT, json={"message": "Мне интересны SQL и VBA",
+        ready = client.post(CHAT, json={"message": "Мне интересны SQL и VBA. Умею строить отчёты",
                                         "session_id": first["session_id"]}).json()
         assert ready["status"] == "ready" and len(ready["hypotheses"]) == 2
         model.decision = dict(status="insufficient_catalog", message="", hypotheses=[])

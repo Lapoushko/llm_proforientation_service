@@ -156,7 +156,7 @@ def test_map_and_profile_survive_local_turns(db, monkeypatch):
     model.decision = dict(status="ready", message="", hypotheses=[
         proposal("role-1", "item-1"), proposal("role-2", "item-2")])
     with TestClient(create_app(model=model, catalog=demo)) as client:
-        first = post(client, "Люблю SQL и VBA")
+        first = post(client, "Дай карту. Люблю SQL и VBA")
         sid = first["session_id"]
         before, = rows(db)
         assert before["first_map_at"] and first["status"] == "ready"
