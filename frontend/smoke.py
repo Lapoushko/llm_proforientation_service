@@ -11,6 +11,54 @@ responses = contract["paths"]["/api/v1/chat"]["post"]["responses"]
 def example(status, name):
     return responses[str(status)]["content"]["application/json"]["examples"][name]["value"]
 
+def check_resume(browser, url):
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    page = browser.new_page(viewport={"width":390,"height":840})
+    page.set_default_timeout(12000)
+    posts = []
+    def capture(route):
+        posts.append(route.request.post_data_json)
+        route.continue_()
+    page.route("**/chat", capture)
+    page.goto(url)
+    page.click("#adult")
+    page.fill("textarea", "Мой вопрос")
+    source = browser.new_page()
+    source.set_content("<p>SQL Excel</p>")
+    pdf = source.pdf()
+    source.close()
+    doc = BytesIO()
+    with ZipFile(doc, "w") as archive:
+        archive.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>SQL Excel</w:t></w:r></w:p></w:document>')
+    for name, data in [("bad.pdf", b"broken"), ("cv.pdf", pdf), ("cv.docx", doc.getvalue()),
+                       ("cv.txt", b"SQL Excel test@example.org +79991234567")]:
+        with page.expect_file_chooser() as picker:
+            page.click(".clip")
+        picker.value.set_files({"name":name, "mimeType":"application/octet-stream", "buffer":data})
+        if name == "bad.pdf":
+            page.wait_for_selector(".resume [role=alert]")
+        else:
+            field = page.locator(".resume textarea")
+            assert field.input_value().strip() == "SQL Excel"
+        assert not posts
+        if name == "cv.txt":
+            field.fill("а"*4001)
+            assert page.is_disabled(".resume .primary")
+            field.fill("Анализ данных в Excel")
+            page.click(".resume .primary")
+            assert not posts
+            page.press("form textarea", "Enter")
+            page.wait_for_function("() => document.querySelector('form textarea').value === ''")
+            assert len(posts)==1 and posts[0]["message"].startswith("Мой вопрос")
+            assert posts[0]["message"].endswith("Анализ данных в Excel")
+        else:
+            page.click(".resume button:last-child")
+            assert page.input_value("form textarea") == "Мой вопрос"
+    page.close()
+
+
 server = subprocess.Popen(["node", "node_modules/vite/bin/vite.js", "--mode", "mock", "--host", "127.0.0.1", "--port", "5187", "--strictPort"], cwd=root)
 try:
     with sync_playwright() as pw:
@@ -91,6 +139,7 @@ try:
         field.fill("")
         assert field.bounding_box()["height"] == initial
         page.screenshot(path="start.png", full_page=True)
+        check_resume(browser, page.url)
         unsupported = browser.new_page()
         unsupported.add_init_script("window.SpeechRecognition = window.webkitSpeechRecognition = undefined")
         unsupported.goto(page.url)
