@@ -152,7 +152,10 @@ def test_invalid_generation_can_only_recover_explicit_matches():
         result = client.post(CHAT, json={"message": "Предложи роли по SQL и VBA"}).json()
         assert result["status"] == "ready"
         assert [h["steps"][0]["skill"] for h in result["hypotheses"]] == ["SQL", "VBA"]
-        assert client.post(CHAT, json={"message": "Предложи SQL без VBA"}).status_code == 503
+        reply = client.post(CHAT, json={"message": "Предложи SQL без VBA"}).json()
+        assert reply["status"] == "clarify" and not reply["hypotheses"]
+        resume = client.post(CHAT, json={"message": "Подбери карьерные направления по моему резюме. SQL"}).json()
+        assert resume["status"] == "clarify" and resume["message"]
 
 
 def test_exploration_fallback_reflects_activity():

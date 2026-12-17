@@ -352,7 +352,10 @@ footer .cancel-voice{margin-right:auto;flex-shrink:1}
 .operator-rating button[aria-label]:hover{background:var(--blue);color:white}
 footer .clip{background:#dce4ef;color:#394c67;padding:0}
 footer .clip:hover{background:#c9dcf9;color:#0043bd}
-dialog.resume{padding:24px}
-.resume p,.resume button,.resume textarea{margin-top:12px}
-.resume textarea{height:30dvh;padding:12px;border:1px solid #879bb7;border-radius:12px}
-.resume button{width:100%}
+.file-card{display:flex;align-items:center;gap:12px;width:fit-content;max-width:100%;padding:10px 12px;border-radius:14px;background:#edf4ff;color:#203960;text-align:left}
+.file-card svg{width:30px;flex:none;color:#0058ce}
+.file-card>span{min-width:0}
+.file-card bdi{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.file-card small,.file-note{display:block;font-size:13px;line-height:1.4;color:#425570}
+.file-note{margin:8px 0}
+.file-card button{padding:0;width:36px;height:36px;flex:none;border-radius:50%;background:white;color:#243b5a;font-size:22px}

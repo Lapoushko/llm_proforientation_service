@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
-import {createPortal} from 'react-dom'
+
 import {healthReference} from './privacy'
 
 import {extract,formats} from './resumeReader'
@@ -19,59 +19,62 @@ function shorten(value:string,limit:number) {
 }
 const contact = /[^\s@]{1,128}@[^\s@]+|(?:\+?\d[\s().-]*){10,}|https?:\/\/\S+|@\w+/gi
 
-function Preview({file,draft,close,add}:{file:File,draft:string,close:()=>void,add:(value:string)=>void}) {
-  const ref = useRef<HTMLDialogElement>(null)
-  const [value,setValue] = useState('')
-  const [error,setError] = useState('')
-  const [loading,setLoading] = useState(true)
-  const [status,setStatus] = useState('Читаем файл…')
-  const [original,setOriginal] = useState('')
+const prompt='Подбери карьерные направления по моему резюме. Если данных мало, задай вопрос.'
+type Attachment={name:string,body?:string,error?:string,status:string}
+
+export function useResume(draft:string) {
+  const [file,setFile]=useState<File>()
+  const [item,setItem]=useState<Attachment>()
+  function attach(next?:File) {
+    setFile(next)
+    setItem(next ? {name:next.name,status:'Читаем файл…'} : undefined)
+  }
   useEffect(()=>{
+    if (!file) return
     const controller=new AbortController()
-    ref.current?.showModal()
-    let active = true
-    extract(file,controller.signal,setStatus).then(raw=>{
-      if (!active) return
-      if (raw.length>100000) {setError("Слишком много текста. Выберите сокращённое резюме.");return}
-      const text = raw.replace(contact,' ').replace(/[ \t]+/g,' ').replace(/\n\s*\n/g,'\n').trim()
-      if (!/\p{L}/u.test(text) || text.includes('\0')) {
-        setError('Не найден текст. Попробуйте более чёткий скан или вставьте текст вручную.')
-      } else if (text.length>50000) setError('Слишком много текста. Выберите сокращённое резюме.')
-      else setValue(text)
-    }).catch(e=>{
-      if (active) setError(/^(Размер файла|Выберите )/.test(e.message) ? e.message :
-        'Не удалось прочитать файл. Проверьте формат и пароль или вставьте текст вручную.')
-    }).finally(()=>{if(active)setLoading(false)})
-    return ()=>{active=false;controller.abort()}
+    const {signal}=controller
+    const update=(fields:Partial<Attachment>)=>{
+      if (!signal.aborted) setItem(prev=>prev && {...prev,...fields})
+    }
+    extract(file,signal,status=>update({status})).then(raw=>{
+      if (signal.aborted) return
+      if (raw.length>100000 || /-----BEGIN [\w ]*PRIVATE KEY-----/.test(raw))
+        return update({error:'Выберите другой документ без секретных данных.'})
+      const body=raw.replace(contact,' ').replace(/[ \t]+/g,' ').replace(/\n\s*\n/g,'\n').trim()
+      if (!/\p{L}/u.test(body) || body.includes('\0')) return update({error:'Нет читаемого текста.'})
+      if (body.length>50000) return update({error:'Выберите документ до 50 000 символов.'})
+      if (healthReference(body)) return update({error:'Удалите сведения о здоровье из документа.'})
+      update({body,status:professional.test(body)?'Готово':'Проверьте, что файл содержит резюме'})
+    }).catch(e=>update({error:/^(Размер файла|Выберите )/.test(e?.message)?e.message:'Не удалось прочитать файл. Проверьте формат и пароль.'}))
+    return ()=>controller.abort()
   },[file])
-  const message = [draft.trim(),'Подбери карьерные направления по моему резюме. Если данных мало, задай вопрос.',value.trim()].filter(Boolean).join('\n\n')
-  const excess = message.length-4000
-  return createPortal(<dialog className="resume" ref={ref} onCancel={close} aria-label="Резюме">
-    <h2>Резюме и портфолио</h2>
-    {loading ? <p role="status">{status}</p> : error ? <p role="alert">{error}</p> : <>
-      <p>Файл остаётся на устройстве. После отправки сообщения ИИ получит текст. Удалите ФИО, контакты, адрес и сведения о здоровье. Проверьте распознавание и личные данные, включая скрытые листы таблиц.</p>
-      {!professional.test(value) && <p role="status">Не удалось определить опыт или навыки. Проверьте документ и добавьте описание своих задач.</p>}
-      <textarea aria-label="Текст резюме" value={value} onChange={e=>setValue(e.target.value)}/>
-      <p role="status">{excess>0 ? 'Сократите текст на '+excess+' симв.' : 'С учётом черновика и запроса — '+message.length+' из 4000'}</p>
-      {excess>0 && value.length-excess>100 && <button onClick={()=>{
-        setOriginal(original || value)
-        setValue(shorten(value,value.length-excess))
-      }}>Отобрать фрагменты об опыте и навыках</button>}
-      {original && <button onClick={()=>{setValue(original);setOriginal('')}}>Вернуть полный текст</button>}
-      {healthReference(value) && <p role="alert">Удалите сведения о здоровье.</p>}
-      <button className="primary" disabled={!value.trim() || excess>0 || healthReference(value)}
-        onClick={()=>{add(message);close()}}>Добавить в сообщение</button>
-    </>}
-    <button onClick={close}>Отмена</button>
-  </dialog>,document.body)
+  const prefix=[draft.trim(),prompt].filter(Boolean).join('\n\n')+'\n\n'
+  const limit=4000-prefix.length
+  const body=item?.body??''
+  const short=body.length>limit
+  const blocked=!!item && (!body || limit<Math.min(150,body.length))
+  const message=blocked?'':prefix+(short?shorten(body,limit):body)
+  const status=item?.error || (!body?item?.status:blocked?'Сократите сообщение':
+    short?'Отправим выбранные фрагменты до лимита чата':item?.status)
+  return {item,attach,blocked,message,status}
 }
 
-export function Resume({disabled,draft,add}:{disabled:boolean,draft:string,add:(value:string)=>void}) {
-  const picker = useRef<HTMLInputElement>(null)
-  const [file,setFile] = useState<File>()
+export function FileCard({name,status,remove}:{name:string,status?:string,remove?:()=>void}) {
+  return <span className="file-card">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM14 2v6h5M8 13h7M8 17h5"/>
+    </svg>
+    <span><bdi title={name}>{name}</bdi>{status && <small role="status">{status}</small>}</span>
+    {remove && <button type="button" aria-label="Удалить файл" onClick={remove}>×</button>}
+  </span>
+}
+
+export function Resume({disabled,attach}:{disabled:boolean,attach:(file:File)=>void}) {
+  const picker=useRef<HTMLInputElement>(null)
   return <>
     <input hidden ref={picker} type="file" accept={formats} onChange={e=>{
-      setFile(e.target.files?.[0])
+      const file=e.target.files?.[0]
+      if (file) attach(file)
       e.target.value=''
     }}/>
     <button type="button" className="clip" title="Добавить резюме · PDF, DOC, DOCX, XLSX, PPTX, CSV, TXT, PNG, JPG до 10 МБ"
@@ -80,6 +83,5 @@ export function Resume({disabled,draft,add}:{disabled:boolean,draft:string,add:(
         <path d="M21 11 12 20a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8L15 6"/>
       </svg>
     </button>
-    {file && <Preview file={file} draft={draft} close={()=>setFile(undefined)} add={add}/>}
   </>
 }

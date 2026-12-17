@@ -1,4 +1,4 @@
-import {Resume} from './Resume'
+import {Resume, FileCard, useResume} from './Resume'
 import {ApplicantResources, InternshipLink} from './ApplicantResources'
 import {createPortal} from 'react-dom'
 import {EmailResults} from './EmailResults'
@@ -343,8 +343,9 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
     ? (minor ? 'Какие предметы или занятия тебе нравятся? Что тебе важно при выборе учёбы?' : 'Какие предметы вам нравятся? Что важно при выборе направления учёбы?')
     : (minor ? 'Какое задание или проект тебе понравился? Чему хочешь научиться?' : 'Какие учебные проекты вам понравились? Что для вас важно в будущей работе?')}
     : minor ? {text:'Что тебе нравится делать? Расскажи об одном занятии.',mine:false} : greeting
-  const [messages,setMessages] = useState([first])
+  const [messages,setMessages] = useState<{mine:boolean,text:string,fileName?:string}[]>([first])
   const [text,setText] = useState('')
+  const resume=useResume(text)
   const [overflow,setOverflow] = useState(false)
   const voice = useVoice(words => {
     const field = input.current
@@ -420,7 +421,9 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
 
   async function send(starter?:number, callOperator=false) {
     if (starter && (text || session || messages.length!==1)) return
-    const message = callOperator ? 'Вызвать оператора' : starter ? starters[starter-1] : text.trim()
+    const attachment = !callOperator && !operator.state ? resume.item : undefined
+    if (attachment && (resume.blocked || starter)) return
+    const message = attachment ? resume.message : callOperator ? 'Вызвать оператора' : starter ? starters[starter-1] : text.trim()
     if (!message || operator.working || lock.current || voice.blocked || expired) return
     voice.clear()
     setOverflow(false)
@@ -437,12 +440,14 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
         if (await operator.act('send',message)) setText('')
         return
       }
+      const mine = {mine:true,text:attachment ? text.trim() : message,fileName:attachment?.name}
       const reply = await chat(message, session, demo, starter)
       if (reply.operator_ticket) {
         setSession(reply.session_id)
         operator.join(reply.operator_ticket)
         setNoMatch(false)
-        setMessages(prev=>[...prev,{mine:true,text:message},{mine:false,text:'Пульс\n'+reply.message}])
+        setMessages(prev=>[...prev,mine,{mine:false,text:'Пульс\n'+reply.message}])
+        if (attachment) resume.attach()
         if (!callOperator) setText('')
         return
       }
@@ -457,7 +462,8 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
       setNoMatch(reply.status==='insufficient_catalog')
       if (/(?:^|[^\p{L}])тест(?:ы|а|ов|ах|ам|ами|е|ом|у)?(?!\p{L})/iu.test(message)) setAskedAboutTest(true)
       setSession(reply.session_id)
-      setMessages(prev => [...prev, {text:message,mine:true},
+      if (attachment) resume.attach()
+      setMessages(prev => [...prev, mine,
         {text:(minor ? (reply.status === 'clarify' ? 'Вопрос' : 'Пульс') : labels[reply.status]) + '\n' +
           (minor ? simpleReply(reply.status,reply.message) : reply.message),mine:false}])
       if (reply.status!=='clarify') {
@@ -506,6 +512,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
         </div>
         <div id="log" ref={log} role="log" tabIndex={0} aria-label="История беседы">{messages.map((m,i) =>
           <p key={i} className={m.mine ? 'mine' : ''}>
+            {m.fileName && <FileCard name={m.fileName}/>}
             {!m.mine && <strong>{i ? m.text.split('\n')[0] : 'Пульс'}</strong>}
             {m.mine || !i ? m.text : m.text.slice(m.text.indexOf('\n')+1)}</p>)}</div>
         {!expired && !minor && analytics && operator.feedback && <div className="operator-rating" role="group" aria-label="Оценка оператора">
@@ -532,7 +539,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
         </div>}
         {!expired && noMatch && !askedAboutTest && <div className="suggestion">
           <p>Можно уточнить интересы или спросить, есть ли в каталоге дополнительный тест.</p>
-          <button type="button" disabled={busy || voice.blocked || !!text} onClick={()=>{
+          <button type="button" disabled={busy || voice.blocked || !!text || !!resume.item} onClick={()=>{
             setText('Есть ли в каталоге тест, который поможет уточнить мои интересы?')
             input.current?.focus()
           }}>Спросить о тесте · в черновик</button>
@@ -547,8 +554,12 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
           'Не указывайте имя, контакты и сведения о здоровье. При диктовке браузер может передавать звук сервису распознавания.'}</p>
         {!minor && <AnalyticsChoice enabled={analytics} change={change}/>}
         <form onSubmit={e => {e.preventDefault(); send()}}>
+          {resume.item && !operator.state && <>
+            <FileCard name={resume.item.name} status={resume.status} remove={busy?undefined:()=>resume.attach()}/>
+            <small className="file-note">В чат попадёт текст документа. Прикрепляйте резюме без личных данных.</small>
+          </>}
           <textarea ref={input} value={text} disabled={busy} onChange={e => {setOverflow(false);setText(e.target.value)}}
-            aria-label="Сообщение" aria-describedby="privacy" placeholder={minor ? 'Напиши ответ' : 'Напишите сообщение'} required maxLength={4000}
+            aria-label="Сообщение" aria-describedby="privacy" placeholder={minor ? 'Напиши ответ' : 'Напишите сообщение'} required={!resume.item || !!operator.state} maxLength={4000}
             onKeyDown={e => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
@@ -579,7 +590,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
             </>}
           </div>}
           <footer>
-            {!operator.state && <Resume disabled={busy || expired || voice.blocked || operator.working} draft={text} add={value=>{setText(value);setOverflow(false);input.current?.focus()}}/>}
+            {!operator.state && <Resume disabled={busy || expired || voice.blocked || operator.working} attach={resume.attach}/>}
             {!minor && voice.listening && <button type="button" className="cancel-voice" onClick={cancelVoice}>Отменить</button>}
             {!minor && server.state === 'idle' && <button type="button" className="mic" disabled={busy || expired}
               aria-pressed={voice.listening} aria-label={voice.listening ? 'Остановить запись' : 'Голосовой ввод'}
@@ -589,7 +600,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
                   <><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></>}
               </svg>
             </button>}
-            <button disabled={busy || operator.working || expired || voice.blocked || !text.trim()} className="primary"
+            <button disabled={busy || operator.working || expired || voice.blocked || (resume.item && !operator.state ? resume.blocked : !text.trim())} className="primary"
               aria-busy={busy} aria-label={busy ? 'Ждём ответ' : 'Отправить'}>
               {!busy && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>}
             </button>
@@ -597,10 +608,10 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
         </form>
         {!session && messages.length===1 && !expired && <div className="starters" role="group" aria-label="Начать с вопроса">
           {starters.map((question,i)=><button key={question} type="button"
-            disabled={busy || voice.blocked || !!text} onClick={()=>send(i+1)}>{question}</button>)}
+            disabled={busy || voice.blocked || !!text || !!resume.item} onClick={()=>send(i+1)}>{question}</button>)}
         </div>}
         <p id="status" role="status">{busy ? 'Ждём ответ…' : error &&
-          <>{error.message} {text ? 'Сообщение сохранено.' : 'Попробуйте снова.'}</>}</p>
+          <>{error.message} {resume.item && !operator.state ? 'Файл сохранён в черновике.' : text ? 'Сообщение сохранено.' : 'Попробуйте снова.'}</>}</p>
         {renew ? <div className="access">
           <h2>Согласие представителя на новую беседу</h2>
           <Consent accept={reset} decline={()=>{setRenew(false);input.current?.focus()}}/>

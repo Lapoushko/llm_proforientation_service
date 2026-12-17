@@ -9,22 +9,31 @@ def check_formats(browser, url):
     page = browser.new_page()
     page.set_default_timeout(30000)
     posts = []
-    page.on("request", lambda r: posts.append(r.url) if r.url.endswith("/chat") else None)
+    def fail(route):
+        posts.append(route.request.post_data_json["message"])
+        route.fulfill(status=503, json={"error":{"code":"provider_unavailable","message":"Ошибка"}})
+    page.route("**/chat", fail)
     page.goto(url)
     page.click("#adult")
 
     def read(ext, data):
+        before = len(posts)
         page.locator(".clip").click()
         page.locator("input[type=file]").set_input_files({
             "name": "cv."+ext, "mimeType": "application/octet-stream", "buffer": data})
-        page.wait_for_selector(".resume textarea, .resume [role=alert]")
-        assert not page.locator(".resume [role=alert]").count(), (ext, page.inner_text(".resume"))
-        return page.input_value(".resume textarea")
+        page.wait_for_selector("footer .primary:enabled")
+        assert len(posts)==before and not page.input_value("form textarea")
+        with page.expect_response("**/chat"):
+            page.click("footer .primary")
+        page.wait_for_selector("#status:has-text('Файл сохранён')")
+        page.wait_for_selector("footer .primary:enabled")
+        assert page.inner_text(".file-card bdi") == "cv."+ext
+        return posts[-1]
 
     def verify(ext, data):
         value = read(ext, data)
-        assert "Excel" in value, (ext, value[:80])
-        page.click(".resume button:last-child")
+        assert "Excel" in value and "cv."+ext not in value, (ext, value[:80])
+        page.click(".file-card button")
 
     for ext, files in [
         ("xlsx", {"xl/sharedStrings.xml": "<sst><si><t>Excel</t></si></sst>",
@@ -54,11 +63,10 @@ def check_formats(browser, url):
     verify("pdf", source.pdf())
     source.close()
     original = read("txt", b"Project Excel\n"*500)
-    page.get_by_text("Отобрать фрагменты").click()
-    assert page.is_enabled(".resume .primary")
-    page.get_by_text("Вернуть полный текст").click()
-    assert page.input_value(".resume textarea") == original
-    assert not posts
+    assert len(original)<=4000 and "Excel" in original
+    with page.expect_response("**/chat"):
+        page.click("footer .primary")
+    assert posts[-1]==original
     page.close()
 
 

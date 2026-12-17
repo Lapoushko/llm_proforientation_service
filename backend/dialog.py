@@ -473,12 +473,12 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
             if explore:
                 return "clarify", next_question(history, message), []
             if attempt:
-                if re.search(r"предлож|подбер|порекомендуй", message, re.I):
+                count("llm.fallback")
+                if not focus and re.search(r"предлож|подбер|порекомендуй", message, re.I):
                     decision = matched_plan(message, candidates, role_materials)
                     if decision:
-                        count("llm.fallback")
                         break
-                raise ProviderUnavailable("Invalid GigaChat decision") from None
+                return "clarify", follow_up(), []
             event("chat.retry", logging.WARNING, retry="invalid_decision")
             prompt += (
                 "\nИсправь формат. Верни один JSON без Markdown, обязательно с полями "

@@ -67,8 +67,8 @@ def test_invalid_model_output_is_not_returned(decision):
     model = Model()
     model.decision = decision
     with TestClient(create_app(model=model, catalog=demo)) as client:
-        result = check(client.post(CHAT, json={"message": "SQL"}), 503)
-        assert result["error"]["code"] == "provider_unavailable"
+        result = check(client.post(CHAT, json={"message": "SQL"}), 200)
+        assert result["status"] == "clarify" and not result["hypotheses"]
         assert len(model.inputs) == 2
 
 
