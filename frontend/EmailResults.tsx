@@ -64,7 +64,7 @@ export function EmailResults({roles,session}:{roles:Hypothesis[],session:string}
     }}>
       <form autoComplete="off" onSubmit={e=>{e.preventDefault();void send()}}>
         <h3 id="email-title">Карта развития на почту</h3>
-        <p>Отправим все направления и шаги на указанный адрес через Yandex Cloud Postbox. История чата и файлы в письмо не войдут.</p>
+        <p>Отправим все направления и шаги на указанный адрес. История чата и файлы в письмо не войдут.</p>
         <label>Электронная почта
           <input disabled={sending || sent} ref={address} type="email" placeholder="name@example.com" required maxLength={254} autoComplete="off" onChange={()=>setStatus('')}/>
         </label>

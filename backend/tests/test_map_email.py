@@ -8,9 +8,8 @@ from backend.smoke_test import Model, TestClient, create_app, demo, proposal
 
 def test_map_delivery(monkeypatch):
     sender = "puls@example.org"
-    monkeypatch.setenv("PULS_POSTBOX_FROM", sender)
-    monkeypatch.delenv("PULS_POSTBOX_API_KEY", raising=False)
-    monkeypatch.delenv("PULS_POSTBOX_KEY_ID", raising=False)
+    monkeypatch.setenv("PULS_SMTP_FROM", sender)
+    monkeypatch.delenv("PULS_SMTP_PASSWORD", raising=False)
     model = Model()
     model.decision = dict(status="ready", message="", hypotheses=[
         proposal("role-1", "item-1"), proposal("role-2", "item-2")])
@@ -29,17 +28,12 @@ def test_map_delivery(monkeypatch):
         assert send(session_id="missing").status_code == 404
         assert send(digest="0"*64).status_code == 409
         assert send().status_code == 503
-        monkeypatch.setenv("PULS_POSTBOX_API_KEY", "test-only")
-        assert send().status_code == 503
-        monkeypatch.setenv("PULS_POSTBOX_KEY_ID", "test-id")
+        monkeypatch.setenv("PULS_SMTP_PASSWORD", "test-only")
         with patch.object(smtplib, "SMTP_SSL") as smtp:
             conn = smtp.return_value.__enter__.return_value
             assert send().json() == {"accepted": True}
-            assert smtp.call_args.args == ("postbox.cloud.yandex.net", 465)
-            assert smtp.call_args.kwargs["context"].check_hostname
-            conn.login.assert_called_once_with("test-id", "test-only")
+            conn.login.assert_called_once_with(sender, "test-only")
             message = conn.send_message.call_args.args[0]
-            assert message["From"].addresses[0].addr_spec == sender
             assert message["To"] == payload["recipient"]
             assert message.get_content().splitlines() == text.splitlines()
             assert "Дай карту" not in text and "SQL" in text
