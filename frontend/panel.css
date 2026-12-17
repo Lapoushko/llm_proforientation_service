@@ -1,6 +1,4 @@
 main[data-panel] #log{max-height:clamp(240px,44vh,540px)}
-main[data-panel] .jump{display:none}
-main[data-panel=closed] .jump{display:block}
 main[data-panel=closed] .chat{width:min(100%,720px);margin:auto}
 .panel[hidden],main[data-panel] [hidden]{display:none}
 .panel{padding:24px;border:1px solid #dfe7f5;border-radius:26px;box-shadow:0 10px 40px #1939640c;background:white}
@@ -66,7 +64,6 @@ main[data-panel=full] .panel{width:100%;margin:0;padding:clamp(18px,4vw,48px) ma
 main[data-panel=full] #map{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}
 main[data-panel=full] :is(#pane-1,#pane-2){max-width:760px;margin:auto}
 @media(max-width:850px){
-  main[data-panel] .jump{display:block;margin-bottom:8px}
   .panel{padding:16px}
 }
 @container (max-width:440px){
@@ -101,3 +98,41 @@ main[data-panel=full] :is(#pane-1,#pane-2){max-width:760px;margin:auto}
 .email-dialog .letter-preview:focus{outline:2px solid var(--blue)}
 .email-dialog .compose{background:var(--blue);color:white;padding:12px}
 .email-actions{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+
+.chat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.chat-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 10px 16px;
+  border-radius: 12px;
+}
+.chat-actions .jump {
+  flex: 7 1 0;
+  justify-content: space-between;
+  background: linear-gradient(105deg, #004fe0, #7620dd);
+  color: white;
+}
+.chat-actions .quick-pdf {
+  flex: 3 1 0;
+  min-width: max-content;
+  background: #e2edff;
+  color: #003d99;
+}
+.chat-actions svg { width: 22px; height: 22px; flex: none; stroke: currentColor; }
+.chat-actions button:enabled:hover { filter: brightness(.93); }
+.chat-actions [role=status] { flex-basis: 100%; }
+@media (min-width:851px) {
+  main[data-panel=split] .chat-actions .jump { display: none; }
+}
+@media (max-width:680px) {
+  .chat-actions { flex-direction: column; gap: 8px; }
+  .chat-actions button { flex: auto; min-width: 0; padding: 10px; }
+}
