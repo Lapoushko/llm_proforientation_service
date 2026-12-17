@@ -47,12 +47,12 @@ try:
         brand = page.locator(".brand")
         original_logo = brand.screenshot()
         title_size = text_size(".career-title")
-        guide_size = text_size(".student-guide")
+        hint_size = text_size(".hint")
         large_text = page.get_by_text("Крупный текст", exact=True)
         large_text.click()
         assert brand.screenshot() == original_logo
         assert text_size(".career-title") >= title_size
-        assert text_size(".student-guide") > guide_size
+        assert text_size(".hint") > hint_size
         large_text.click()
         page.set_viewport_size({"width":1280,"height":850})
         tracks = page.locator(".track")

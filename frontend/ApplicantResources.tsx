@@ -1,3 +1,4 @@
+import {hhKeywords, hhSearch} from './hh'
 import type {ReactNode} from 'react'
 
 const icons = {
@@ -35,9 +36,8 @@ export function ApplicantResources() {
 }
 
 export function InternshipLink({title}: {title: string}) {
-  const subject = title.trim().replace(/^стаж[её]р[\s:–—-]+/i, '').trim()
-  const query = new URLSearchParams({text: subject, label: 'internship'})
-  return <ResourceLink icon="work" url={'https://hh.ru/search/vacancy?' + query}>
-    Стажировки по {subject} на hh.ru
+  const subject = hhKeywords(title)
+  return <ResourceLink icon="work" url={hhSearch(title, true)}>
+    {subject ? 'Стажировки по ' + subject + ' на hh.ru' : 'Стажировки на hh.ru'}
   </ResourceLink>
 }

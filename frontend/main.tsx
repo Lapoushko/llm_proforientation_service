@@ -1,3 +1,4 @@
+import {Guide, GuideSettings} from './Guide'
 import {OrbitPlan} from './OrbitPlan'
 import {ApplicantResources, InternshipLink} from './ApplicantResources'
 import {createPortal} from 'react-dom'
@@ -14,7 +15,7 @@ import './style.css'
 import './nextStep.css'
 import './panel.css'
 import {Gift, matchTheme, savedTheme, themes} from './Gift'
-import {CareerTitle, Access, StudentGuide, type Stage, Consent, AnalyticsChoice, simpleReply} from './Access'
+import {CareerTitle, Access, type Stage, Consent, AnalyticsChoice, simpleReply} from './Access'
 import {healthReference, questionableAdvice} from './privacy'
 import {useOperator} from './operator'
 import {useVoice} from './voice'
@@ -160,7 +161,7 @@ function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,v
       else if(location.hash==='#plan') history.replaceState(null,'',location.pathname+location.search)
     }
     const escape=(e:KeyboardEvent)=>{
-      if(e.key==='Escape' && location.hash==='#plan' && !document.querySelector('dialog[open]')){
+      if(e.key==='Escape' && !document.querySelector('.guide-panel') && location.hash==='#plan' && !document.querySelector('dialog[open]')){
         e.stopPropagation()
         history.back()
       }
@@ -178,7 +179,10 @@ function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,v
     else launchPlan.current?.focus({preventScroll:true})
   },[inPlan])
   const full = mode==='full'
-  return <section className={'trajectory'+(roles.length?' panel':'')} id="trajectory" tabIndex={-1}
+  const topic = inPlan ? 'plan' : roles.length ? 'roles' : 'chat'
+  return <>
+    <Guide key={topic} topic={topic}/>
+    <section className={'trajectory'+(roles.length?' panel':'')} id="trajectory" tabIndex={-1}
     aria-label="Карта развития" hidden={mode==='closed'}>
     {!!roles.length && <>
       {chatActions && createPortal(<>
@@ -223,7 +227,7 @@ function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,v
       {createPortal(<div className="planPage" hidden={!inPlan} role="main" aria-label="План развития">
         <button ref={backPlan} className="backPlan" onClick={()=>history.back()}>← К карте развития</button>
         <h1>План развития</h1>
-        {roles.map(h=><OrbitPlan key={h.role.id} h={h} active={inPlan && planId===h.role.id}
+        {roles.map(h=><OrbitPlan applicant={applicant} key={h.role.id} h={h} active={inPlan && planId===h.role.id}
           page={orbit} show={setOrbit} tasks={tasks.filter(t=>t.role.id===h.role.id)}
           link={item=><CatalogLink entry={item} open={setCardId}/>} />)}
         {inPlan && applicant && orbit===2 && <ApplicantResources/>}
@@ -303,7 +307,7 @@ function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,v
     </div>
     {!!roles.length && !minor && <EmailResults roles={roles}/>}
     {!inPlan && cardId && <Card cardId={cardId} close={() => setCardId('')}/>}
-  </section>
+  </section></>
 }
 
 function App() {
@@ -316,7 +320,7 @@ function App() {
   }
   const [paused,pause] = useState(false)
   const [large,enlarge] = useState(false)
-  return <div className={large ? 'large' : ''} data-paused={paused}>
+  return <GuideSettings.Provider value={{paused,large}}><div className={large ? 'large' : ''} data-paused={paused}>
     <header>
       <a className="brand" href="/" aria-label="Пульс для студентов — на главную"
         onClick={event=>{
@@ -332,7 +336,7 @@ function App() {
       </div>
     </header>
     <div>
-      {minor === undefined ? <main><Access start={(young,level,on)=>{
+      {minor === undefined ? <main><Guide topic="age"/><Access start={(young,level,on)=>{
         setStage(level)
         change(!young && !!on)
         track('chat_open')
@@ -340,7 +344,7 @@ function App() {
       }}/><Orbit/></main> :
         <Conversation stage={stage} minor={minor} paused={paused} visible={true} analytics={analytics} change={change}/>}
     </div>
-  </div>
+  </div></GuideSettings.Provider>
 }
 
 const starters = [
@@ -523,7 +527,6 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
     <main data-panel={roles.length?mode:undefined}>
       <section className="chat" hidden={mode==='full'} style={{'--accent':themes[theme][1]} as React.CSSProperties}>
         <CareerTitle/>
-        <StudentGuide/>
         {(mock || demo) && <p className="sample-note">{mock ? 'Учебный режим. Ответы и каталог синтетические.' : 'Учебный профиль с примером результата теста.'}</p>}
         <div ref={setChatActions} className="chat-actions">
           {roles.length > 0 && <button type="button" className="jump" ref={launch} aria-controls="trajectory"
