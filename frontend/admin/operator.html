@@ -16,7 +16,28 @@
 #history b{display:block;color:var(--blue)}
 textarea{font:inherit;width:100%;border:1px solid #becce0;border-radius:12px;padding:12px;resize:vertical;margin:12px 0}
 #finish{margin-left:18px;color:var(--blue)}
-#notice{color:#993313}
+#notice,#feedback{color:#993313}
+#response-type{font:inherit;background:white;border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:12px}
+#compose,#editor button:not(.primary){color:var(--blue);padding:10px}
+#editor{width:min(800px,96vw);max-height:92dvh;border:0;border-radius:20px;padding:22px;color:var(--ink)}
+#editor::backdrop{background:#15243b75}
+#editor label{display:block;font-weight:600;margin:10px 0}
+#editor input,#editor select,#editor textarea{border:1px solid #becce0;padding:10px;border-radius:9px;font:inherit;font-weight:400;background:white;width:100%;margin:4px 0}
+#editor fieldset{min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--bg);margin:16px 0;padding:16px}
+#editor legend{font-size:16px;font-weight:700}
+.plan-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.plan-row input{min-width:120px;flex:1}
+#editor .plan-row select{width:auto;max-width:100%}
+.step{padding:10px 0;border-top:1px solid #ccd7e5}
+.picker strong{overflow-wrap:anywhere;display:block;color:var(--blue)}
+.results{max-height:220px;overflow:auto;background:white;border-radius:10px}
+.results button{display:block;width:100%;text-align:left;overflow-wrap:anywhere}
+.results button:hover{background:#e5efff}
+.results small{display:block;color:var(--muted);font-weight:400}
+.footer{position:sticky;bottom:-22px;background:white;padding:12px 0}
+#feedback{flex:1}
+#history details{margin-top:8px}
+#history summary{cursor:pointer;color:var(--blue)}
 @media(max-width:720px){.desk{grid-template-columns:1fr}#queue{max-height:180px;overflow:auto}}
 </style>
 <script defer src="/admin/analytics/assets/operator.js"></script>
@@ -32,11 +53,48 @@ textarea{font:inherit;width:100%;border:1px solid #becce0;border-radius:12px;pad
 <h2 id="heading">Выберите чат в очереди</h2>
 <div id="history" role="log"></div>
 <form hidden id="reply">
+<select id="response-type" aria-label="Тип ответа">
+<option value="message">Сообщение</option>
+<option value="clarify">Уточняющий вопрос</option>
+<option value="insufficient_catalog">Нет совпадений в каталоге</option>
+</select>
 <textarea required maxlength="4000" rows="3" aria-label="Ответ студенту" placeholder="Напишите ответ студенту"></textarea>
 <button class="primary">Отправить</button>
+<button type="button" id="compose">Сформировать рекомендации</button>
 <button type="button" id="finish">Вернуть боту</button>
 </form>
 </section>
 </div>
+<template id="direction-template">
+  <fieldset>
+    <legend>Направление</legend>
+    <label>Почему подходит<textarea class="reason" required maxlength="1000" rows="2"></textarea></label>
+    <label>Какие навыки развить<input class="gaps" placeholder="Через запятую, по умолчанию из шагов"></label>
+    <div class="steps"></div>
+    <div class="plan-row">
+      <button type="button" class="more">+ Добавить шаг</button>
+      <button type="button" class="remove">Убрать направление</button>
+    </div>
+  </fieldset>
+</template>
+<template id="step-template">
+  <div class="step">
+    <div class="plan-row"><b>Шаг развития</b><button type="button">Убрать шаг</button></div>
+    <label>Навык<input required maxlength="150" class="skill"></label>
+    <label>Что сделать и зачем<textarea required maxlength="1000" rows="2" class="why"></textarea></label>
+  </div>
+</template>
 </main>
+<dialog id="editor" aria-labelledby="editor-title">
+<form id="plan">
+<div class="plan-row"><h2 id="editor-title">Карта развития</h2>
+<button type="button" id="back">К чату</button></div>
+<p>Выберите две или три роли и добавьте хотя бы один шаг для каждой. Новая карта заменит предыдущую.</p>
+<label>Сообщение студенту<textarea id="intro" required maxlength="1500" rows="2">Подобрал направления и первые шаги. Что хотелось бы обсудить подробнее?</textarea></label>
+<div id="roles"></div>
+<button type="button" id="add-role">+ Ещё направление</button>
+<div class="plan-row footer"><span id="feedback" role="alert"></span>
+<button class="primary" id="publish">Отправить карту</button></div>
+</form>
+</dialog>
 </body></html>

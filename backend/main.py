@@ -73,6 +73,14 @@ class Session:
     updated: float = field(default_factory=time.monotonic)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
+    def set_map(self, hypotheses):
+        current = {h["role"]["id"]: h for h in hypotheses}
+        if current != self.recommendations:
+            self.scenes.clear()
+        self.recommendations = current
+        self.last_map = [[h["role"]["id"], *[step["item"]["id"] for step in h["steps"]]]
+                         for h in hypotheses]
+
 
 def checkpoint_key(sid):
     # The random bearer token never enters SQLite. Separate lookup and encryption keys.
@@ -265,7 +273,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                 session = sessions.setdefault(session_id, restored)
         return session
 
-    handoff.install(app, sessions, SESSION_TTL, authorized, error)
+    handoff.install(app, sessions, SESSION_TTL, authorized, error, catalog)
     role_day.install(app, get_session, store, catalog, SESSION_TTL)
 
     @app.post("/api/v1/chat")
@@ -384,10 +392,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                     session.scope = scope
                     issued = status == "ready" and bool(hypotheses)
                 if issued:
-                    current = {h["role"]["id"]: h for h in hypotheses}
-                    if current != session.recommendations:
-                        session.scenes.clear()
-                    session.recommendations = current
+                    session.set_map(hypotheses)
                     if not session.mapped:
                         session.mapped = True
                         metrics.count("first_map", at=session.cohort)
@@ -400,10 +405,6 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                         metrics.count("skill_gaps", len(h["skill_gaps"]))
                         for step in h["steps"]:
                             metrics.count("link." + step["item"]["link_kind"])
-                    session.last_map = [
-                        [h["role"]["id"], *[step["item"]["id"] for step in h["steps"]]]
-                        for h in hypotheses
-                    ]
                 session.history = [*history[-11:], {"user": message, "assistant": reply, "status": status}]
                 session.updated = time.monotonic()
                 outcome = status

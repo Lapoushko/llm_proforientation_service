@@ -1,15 +1,17 @@
 import {useEffect, useRef, useState, type Dispatch, type SetStateAction} from 'react'
-import {ApiError, request} from './api'
+import {ApiError, labels, request, type Hypothesis, type Task} from './api'
+import {questionableAdvice} from './privacy'
 
 type Line = {mine:boolean; text:string}
 type Update = {
   ticket:string
   state:'waiting'|'active'|'closed'
-  messages:{role:'operator'|'student'; text:string}[]
+  messages:{role:'operator'|'student'; text:string; status?:'clarify'|'insufficient_catalog'; hypotheses?:Hypothesis[]; checklist?:Task[]}[]
 }
 
 export function useOperator(session:string, append:Dispatch<SetStateAction<Line[]>>,
-                            fail:(error:ApiError|undefined)=>void) {
+                            fail:(error:ApiError|undefined)=>void,
+                            showMap:(roles:Hypothesis[],checklist?:Task[])=>void) {
   const [current,setCurrent] = useState<Update>()
   const [offline,setOffline] = useState(false)
   const offset = useRef(0)
@@ -38,9 +40,19 @@ export function useOperator(session:string, append:Dispatch<SetStateAction<Line[
         signal:AbortSignal.timeout(8000)
       })
       if (version !== generation.current) return false
-      const lines = update.messages.map(row=>({
-        mine:row.role==='student', text:row.role==='student' ? row.text : 'Оператор\n'+row.text
-      }))
+      const lines = update.messages.map(row=>{
+        if (row.role==='student') return {mine:true,text:row.text}
+        const advice = [row.text,...(row.hypotheses || []).flatMap(h=>[
+          h.role.title,h.reason,...h.skill_gaps,...h.steps.flatMap(s=>[s.item.title,s.skill,s.why])
+        ])]
+        if (advice.some(questionableAdvice)) {
+          return {mine:false,text:'Пульс\nОтвет скрыт. Попросите оператора уточнить рекомендацию.'}
+        }
+        if (row.hypotheses) showMap(row.hypotheses,row.checklist)
+        const status = row.hypotheses ? 'ready' : row.status
+        const title = status ? 'Оператор · '+labels[status] : 'Оператор'
+        return {mine:false,text:title+'\n'+row.text}
+      })
       offset.current += lines.length
       if (update.state==='closed') {
         lines.push({mine:false,text:'Пульс\nДиалог с оператором завершён. Снова отвечает помощник.'})
