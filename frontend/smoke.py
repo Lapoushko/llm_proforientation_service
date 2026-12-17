@@ -140,6 +140,8 @@ try:
         assert field.bounding_box()["height"] == initial
         page.screenshot(path="start.png", full_page=True)
         check_resume(browser, page.url)
+        from resume_smoke import check_formats
+        check_formats(browser, page.url)
         unsupported = browser.new_page()
         unsupported.add_init_script("window.SpeechRecognition = window.webkitSpeechRecognition = undefined")
         unsupported.goto(page.url)
