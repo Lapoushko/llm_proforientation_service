@@ -6,7 +6,7 @@ from backend.tests.test_admin import login, env
 
 CHAT = "/api/v1/chat"
 SUPPORT = "/api/v1/operator"
-DESK = BASE + "/operator"
+DESK = "/operator"
 
 
 def test_transfer_and_resume(env):
@@ -24,13 +24,14 @@ def test_transfer_and_resume(env):
         ticket = student("start").json()["ticket"]
         assert student("start").json()["ticket"] == ticket
         assert operator("list").status_code == 401
-        assert client.get(DESK).status_code == 401
+        assert "Вход для оператора" in client.get(DESK).text
+        assert client.get(BASE + "/operator", follow_redirects=False).headers["location"] == DESK
         assert client.post(CHAT, json=dict(session_id=sid, message="SQL")).status_code == 409
         assert student("poll", ticket="other").status_code == 404
         for _ in range(2):
             assert student("send", ticket=ticket, message="Нужна помощь", nonce="1").is_success
         login(client)
-        assert client.get(DESK).is_success
+        assert "operator.js" in client.get(DESK).text
         assert client.get(BASE + "/assets/operator.js").is_success
         assert client.post(DESK, json=dict(action="list")).status_code == 403
         queue = operator("list").json()["queue"]

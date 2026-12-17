@@ -7,11 +7,11 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from .admin import ASSETS, BASE, COOKIE, HEADERS
+from .admin import ASSETS, BASE, HEADERS, OPERATOR, OPERATOR_COOKIE
 from .dialog import redact
 
 
@@ -61,7 +61,9 @@ class Ticket:
 
 
 def install(app, sessions, ttl, authorized, error):
-    desk = BASE + "/operator"
+    @app.get(BASE + "/operator", include_in_schema=False)
+    async def legacy_page():
+        return RedirectResponse(OPERATOR, status_code=303, headers=HEADERS)
 
     def missing():
         return error(404, "session_not_found", "Беседа завершена. Начните новую.")
@@ -96,20 +98,23 @@ def install(app, sessions, ttl, authorized, error):
             return JSONResponse(dict(ticket=ticket.id, state=ticket.state(),
                                      messages=ticket.messages[cmd.offset:]), headers=HEADERS)
 
-    @app.get(desk, include_in_schema=False)
+    @app.get(OPERATOR, include_in_schema=False)
     async def page(request: Request):
         if not await run_in_threadpool(authorized, request):
-            return Response(status_code=401, headers=HEADERS)
+            login = (ASSETS / "login.html").read_text(encoding="utf-8")
+            login = login.replace("Вход в аналитику", "Вход для оператора").replace(
+                BASE + "/session", BASE + "/session?next=operator")
+            return HTMLResponse(login, headers=HEADERS)
         return FileResponse(ASSETS / "operator.html", headers=HEADERS)
 
-    @app.post(desk, include_in_schema=False)
+    @app.post(OPERATOR, include_in_schema=False)
     async def operator(request: Request, cmd: DeskCommand):
         if not await run_in_threadpool(authorized, request):
             return Response(status_code=401, headers=HEADERS)
         if request.headers.get("x-puls-admin") != "operator" or request.headers.get(
                 "sec-fetch-site", "same-origin") != "same-origin":
             return Response(status_code=403, headers=HEADERS)
-        owner = hashlib.sha256(request.cookies[COOKIE].encode()).hexdigest()
+        owner = hashlib.sha256(request.cookies[OPERATOR_COOKIE].encode()).hexdigest()
         now = time.monotonic()
         queue = {s.ticket.id: s for s in sessions.values()
                  if s.ticket and not s.ticket.closed and now - s.updated < ttl}

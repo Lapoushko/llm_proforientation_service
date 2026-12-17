@@ -67,7 +67,7 @@ async function update(action='list',ticket=selected) {
     })
     if (serial!==version) return
     if (response.status===401) {
-      location.replace('/admin/analytics')
+      location.reload()
       return
     }
     if (response.status===409) {
