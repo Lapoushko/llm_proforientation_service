@@ -48,7 +48,7 @@ sudo chmod 400 /etc/puls/{catalog.sqlite3,gigachat.pem}
 sudo docker compose --env-file /etc/puls/site.env -f deploy/compose.yaml -f deploy/live.yaml up --build --wait
 ```
 
-Сайт, чат и /health/ready доступны без пароля. Для /operator и /admin/* Caddy проверяет логин `team` по TEAM_HASH. Для входа в приложение отдельно задайте CAREER_ADMIN_PASSWORD через sudoedit в backend.env. Без него FastAPI возвращает 404. После Basic Auth войдите через форму для доступа к отчётам и /admin/analytics/effectiveness.
+Сайт, чат и /health/ready доступны без пароля. Для /operator, /operator/* и /admin/* Caddy проверяет логин team по TEAM_HASH. В /etc/puls/backend.env задайте разные пароли CAREER_ADMIN_PASSWORD для отчётов /admin/analytics и CAREER_OPERATOR_PASSWORD для переписки /operator. При отсутствии отдельного пароля оператора или совпадении паролей приём обращений отключён. Вход и выход действуют отдельно для каждой панели.
 Смена домена требует пересборки UI. Для остановки повторите команду запуска
 с теми же файлами, заменив `up --build --wait` на `down`. Сертификаты остаются
 в томе Docker. Сессии чата хранятся в памяти и сбрасываются при перезапуске.

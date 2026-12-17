@@ -5,7 +5,7 @@
         Referrer-Policy no-referrer
         X-Frame-Options DENY
     }
-    @admin path /admin /admin/* /operator
+    @admin path /admin /admin/* /operator /operator/*
     handle @admin {
         basic_auth {
             team {$TEAM_HASH}

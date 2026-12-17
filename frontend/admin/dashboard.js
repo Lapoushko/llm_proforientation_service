@@ -301,7 +301,6 @@ function renderOperators(report) {
       <span>В очереди <b>${live.waiting}</b></span><span>В работе <b>${live.active}</b></span>
       <span>Ждут первого ответа <b>${live.unanswered}</b></span>
       <span>Дольше всего ждут <b>${duration(live.longest)}</b></span>
-      <a href="/operator">Открыть чаты →</a>
     </div>
     <p class="op-caption">За выбранный период по времени вызова оператора. Повторный вызов считается отдельным обращением.</p>
     <div class="op-kpis">

@@ -1,6 +1,5 @@
 """Single-process live support. Transcripts stay out of analytics and model history."""
 import hashlib
-import os
 import re
 import time
 from dataclasses import dataclass, field
@@ -8,11 +7,11 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from .admin import ASSETS, BASE, HEADERS, OPERATOR, OPERATOR_COOKIE
+from .admin import ASSETS, HEADERS, OPERATOR, OPERATOR_COOKIE
 from .catalog import CatalogRecord, STEP_TYPES
 from .dialog import Decision, ProposedRole, redact, resolve_hypotheses
 from .next_step import checklist
@@ -136,9 +135,11 @@ def open_ticket(session, metrics, text=""):
 def install(app, sessions, ttl, authorized, error, catalog):
     metrics = app.state.operator_stats
 
-    @app.get(BASE + "/operator", include_in_schema=False)
-    async def legacy_page():
-        return RedirectResponse(OPERATOR, status_code=303, headers=HEADERS)
+    @app.get(OPERATOR + "/assets/{name}", include_in_schema=False)
+    def asset(name: str, request: Request):
+        if name == "style.css" or (name == "operator.js" and authorized(request)):
+            return FileResponse(ASSETS / name, headers=HEADERS)
+        return Response(status_code=404, headers=HEADERS)
 
     def missing():
         return error(404, "session_not_found", "Беседа завершена. Начните новую.")
@@ -155,7 +156,7 @@ def install(app, sessions, ttl, authorized, error, catalog):
                 return missing()
             ticket = session.ticket
             if cmd.action == "start":
-                if not os.getenv("CAREER_ADMIN_PASSWORD", "").strip():
+                if not app.state.operator_enabled or not app.state.ledger:
                     return error(503, "unavailable", "Оператор сейчас недоступен.")
                 if not ticket or ticket.closed:
                     ticket = open_ticket(session, metrics)
@@ -179,11 +180,10 @@ def install(app, sessions, ttl, authorized, error, catalog):
 
     @app.get(OPERATOR, include_in_schema=False)
     async def page(request: Request):
+        if not app.state.operator_enabled:
+            return Response(status_code=404, headers=HEADERS)
         if not await run_in_threadpool(authorized, request):
-            login = (ASSETS / "login.html").read_text(encoding="utf-8")
-            login = login.replace("Вход в аналитику", "Вход для оператора").replace(
-                BASE + "/session", BASE + "/session?next=operator")
-            return HTMLResponse(login, headers=HEADERS)
+            return FileResponse(ASSETS / "operator-login.html", headers=HEADERS)
         return FileResponse(ASSETS / "operator.html", headers=HEADERS)
 
     @app.post(OPERATOR, include_in_schema=False)

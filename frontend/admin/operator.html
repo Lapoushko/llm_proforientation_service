@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Пульс · Чаты с оператором</title>
-<link rel="stylesheet" href="/admin/analytics/assets/style.css">
+<link rel="stylesheet" href="/operator/assets/style.css">
 <style>
 .desk{display:grid;grid-template-columns: minmax(210px,1fr) 3fr;gap:24px}
 .desk section,.desk aside{background:white;border-radius:18px;padding:20px;min-width:0}
@@ -40,10 +40,12 @@ textarea{font:inherit;width:100%;border:1px solid #becce0;border-radius:12px;pad
 #history summary{cursor:pointer;color:var(--blue)}
 @media(max-width:720px){.desk{grid-template-columns:1fr}#queue{max-height:180px;overflow:auto}}
 </style>
-<script defer src="/admin/analytics/assets/operator.js"></script>
+<script defer src="/operator/assets/operator.js"></script>
 </head>
 <body>
-<header><div class="wrap top"><a class="chat" href="/admin/analytics">← Аналитика</a><strong>Пульс для студентов</strong></div></header>
+<header><div class="wrap top"><strong>Пульс для студентов</strong>
+<div class="spacer"></div>
+<form method="post" action="/operator/session"><button name="logout" value="1">Выйти</button></form></div></header>
 <main class="wrap">
 <div class="title"><h1>Чаты с оператором</h1></div>
 <p role="alert" id="notice"></p>

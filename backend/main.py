@@ -191,7 +191,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     store = analytics if analytics is not None else SQLiteStorage()
     app.state.operator_stats = OperatorStats(getattr(store, "path", ":memory:"))
     sessions: dict[str, Session] = {}
-    authorized = admin.install(app, store, SESSION_TTL, sessions)
+    operator_authorized = admin.install(app, store, SESSION_TTL, sessions)
     cache = SearchCache()
     contract = Path(__file__).resolve().parents[1] / "API-CONTRACT.json"
     schema = json.loads(contract.read_text(encoding="utf-8"))
@@ -285,7 +285,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                 session = sessions.setdefault(session_id, restored)
         return session
 
-    handoff.install(app, sessions, SESSION_TTL, authorized, error, catalog)
+    handoff.install(app, sessions, SESSION_TTL, operator_authorized, error, catalog)
     role_day.install(app, get_session, store, catalog, SESSION_TTL)
 
     @app.post("/api/v1/chat")
@@ -326,7 +326,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                 return error(404, "session_not_found", "Начните новую сессию.")
 
         if handoff.requested(request.message):
-            if not os.getenv("CAREER_ADMIN_PASSWORD", "").strip() or not app.state.ledger:
+            if not app.state.operator_enabled or not app.state.ledger:
                 if first_turn:
                     sessions.pop(session_id, None)
                 return error(503, "unavailable", "Оператор сейчас недоступен.")

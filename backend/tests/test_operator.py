@@ -1,12 +1,65 @@
+import pytest
 from fastapi.testclient import TestClient
 
-from backend.admin import BASE
+from backend.admin import BASE, COOKIE, OPERATOR_COOKIE
 from backend.smoke_test import Model, create_app, demo
-from backend.tests.test_admin import get, login, env
+from backend.tests.test_admin import PASSWORD, get, login, env
 
 CHAT = "/api/v1/chat"
 SUPPORT = "/api/v1/operator"
 DESK = "/operator"
+
+
+OPERATOR_PASSWORD = "operator-fixture-only"
+
+
+@pytest.fixture(autouse=True)
+def operator_config(monkeypatch):
+    monkeypatch.setenv("CAREER_OPERATOR_PASSWORD", OPERATOR_PASSWORD)
+
+
+def login_operator(client):
+    response = client.post(DESK + "/session", data={"password": OPERATOR_PASSWORD}, follow_redirects=False)
+    assert response.headers["location"] == DESK
+    assert OPERATOR_COOKIE in client.cookies
+
+
+def test_separate_permissions(env):
+    with TestClient(create_app(model=Model(), analytics=env)) as client:
+        login(client)
+        assert OPERATOR_COOKIE not in client.cookies
+        assert 'href="/operator"' not in client.get(BASE).text
+        assert 'href="/"' not in client.get(BASE).text
+        assert '/operator' not in client.get(BASE + "/assets/dashboard.js").text
+        assert client.get(BASE + "/assets/operator.js").status_code == 404
+        assert client.get(DESK + "/assets/operator.js").status_code == 404
+        assert client.post(DESK + "/session", data={"password": PASSWORD},
+                           follow_redirects=False).headers["location"] == DESK + "#error"
+        client.cookies.set(OPERATOR_COOKIE, client.cookies[COOKIE], path=DESK)
+        assert client.post(DESK, json={"action": "list"},
+                           headers={"X-Puls-Admin": "operator"}).status_code == 401
+        client.cookies.clear()
+        login_operator(client)
+        assert COOKIE not in client.cookies
+        assert get(client).status_code == 401
+        client.cookies.set(COOKIE, client.cookies[OPERATOR_COOKIE], path=BASE)
+        assert get(client).status_code == 401
+        client.cookies.clear()
+        login(client)
+        login_operator(client)
+        client.post(DESK + "/session", data={"logout": "1"})
+        assert OPERATOR_COOKIE not in client.cookies
+        assert get(client).is_success
+
+
+@pytest.mark.parametrize("secret", ["", PASSWORD])
+def test_operator_requires_distinct_password(env, monkeypatch, secret):
+    monkeypatch.setenv("CAREER_OPERATOR_PASSWORD", secret)
+    with TestClient(create_app(model=Model(), analytics=env)) as client:
+        login(client)
+        assert get(client).is_success
+        assert client.get(DESK).status_code == 404
+        assert client.post(CHAT, json={"message": "оператор"}).status_code == 503
 
 
 def test_direct_request_without_model(env):
@@ -42,14 +95,14 @@ def test_transfer_and_resume(env):
         assert student("start").json()["ticket"] == ticket
         assert operator("list").status_code == 401
         assert "Вход для оператора" in client.get(DESK).text
-        assert client.get(BASE + "/operator", follow_redirects=False).headers["location"] == DESK
+        assert client.get(BASE + "/operator", follow_redirects=False).status_code == 404
         assert client.post(CHAT, json=dict(session_id=sid, message="SQL")).status_code == 409
         assert student("poll", ticket="other").status_code == 404
         for _ in range(2):
             assert student("send", ticket=ticket, message="Нужна помощь", nonce="1").is_success
-        login(client)
+        login_operator(client)
         assert "operator.js" in client.get(DESK).text
-        assert client.get(BASE + "/assets/operator.js").is_success
+        assert client.get(DESK + "/assets/operator.js").is_success
         assert client.post(DESK, json=dict(action="list")).status_code == 403
         queue = operator("list").json()["queue"]
         assert queue[0]["count"] == 1 and sid not in str(queue)
@@ -60,7 +113,7 @@ def test_transfer_and_resume(env):
             assert operator("send", ticket=ticket, message="Слушаю", nonce="1").is_success
         first = client.cookies
         client.cookies = {}
-        login(client)
+        login_operator(client)
         assert operator("claim", ticket=ticket).status_code == 409
         assert operator("send", ticket=ticket, message="Нет", nonce="2").status_code == 409
         client.cookies = first
@@ -93,6 +146,7 @@ def test_operator_recommends_catalog_map(env):
             return check(response, 200, SUPPORT)["messages"]
 
         login(client)
+        login_operator(client)
         assert desk("search", kind="role", query="SQL").status_code == 409
         assert desk("claim").is_success
         assert len(desk("search", kind="role", query="SQL").json()["items"]) == 2
@@ -138,6 +192,7 @@ def test_operator_report_and_rating(env):
                                json=dict(action=action, ticket=ticket, **fields))
 
         login(client)
+        login_operator(client)
         assert get(client).json()["operators"]["live"]["waiting"] == 1
         assert student("rate", rating=5).status_code == 400
         for _ in range(2):
