@@ -134,21 +134,33 @@ def report(path, metrics, start_day, end_day, ttl):
                 telemetry=metrics.dashboard(start, end))
 
 
-def install(app, store, ttl):
+def install(app, store, ttl, sessions):
     password = os.getenv("CAREER_ADMIN_PASSWORD", "").strip()
-    def digest(token):
-        return hmac.digest(password.encode(), token.encode(), hashlib.sha256)
+    operator_password = os.getenv("CAREER_OPERATOR_PASSWORD", "").strip()
+    if operator_password == password:
+        operator_password = ""
+    app.state.operator_enabled = bool(operator_password)
+    credentials = {BASE: (COOKIE, password), OPERATOR: (OPERATOR_COOKIE, operator_password)}
 
-    def authorized(request):
-        token = request.cookies.get(OPERATOR_COOKIE if request.url.path == OPERATOR else COOKIE)
+    def digest(token, destination):
+        secret = credentials[destination][1]
+        return hmac.digest(secret.encode(), (destination + ":" + token).encode(), hashlib.sha256)
+
+    def authorized(request, destination=BASE):
+        name, secret = credentials[destination]
+        token = request.cookies.get(name)
         ledger = app.state.ledger
-        if not password or not token or not ledger:
+        if not secret or not token or not ledger:
             return False
         with ledger.reader() as db:
             return bool(db.execute("SELECT 1 FROM admin_tokens WHERE digest=? AND expires>?",
-                                   (digest(token), time.time())).fetchone())
+                                   (digest(token, destination), time.time())).fetchone())
+
+    def operator_authorized(request):
+        return authorized(request, OPERATOR)
 
     def authenticate(old, form, destination):
+        name, secret = credentials[destination]
         ledger = app.state.ledger
         if ledger is None:
             return Response(status_code=503, headers=HEADERS)
@@ -157,19 +169,18 @@ def install(app, store, ttl):
             db.execute("DELETE FROM admin_tokens WHERE expires<=?", (now,))
             db.execute("DELETE FROM admin_errors WHERE ts<=?", (now - 60,))
             if "logout" in form:
-                db.execute("DELETE FROM admin_tokens WHERE digest=?", (digest(old),))
-                response = redirect()
-                response.delete_cookie(COOKIE, path=BASE)
-                response.delete_cookie(OPERATOR_COOKIE, path=OPERATOR)
+                db.execute("DELETE FROM admin_tokens WHERE digest=?", (digest(old, destination),))
+                response = RedirectResponse(destination, status_code=303, headers=HEADERS)
+                response.delete_cookie(name, path=destination)
                 return response
             if db.execute("SELECT COUNT(*) FROM admin_errors").fetchone()[0] >= 8:
                 return RedirectResponse(destination + "#limit", status_code=303, headers=HEADERS)
-            if not hmac.compare_digest(form.get("password", [""])[0].encode(), password.encode()):
+            if not hmac.compare_digest(form.get("password", [""])[0].encode(), secret.encode()):
                 db.execute("INSERT INTO admin_errors VALUES (?)", (now,))
                 return RedirectResponse(destination + "#error", status_code=303, headers=HEADERS)
-            db.execute("DELETE FROM admin_tokens WHERE digest=?", (digest(old),))
+            db.execute("DELETE FROM admin_tokens WHERE digest=?", (digest(old, destination),))
             token = secrets.token_urlsafe(32)
-            db.execute("INSERT INTO admin_tokens VALUES (?,?)", (digest(token), now + 14400))
+            db.execute("INSERT INTO admin_tokens VALUES (?,?)", (digest(token, destination), now + 14400))
             return token
 
     def redirect(suffix=""):
@@ -191,13 +202,16 @@ def install(app, store, ttl):
 
     @app.get(BASE + "/assets/{name}", include_in_schema=False)
     def asset(name: str, request: Request):
-        if not password or not (name == "style.css" or name in ("dashboard.js", "economy.js", "study.js", "study.css", "student.pdf", "operator.js") and authorized(request)):
+        if not password or not (name == "style.css" or name in ("dashboard.js", "economy.js", "study.js", "study.css", "student.pdf") and authorized(request)):
             return Response(status_code=404, headers=HEADERS)
         return FileResponse(ASSETS / name, headers=HEADERS)
 
+    @app.post(OPERATOR + "/session", include_in_schema=False)
     @app.post(BASE + "/session", include_in_schema=False)
     async def login(request: Request):
-        if not password or request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+        destination = OPERATOR if request.url.path == OPERATOR + "/session" else BASE
+        name, secret = credentials[destination]
+        if not secret or request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
             return Response(status_code=403, headers=HEADERS)
         if request.headers.get("content-type") != "application/x-www-form-urlencoded":
             return Response(status_code=400, headers=HEADERS)
@@ -207,14 +221,12 @@ def install(app, store, ttl):
                 return Response(status_code=413, headers=HEADERS)
             body.extend(part)
         form = parse_qs(body.decode(errors="replace"))
-        destination = OPERATOR if request.query_params.get("next") == "operator" else BASE
-        token = await run_in_threadpool(authenticate, request.cookies.get(COOKIE, ""), form, destination)
+        token = await run_in_threadpool(authenticate, request.cookies.get(name, ""), form, destination)
         if isinstance(token, Response):
             return token
         response = RedirectResponse(destination, status_code=303, headers=HEADERS)
-        for name, path in ((COOKIE, BASE), (OPERATOR_COOKIE, OPERATOR)):
-            response.set_cookie(name, token, max_age=14400, path=path, httponly=True, samesite="strict",
-                                secure=request.url.scheme == "https" or os.getenv("CAREER_ADMIN_SECURE") == "1")
+        response.set_cookie(name, token, max_age=14400, path=destination, httponly=True, samesite="strict",
+                            secure=request.url.scheme == "https" or os.getenv("CAREER_ADMIN_SECURE") == "1")
         return response
 
     @app.get(BASE + "/budget", include_in_schema=False)
@@ -266,14 +278,15 @@ def install(app, store, ttl):
         try:
             start, end = (date.fromisoformat(request.query_params.get(k, "")) for k in ("start", "end"))
             result = report(store.path, app.state.metrics, start, end, ttl)
+            begin = int(datetime.combine(start, datetime.min.time(), ZONE).timestamp())
+            stop = begin + ((end-start).days+1)*86400
+            result["operators"] = app.state.operator_stats.report(begin, stop, sessions, ttl)
             if app.state.ledger:
-                begin = int(datetime.combine(start, datetime.min.time(), ZONE).timestamp())
-                result["ai"] = economy.compute(app.state.ledger, app.state.metrics, begin,
-                                               begin+((end-start).days+1)*86400, ttl)
+                result["ai"] = economy.compute(app.state.ledger, app.state.metrics, begin, stop, ttl)
         except (ValueError, OverflowError):
             return Response(status_code=400, headers=HEADERS)
         except (AttributeError, OSError, sqlite3.Error):
             return Response(status_code=503, headers=HEADERS)
         return JSONResponse(result, headers=HEADERS)
 
-    return authorized
+    return operator_authorized

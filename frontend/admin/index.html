@@ -3,7 +3,7 @@
 <title>Пульс · Аналитика диалогов</title><link rel="stylesheet" href="/admin/analytics/assets/style.css"></head>
 <body>
 <header><div class="wrap top"><div class="logo">пульс<small>для студентов</small></div><span class="context">Панель управления</span>
-<div class="spacer"></div><a href="/" class="chat" data-icon="chat">Открыть чат</a>
+<div class="spacer"></div>
 <form method="post" action="/admin/analytics/session"><button name="logout" value="1" data-icon="exit">Выйти</button></form></div></header>
 <main class="wrap">
 <section class="title"><div><h1>Аналитика диалогов</h1><div class="stamp"><i></i><span id="stamp" aria-live="polite">Запрашиваем данные…</span></div></div>
@@ -16,9 +16,9 @@
 <div id="error" class="warn" role="alert" hidden></div>
 <nav id="tabs" aria-label="Разделы аналитики">
 <button aria-pressed="true" data-page="overview">Обзор</button>
+<button aria-pressed="false" data-page="operators">Операторы</button>
 <button aria-pressed="false" data-page="economy">Экономика AI</button>
 <button aria-pressed="false" data-page="manage">Управление бюджетом</button>
-<a href="/operator">Чаты с оператором</a>
 <a href="/admin/analytics/effectiveness">Эффективность</a>
 </nav>
 <section id="manage" hidden>
@@ -41,6 +41,7 @@
 </form>
 </section>
 <div id="content" hidden>
+<section id="operators" hidden aria-label="Работа операторов"></section>
 <section id="economy" hidden></section>
 <div id="overview">
 <div id="costStrip"></div>

@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from . import role_day, admin, handoff, budget, demo, metrics, next_step, observability
+from .operator_stats import OperatorStats
 from .observability import event
 from .quick_replies import STARTERS, choose
 from .analytics import SQLiteStorage, Snapshot, persist
@@ -150,21 +151,31 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                 if backlog.get(sid) is row:
                     backlog.pop(sid)
 
+        async def write_support():
+            while True:
+                await asyncio.sleep(1)
+                if app.state.operator_stats.pending:
+                    await run_in_threadpool(app.state.operator_stats.flush)
+
         async def retry():
             while True:
                 await asyncio.sleep(10)
                 for entry in list(sessions.values()):
                     if entry.ticket and time.monotonic() - entry.updated >= SESSION_TTL:
+                        app.state.operator_stats.finish(entry.ticket, "expired")
                         entry.ticket = None
                 await flush()
 
         worker = asyncio.create_task(retry())
+        writer = asyncio.create_task(write_support())
         event("service.started")
         try:
             yield
         finally:
             worker.cancel()
-            await asyncio.gather(worker, return_exceptions=True)
+            writer.cancel()
+            await asyncio.gather(worker, writer, return_exceptions=True)
+            await run_in_threadpool(app.state.operator_stats.flush)
             await flush()
             event("service.stopping")
             if app.state.ledger:
@@ -178,7 +189,9 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     metrics.install(app)
     next_step.install(app, demo_enabled)
     store = analytics if analytics is not None else SQLiteStorage()
-    authorized = admin.install(app, store, SESSION_TTL)
+    app.state.operator_stats = OperatorStats(getattr(store, "path", ":memory:"))
+    sessions: dict[str, Session] = {}
+    operator_authorized = admin.install(app, store, SESSION_TTL, sessions)
     cache = SearchCache()
     contract = Path(__file__).resolve().parents[1] / "API-CONTRACT.json"
     schema = json.loads(contract.read_text(encoding="utf-8"))
@@ -187,7 +200,6 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     app.openapi = lambda **kwargs: schema
     capacity = max(1, int(os.getenv("CAREER_SESSION_LIMIT", SESSION_LIMIT)))
     backlog: dict[str, Snapshot] = {}
-    sessions: dict[str, Session] = {}
     limit = os.getenv("CAREER_MAX_TURNS")
     active_turns = asyncio.Semaphore(max(1, int(limit)) if limit else MAX_ACTIVE_TURNS)
     origins = os.getenv("CAREER_UI_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
@@ -273,7 +285,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                 session = sessions.setdefault(session_id, restored)
         return session
 
-    handoff.install(app, sessions, SESSION_TTL, authorized, error, catalog)
+    handoff.install(app, sessions, SESSION_TTL, operator_authorized, error, catalog)
     role_day.install(app, get_session, store, catalog, SESSION_TTL)
 
     @app.post("/api/v1/chat")
@@ -286,6 +298,8 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
         now = time.monotonic()
         for session_id, entry in list(sessions.items()):
             if not entry.lock.locked() and now - entry.updated >= SESSION_TTL:
+                if entry.ticket:
+                    app.state.operator_stats.finish(entry.ticket, "expired")
                 del sessions[session_id]
 
         first_turn = request.session_id is None
@@ -312,15 +326,14 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                 return error(404, "session_not_found", "Начните новую сессию.")
 
         if handoff.requested(request.message):
-            if not os.getenv("CAREER_ADMIN_PASSWORD", "").strip() or not app.state.ledger:
+            if not app.state.operator_enabled or not app.state.ledger:
                 if first_turn:
                     sessions.pop(session_id, None)
                 return error(503, "unavailable", "Оператор сейчас недоступен.")
             if session.lock.locked():
                 return error(409, "busy", "Дождитесь ответа и повторите попытку.")
             if not session.ticket or session.ticket.closed:
-                session.ticket = handoff.Ticket(request_text=redact(request.message))
-                session.updated = time.monotonic()
+                handoff.open_ticket(session, app.state.operator_stats, redact(request.message))
                 session.refinement = Refinement()
             return dict(session_id=session_id, status="clarify", hypotheses=[],
                         operator_ticket=session.ticket.id,

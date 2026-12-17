@@ -54,7 +54,7 @@ document.addEventListener('pointerdown',e=>{
 })
 function bar(label,n,total,color,hint,detail=''){
   const width=total?100*n/total:0
-  const value=detail ? pct(n,total) : number(n)+`<small>${pct(n,total)}</small>`
+  const value=detail ? pct(n,total) : number(n)+` <small>${pct(n,total)}</small>`
   return `<div class="stage" tabindex="0" data-hint="${hint}"><div class="row">${label}<strong>${value}</strong></div>
    <div class="track"><i style="--c:${color};width:${width}%"></i></div>${detail?'<div class="note">'+detail+'</div>':''}</div>`
 }
@@ -63,6 +63,7 @@ function line(name,value,color){
 }
 let data, interval, days=1, sequence=0
 function render(d){
+  renderOperators(d.operators)
   const starts=d.starts||{}
   const counts=[1,2,3,4].map(i=>starts[i]||0)
   const prompted=counts.reduce((a,b)=>a+b,0)
@@ -263,3 +264,98 @@ async function load(){
 }
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 load()
+
+function duration(seconds) {
+  if (seconds==null) return '—'
+  if (seconds<1) return 'менее 1 с'
+  const value = Math.round(seconds)
+  if (value<60) return value+' с'
+  if (value<3600) return Math.floor(value/60)+' мин '+value%60+' с'
+  return Math.floor(value/3600)+' ч '+Math.floor(value%3600/60)+' мин'
+}
+
+function renderOperators(report) {
+  const panel = $('#operators')
+  if (!report) {
+    panel.textContent = 'Данные об операторах недоступны.'
+    return
+  }
+  const {live,totals:t,outcomes:o,ratings,series,accepted,answered,completed} = report
+  const n = t.requests || 0
+  const rated = ratings.reduce((sum,value)=>sum+value,0)
+  const average = rated ? ratings.reduce((sum,value,i)=>sum+value*(i+1),0)/rated : null
+  const closed = Object.values(o).reduce((sum,value)=>sum+value,0)
+  const kpi = (title,value,note,hero='')=>`<article class="kpi ${hero}">
+    <div class="row">${title}</div><strong>${value}</strong><div class="label">${note}</div></article>`
+  const stat = (title,key)=>line(title,t[key] || 0)
+  const outcomes = [['operator','Завершил оператор'],['student','Завершил студент'],
+    ['expired','Истекло время сессии'],['interrupted','Прервано перезапуском']]
+  const peak = Math.max(1,...series.map(row=>row[1]))
+  const rows = series.filter(row=>row[1]).map(([ts,requests,replies,maps])=>`
+    <tr><th scope="row">${stamp(ts,report.step===3600 ? time : {...day,year:'numeric'})}</th>
+      <td><div class="op-volume"><i style="width:${100*requests/peak}%"></i>${number(requests)}</div></td>
+      <td>${number(replies)}</td><td>${pct(replies,requests)}</td><td>${number(maps)}</td></tr>`).join('')
+  panel.innerHTML = `
+    <div class="panel op-live">
+      <h2>Сейчас</h2>
+      <span>В очереди <b>${live.waiting}</b></span><span>В работе <b>${live.active}</b></span>
+      <span>Ждут первого ответа <b>${live.unanswered}</b></span>
+      <span>Дольше всего ждут <b>${duration(live.longest)}</b></span>
+    </div>
+    <p class="op-caption">За выбранный период по времени вызова оператора. Повторный вызов считается отдельным обращением.</p>
+    <div class="op-kpis">
+      ${kpi('Обращения',number(n),number(t.repeated||0)+' повторных в том же чате','hero')}
+      ${kpi('Получили ответ',pct(answered,n),number(answered)+' из '+number(n)+' обращений')}
+      ${kpi('Первый ответ',duration(report.first),'Медиана от вызова')}
+      ${kpi('Получили карту',pct(t.with_map||0,answered),number(t.with_map||0)+' из '+number(answered)+' с ответом')}
+      ${kpi('Оценка из 5',number(average),'Оценок — '+number(rated))}
+    </div>
+    ${!n ? '<div class="panel empty">За выбранный период обращений нет. Сбор данных начинается с установки этой версии.</div>' : `
+    <div class="lower">
+      <section class="panel"><h2>Обработка обращений</h2>
+        ${bar('Приняты',accepted,n,colors[0],'Оператор хотя бы один раз принял обращение.')}
+        ${bar('Получили ответ',answered,n,colors[1],'Любая отправленная оператором реплика или карта.')}
+        ${bar('С картой',t.with_map||0,n,colors[2],'Доля от всех обращений. Повторная отправка карты не увеличивает число обращений.')}
+        ${stat('Возвращались в работу','reassigned')}
+        ${line('Открыты на момент отчёта',n-closed)}
+      </section>
+      <section class="panel"><h2>Скорость ответа</h2>
+        ${line('До принятия · медиана',duration(report.wait))}
+        ${line('До первого ответа · медиана',duration(report.first))}
+        ${line('До первого ответа · среднее',duration(report.first_mean))}
+        ${line('До первого ответа · P90',duration(report.first_p90))}
+        ${line('Следующие ответы · среднее',duration(t.reply_count ? t.reply_seconds/t.reply_count : null))}
+        ${line('В работе · медиана',duration(report.duration))}
+        <p class="note">P90 — время, за которое ответили на 90% обращений с ответом. Следующие ответы считаются от первой реплики студента в серии. Время в работе — от принятия до явного завершения беседы с ответом.</p>
+      </section>
+      <section class="panel"><h2>Завершение</h2>
+        ${outcomes.map(([key,title])=>line(title,o[key]||0)).join('')}
+        ${line('Закрыты без ответа',number(t.unanswered||0)+' из '+number(closed))}
+        ${stat('Студент ушёл до ответа','abandoned')}
+        <p class="note">Уход до ответа учитывается, когда студент сам вернулся к боту. Открытые обращения исключены из числа закрытых.</p>
+      </section>
+    </div>
+    <div class="lower">
+      <section class="panel"><h2>Переписка</h2>
+        ${stat('Реплики студентов','student')}${stat('Ответы операторов','replies')}
+        ${stat('Уточняющие вопросы','questions')}${stat('Нет совпадений','misses')}
+        ${line('Ответов на беседу с ответом',answered ? t.replies/answered : null)}
+      </section>
+      <section class="panel"><h2>Рекомендации</h2>
+        ${stat('Отправлено карт','maps')}${line('Повторные отправки',(t.maps||0)-(t.with_map||0))}
+        ${stat('Направления','roles')}${stat('Шаги развития','steps')}
+        ${line('Шагов на карту',t.maps ? t.steps/t.maps : null)}
+      </section>
+      <section class="panel"><h2>Оценки студентов</h2>
+        ${line('Поставили 4 или 5',pct(ratings[3]+ratings[4],rated))}
+        ${line('Оценили после завершения',number(rated)+' из '+number(completed))}
+        <p class="note">Оценки доступны участникам 18+ с включённой аналитикой. Доля высоких оценок считается среди ответивших.</p>
+        <div class="op-ratings">${ratings.map((v,i)=>`<div><b>${v}</b><div><i style="height:${100*v/Math.max(1,...ratings)}%"></i></div>${i+1} ★</div>`).join('')}</div>
+      </section>
+    </div>
+    <section class="panel"><h2>Нагрузка по ${report.step===3600?'часам':'дням'}</h2>
+      <div class="op-table"><table><thead><tr><th>Начало</th><th>Обращения</th><th>С ответом</th><th>Доля ответов</th><th>С картой</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+      <p class="note">Показаны только интервалы с обращениями. Статистика общая для всей команды.</p>
+    </section>`}`
+}

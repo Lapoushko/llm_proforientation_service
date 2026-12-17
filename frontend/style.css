@@ -344,3 +344,9 @@ footer .cancel-voice{margin-right:auto;flex-shrink:1}
 .operator span{color:#00694f;font-weight:600}
 .operator .call-operator{padding:10px 16px;border:1px solid currentColor;border-radius:20px;margin:6px 0}
 .operator small{flex:1 1 190px;font-size:13px;color:#495b74}
+
+.operator-rating{background:var(--fog);padding:12px 16px;border-radius:14px;font-size:14px;margin:10px 0}
+.operator-rating div{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.operator-rating button{padding:10px;min-width:36px;font-size:14px}
+.operator-rating button[aria-label]{background:white;border:1px solid var(--line)}
+.operator-rating button[aria-label]:hover{background:var(--blue);color:white}

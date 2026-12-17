@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Пульс · Вход для оператора</title><link rel="stylesheet" href="/operator/assets/style.css"></head>
+<body class="login">
+<main><form method="post" action="/operator/session" class="panel">
+<div class="logo">пульс<small>для студентов</small></div>
+<h1>Вход для оператора</h1><p>Доступ для операторов «Пульса»</p>
+<label>Пароль оператора<input type="password" name="password" required autofocus autocomplete="current-password"></label>
+<p id="error" class="warn" role="alert">Неверный пароль. Попробуйте ещё раз.</p>
+<p id="limit" class="warn" role="alert">Слишком много попыток. Повторите через минуту.</p>
+<button class="primary">Войти <span aria-hidden="true">→</span></button>
+</form></main></body></html>
