@@ -188,6 +188,20 @@ def test_two_questions_then_limit_with_social_pause_and_new_topic(monkeypatch):
         assert new["status"] == "clarify" and len(calls[-1][1]) > 1
 
 
+def test_new_interest_after_missing_test(monkeypatch):
+    monkeypatch.setattr(demo, "search_catalog", lambda *args: [])
+    with TestClient(create_app(model=ready_model(), catalog=demo)) as client:
+        result = client.post(CHAT, json={"message": "Только стажировки по астрономии"}).json()
+        def send(message):
+            return client.post(CHAT, json=dict(session_id=result["session_id"], message=message)).json()
+
+        send("Не знаю")
+        assert send("Нет")["status"] == "insufficient_catalog"
+        test = send("Есть ли в каталоге тест, который поможет уточнить мои интересы?")
+        assert "Подходящего теста" in test["message"]
+        assert send("люблю математику")["status"] == "clarify"
+
+
 def test_useful_detail_can_finish_before_second_question():
     model = ready_model()
     valid = model.decision

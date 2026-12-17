@@ -30,7 +30,7 @@ from .analytics import SQLiteStorage, Snapshot, persist
 from .context import update_profile
 from .search_cache import SearchCache, Searches
 from .catalog import CatalogRecord
-from .dialog import Refinement, answer, redact
+from .dialog import Refinement, answer, is_test_request, redact
 from .gigachat import GigaChat, ProviderUnavailable
 
 load_dotenv(Path(__file__).with_name('.env'), interpolate=False, encoding='utf-8-sig')
@@ -303,6 +303,20 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
             if session is None:
                 return error(404, "session_not_found", "Начните новую сессию.")
 
+        if handoff.requested(request.message):
+            if not os.getenv("CAREER_ADMIN_PASSWORD", "").strip() or not app.state.ledger:
+                if first_turn:
+                    sessions.pop(session_id, None)
+                return error(503, "unavailable", "Оператор сейчас недоступен.")
+            if session.lock.locked():
+                return error(409, "busy", "Дождитесь ответа и повторите попытку.")
+            if not session.ticket or session.ticket.closed:
+                session.ticket = handoff.Ticket(request_text=redact(request.message))
+                session.updated = time.monotonic()
+                session.refinement = Refinement()
+            return dict(session_id=session_id, status="clarify", hypotheses=[],
+                        operator_ticket=session.ticket.id,
+                        message="Чат передан в очередь. Напишите свой вопрос оператору.")
         if session.ticket and not session.ticket.closed:
             return error(409, "operator_active", "Беседа передана оператору.")
         message = redact(request.message)
@@ -338,12 +352,14 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                         history = [] if revised else session.history
                         scope = uuid4().hex if profile != session.profile or revised else session.scope
                         refinement = Refinement() if revised else session.refinement
+                        if len(refinement.messages) >= 3 and not refinement.repeated(message):
+                            refinement = Refinement()
                         status, reply, hypotheses = await answer(
                             app.state.model, catalog, history, message, profile,
                             [] if revised else session.last_map,
                             cache=cache, scope=scope, searches=searches, refinement=refinement,
                         )
-                        if status == "insufficient_catalog":
+                        if status == "insufficient_catalog" and not is_test_request(message):
                             session.refinement, status, reply = refinement.ask(message, reply, profile)
                         else:
                             session.refinement = Refinement()

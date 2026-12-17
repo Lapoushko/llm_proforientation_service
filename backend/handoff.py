@@ -1,6 +1,7 @@
 """Single-process live support. Transcripts stay out of analytics and model history."""
 import hashlib
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Literal
@@ -13,6 +14,20 @@ from starlette.concurrency import run_in_threadpool
 
 from .admin import ASSETS, BASE, HEADERS, OPERATOR, OPERATOR_COOKIE
 from .dialog import redact
+
+
+def requested(message: str) -> bool:
+    text = " ".join(re.findall(r"\w+", message.casefold().replace("ё", "е")))
+    text = re.sub(r"^(?:(?:привет|здравствуйте|пожалуйста|я|мне|можно|можете|хочу|нужно|прошу) )+", "", text)
+    text = re.sub(r" (?:пожалуйста|срочно)$", "", text)
+    if text in {"человек", "живой человек"}:
+        return False
+    return bool(re.fullmatch(
+        r"(?:(?:вызвать|вызови(?:те)?|позвать|позови(?:те)?|пригласи(?:те)?|подключи(?:те|ть)?|"
+        r"переведи(?:те)?|переключи(?:те|ть)?|соедини(?:те|ть)?|связаться|обратиться|"
+        r"написать|поговорить|пообщаться|нужен|дайте|чат|связь|вызов) )?"
+        r"(?:меня )?(?:(?:с|к|на) )?(?:жив(?:ой|ого|ым) )?"
+        r"(?:оператор(?:а|ом|у)?|человек(?:а|ом|у)?|поддержк(?:а|у|и|ой)|служб(?:а|у|ой) поддержки)", text))
 
 
 class Command(BaseModel):
@@ -36,6 +51,7 @@ class DeskCommand(BaseModel):
 @dataclass
 class Ticket:
     id: str = field(default_factory=lambda: str(uuid4()))
+    request_text: str = ""
     owner: str = ""
     lease: float = 0
     closed: bool = False
@@ -147,5 +163,7 @@ def install(app, sessions, ttl, authorized, error):
             return JSONResponse(dict(queue=rows()), headers=HEADERS)
         history = [dict(role=role, text=turn[name]) for turn in session.history
                    for role, name in (("student", "user"), ("bot", "assistant"))]
+        if ticket.request_text:
+            history.append(dict(role="student", text=ticket.request_text))
         return JSONResponse(dict(queue=rows(), ticket=ticket.id,
                                  messages=history + ticket.messages), headers=HEADERS)

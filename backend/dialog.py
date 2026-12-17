@@ -241,11 +241,15 @@ class Refinement:
         return updated, "clarify", question
 
 
+def is_test_request(message):
+    return bool(re.search(r"\bтест\w*\b", message, re.I) and re.search(
+        r"\b(есть\s+ли|подскаж\w*|посовет\w*|найд\w*|какой|можно\s+ли)\b", message, re.I))
+
+
 async def answer(model, catalog, history, message, profile, last_map=(), *, cache=None, scope=None,
                  searches=None, refinement=Refinement()):
     refining = bool(refinement.messages)
-    test_request = bool(re.search(r"\bтест\w*\b", message, re.I) and re.search(
-        r"\b(есть\s+ли|подскаж\w*|посовет\w*|найд\w*|какой|можно\s+ли)\b", message, re.I))
+    test_request = is_test_request(message)
     if refining and refinement.repeated(message) and not test_request:
         return "insufficient_catalog", refinement.reason, []
     explore = bool(
@@ -268,7 +272,8 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
             recent.append(turn["user"])
         if len(recent) == 3:
             break
-    query = message if refining else search_text(profile, reversed(recent), message)
+    after_miss = bool(history and history[-1].get("status") == "insufficient_catalog")
+    query = message if refining or after_miss else search_text(profile, reversed(recent), message)
     types = refinement.filters(message)
     try:
         if hasattr(catalog, "snapshot"):
