@@ -78,7 +78,7 @@ export function AnalyticsChoice({enabled,change}:{enabled:boolean;change:(on:boo
     <label>
       <input type="checkbox" checked={enabled} aria-describedby={descriptionId}
         onChange={e => change(e.target.checked)}/>
-      Разрешить аналитику (18+)
+      Разрешить аналитику
     </label>
     <div className="analytics-info" ref={anchor}
       onPointerEnter={e => { if (e.pointerType === 'mouse') setExpanded(true) }}

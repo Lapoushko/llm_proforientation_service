@@ -37,24 +37,37 @@ def check_resume(browser, url):
         with page.expect_file_chooser() as picker:
             page.click(".clip")
         picker.value.set_files({"name":name, "mimeType":"application/octet-stream", "buffer":data})
-        if name == "bad.pdf":
-            page.wait_for_selector(".resume [role=alert]")
-        else:
-            field = page.locator(".resume textarea")
-            assert field.input_value().strip() == "SQL Excel"
+        assert page.inner_text(".file-card bdi") == name
+        assert page.input_value("form textarea") == "Мой вопрос"
         assert not posts
-        if name == "cv.txt":
-            field.fill("а"*4001)
-            assert page.is_disabled(".resume .primary")
-            field.fill("Анализ данных в Excel")
-            page.click(".resume .primary")
-            assert not posts
-            page.press("form textarea", "Enter")
-            page.wait_for_function("() => document.querySelector('form textarea').value === ''")
-            assert len(posts)==1 and posts[0]["message"].startswith("Мой вопрос")
-            assert posts[0]["message"].endswith("Анализ данных в Excel")
+        if name == "bad.pdf":
+            page.wait_for_selector("text=Не удалось прочитать файл")
+            assert page.is_disabled("footer .primary")
         else:
-            page.click(".resume button:last-child")
+            page.wait_for_selector("footer .primary:enabled")
+        if name == "cv.pdf":
+            page.click("form .file-open")
+            page.wait_for_selector(".file-preview iframe")
+            assert page.get_attribute(".file-preview a","download")==name
+            page.click(".file-preview button")
+        elif name != "bad.pdf":
+            with page.expect_download() as download:
+                page.click("form .file-open")
+            assert download.value.suggested_filename == name
+            assert download.value.path().read_bytes() == data
+            assert not page.locator(".file-preview").count() and not posts
+        if name == "cv.txt":
+            page.press("form textarea", "Enter")
+            page.wait_for_selector("#log .file-card")
+            assert len(posts)==1 and posts[0]["message"].startswith("Мой вопрос")
+            assert posts[0]["message"].endswith("SQL Excel")
+            assert "SQL Excel" not in page.inner_text("#log")
+            with page.expect_download() as download:
+                page.click("#log .file-open")
+            assert download.value.path().read_bytes() == data
+            assert len(posts)==1
+        else:
+            page.click(".file-card .file-remove")
             assert page.input_value("form textarea") == "Мой вопрос"
     page.close()
 
