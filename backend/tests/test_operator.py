@@ -9,6 +9,23 @@ SUPPORT = "/api/v1/operator"
 DESK = "/operator"
 
 
+def test_direct_request_without_model(env):
+    model = Model()
+    with TestClient(create_app(model=model, catalog=demo, analytics=env)) as client:
+        for message in ("хочу обратиться к оператору", "Вызвать оператора", "оператор",
+                        "Соедините меня с живым оператором, пожалуйста"):
+            first = client.post(CHAT, json={"message": message}).json()
+            sid = first["session_id"]
+            ticket = first["operator_ticket"]
+            again = client.post(CHAT, json=dict(session_id=sid, message=message)).json()
+            assert again["operator_ticket"] == ticket
+            result = client.post(SUPPORT, json=dict(session_id=sid, ticket=ticket, action="poll"))
+            assert result.json()["state"] == "waiting"
+        assert not model.inputs
+        career = client.post(CHAT, json={"message": "Хочу работать оператором станка"}).json()
+        assert "operator_ticket" not in career
+
+
 def test_transfer_and_resume(env):
     model = Model()
     with TestClient(create_app(model=model, catalog=demo, analytics=env)) as client:

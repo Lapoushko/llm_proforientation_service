@@ -14,7 +14,7 @@ export const labels = {
   insufficient_catalog: 'В каталоге нет подходящего элемента'
 }
 export type Task = {role_id:string; item_id:string; title:string; action:'step'|'practice'}
-type Reply = {checklist?:Task[]; session_id:string; message:string; status:keyof typeof labels; hypotheses:Hypothesis[]}
+type Reply = {operator_ticket?:string; checklist?:Task[]; session_id:string; message:string; status:keyof typeof labels; hypotheses:Hypothesis[]}
 export class ApiError extends Error {
   code: string
   constructor(code:string, message:string) {

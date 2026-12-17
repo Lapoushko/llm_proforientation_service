@@ -24,7 +24,7 @@ export function useOperator(session:string, append:Dispatch<SetStateAction<Line[
     setOffline(false)
   }
 
-  async function exchange(action:'start'|'send'|'poll'|'close', message?:string) {
+  async function exchange(action:'send'|'poll'|'close', message?:string) {
     // A user action supersedes any older poll, which may contain the same lines.
     const version = ++generation.current
     if (message && message !== pending.current.message) {
@@ -65,7 +65,7 @@ export function useOperator(session:string, append:Dispatch<SetStateAction<Line[
   }
 
   const [working,setWorking] = useState(false)
-  async function act(action:'start'|'close'|'send', message?:string) {
+  async function act(action:'close'|'send', message?:string) {
     setWorking(true)
     try { return await exchange(action,message) }
     finally { setWorking(false) }
@@ -80,5 +80,9 @@ export function useOperator(session:string, append:Dispatch<SetStateAction<Line[
     let timer = window.setTimeout(poll,2000)
     return ()=>{stopped = true; window.clearTimeout(timer)}
   },[current,working,offline])
-  return {state:current?.state,offline,working,act,reset}
+  function join(ticket:string) {
+    reset()
+    setCurrent({ticket,state:'waiting',messages:[]})
+  }
+  return {state:current?.state,offline,working,act,reset,join}
 }

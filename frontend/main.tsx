@@ -359,7 +359,6 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState<ApiError>()
   const operator = useOperator(session,setMessages,setError)
-  const [confirmTransfer,setConfirmTransfer] = useState(false)
   const [renew,setRenew] = useState(false)
   const expired = error?.code === 'session_not_found' || error?.code === 'advice'
   const [{roles,tasks,version},setMap] = useState<{roles:Hypothesis[];tasks:Tasks;version:number}>({
@@ -394,7 +393,6 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
 
   function reset() {
     operator.reset()
-    setConfirmTransfer(false)
     voice.clear()
     setNoMatch(false)
     setAskedAboutTest(false)
@@ -409,9 +407,9 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
     input.current?.focus()
   }
 
-  async function send(starter?:number) {
+  async function send(starter?:number, callOperator=false) {
     if (starter && (text || session || messages.length!==1)) return
-    const message = starter ? starters[starter-1] : text.trim()
+    const message = callOperator ? 'Вызвать оператора' : starter ? starters[starter-1] : text.trim()
     if (!message || operator.working || lock.current || voice.blocked || expired) return
     voice.clear()
     setOverflow(false)
@@ -424,12 +422,19 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
     setBusy(true)
     setError(undefined)
     try {
-      setConfirmTransfer(false)
       if (operator.state) {
         if (await operator.act('send',message)) setText('')
         return
       }
       const reply = await chat(message, session, demo, starter)
+      if (reply.operator_ticket) {
+        setSession(reply.session_id)
+        operator.join(reply.operator_ticket)
+        setNoMatch(false)
+        setMessages(prev=>[...prev,{mine:true,text:message},{mine:false,text:'Пульс\n'+reply.message}])
+        if (!callOperator) setText('')
+        return
+      }
       const tasks = bindTasks(reply.hypotheses,reply.checklist)
       const advice = [reply.message, ...reply.hypotheses.flatMap(h =>
         [h.role.title,h.reason, ...h.skill_gaps, ...h.steps.flatMap(s=>[s.item.title,s.skill,s.why])]),
@@ -488,29 +493,23 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
             {!m.mine && <strong>{i ? m.text.split('\n')[0] : 'Пульс'}</strong>}
             {m.mine || !i ? m.text : m.text.slice(m.text.indexOf('\n')+1)}</p>)}</div>
         <div ref={setChatActions} className="chat-actions"/>
-        {!!session && !expired && !mock && <div className="operator">
+        {!expired && !mock && <div className="operator">
           {operator.state ? <>
             <span role="status">{operator.offline ? 'Восстанавливаем связь…' :
               operator.state==='active' ? 'Оператор в чате' : 'Ждём оператора. Уже можно писать.'}</span>
             <button disabled={busy || operator.working} onClick={()=>void operator.act('close')}>Вернуться к боту</button>
-          </> : confirmTransfer ? <>
-            <p>Оператор увидит до 12 последних сообщений и ответы помощника. Пока вы ждёте, бот отвечать не будет.</p>
-            <button disabled={operator.working || busy} onClick={async ()=>{
-              if (await operator.act('start')) {
-                setNoMatch(false)
-                setConfirmTransfer(false)
-              }
-            }}>Передать диалог</button>
-            <button disabled={operator.working} onClick={()=>setConfirmTransfer(false)}>Отмена</button>
-          </> : <button disabled={busy || voice.blocked} onClick={()=>setConfirmTransfer(true)}>Вызвать оператора</button>}
+          </> : <>
+            <button className="call-operator" disabled={busy || operator.working || voice.blocked}
+              onClick={()=>void send(undefined,true)}>Вызвать оператора</button>
+            {session && <small>При вызове оператор увидит до 12 последних сообщений и ответы помощника.</small>}
+          </>}
         </div>}
-        {!expired && noMatch && <div className="suggestion">
-          <p>{askedAboutTest ? 'Можно продолжить подбор без теста. Расскажите, какое занятие или задача вам понравились.' :
-            'Пока данных мало. Можно уточнить интересы или спросить, есть ли в каталоге дополнительный тест.'}</p>
-          {!askedAboutTest && <button type="button" disabled={busy || voice.blocked || !!text} onClick={()=>{
+        {!expired && noMatch && !askedAboutTest && <div className="suggestion">
+          <p>Можно уточнить интересы или спросить, есть ли в каталоге дополнительный тест.</p>
+          <button type="button" disabled={busy || voice.blocked || !!text} onClick={()=>{
             setText('Есть ли в каталоге тест, который поможет уточнить мои интересы?')
             input.current?.focus()
-          }}>Спросить о тесте · в черновик</button>}
+          }}>Спросить о тесте · в черновик</button>
         </div>}
         {roles.length > 0 && !expired && <button className="reward" disabled={busy || voice.blocked}
           onClick={() => {track('gift_open');setGift(true)}} aria-haspopup="dialog">

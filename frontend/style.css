@@ -346,4 +346,5 @@ footer .cancel-voice{margin-right:auto;flex-shrink:1}
 .operator{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 14px;font-size:14px}
 .operator button{padding:10px 0;font-size:14px}
 .operator span{color:#00694f;font-weight:600}
-.operator p{padding:12px;background:var(--fog);border-radius:12px}
+.operator .call-operator{padding:10px 16px;border:1px solid currentColor;border-radius:20px;margin:6px 0}
+.operator small{flex:1 1 190px;font-size:13px;color:#495b74}
