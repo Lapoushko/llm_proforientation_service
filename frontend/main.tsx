@@ -348,10 +348,10 @@ function App() {
 }
 
 const starters = [
-  "Я пока не знаю, кем хочу стать. С чего начать?",
-  "Как подобрать профессию по моим увлечениям?",
-  "Как понять, в чём мои сильные стороны?",
-  "Как сравнить два направления, если мне нравятся оба?"
+  {label: 'С чего начать?', question: 'Я пока не знаю, кем хочу стать. С чего начать?'},
+  {label: 'Профессия по интересам', question: 'Как подобрать профессию по моим увлечениям?'},
+  {label: 'Мои сильные стороны', question: 'Как понять, в чём мои сильные стороны?'},
+  {label: 'Сравнить направления', question: 'Как сравнить два направления, если мне нравятся оба?'}
 ]
 
 function Conversation({stage,minor,paused,visible,analytics,change}:{
@@ -453,7 +453,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
 
   async function send(starter?:number, callOperator=false) {
     if (starter && (text || session || messages.length!==1)) return
-    const message = callOperator ? 'Вызвать оператора' : starter ? starters[starter-1] : text.trim()
+    const message = callOperator ? 'Вызвать оператора' : starter ? starters[starter-1]?.question : text.trim()
     if (!message || operator.working || lock.current || voice.blocked || expired) return
     voice.clear()
     setOverflow(false)
@@ -627,8 +627,8 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
           </footer>
         </form>
         {!session && messages.length===1 && !expired && <div className="starters" role="group" aria-label="Начать с вопроса">
-          {starters.map((question,i)=><button key={question} type="button"
-            disabled={busy || voice.blocked || !!text} onClick={()=>send(i+1)}>{question}</button>)}
+          {starters.map(({label,question},i)=><button key={label} title={question} type="button"
+            disabled={busy || voice.blocked || !!text} onClick={()=>send(i+1)}>{label}</button>)}
         </div>}
         <p id="status" role="status">{busy ? 'Ждём ответ…' : error &&
           <>{error.message} {text ? 'Сообщение сохранено.' : 'Попробуйте снова.'}</>}</p>
