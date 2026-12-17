@@ -456,7 +456,14 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
         return offline()
     for attempt in range(2):
         try:
-            decision = Decision.model_validate(await model.complete(prompt, model_input))
+            raw = await model.complete(prompt, model_input)
+            # Missing empty fields carry no evidence. Never synthesize roles or steps.
+            if isinstance(raw, dict):
+                if raw.get("status") == "ready" and "message" not in raw:
+                    raw = {**raw, "message": ""}
+                elif raw.get("status") == "clarify" and "hypotheses" not in raw:
+                    raw = {**raw, "hypotheses": []}
+            decision = Decision.model_validate(raw)
             break
         except budget.Blocked:
             if (not attempt and not focus and not explore and budget.current.get()
@@ -468,8 +475,15 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
             return offline()
         except ProviderTimeout:
             return offline()
-        except (ValidationError, InvalidModelOutput):
+        except (ValidationError, InvalidModelOutput) as exc:
             count("llm.invalid_decision")
+            location, reason = "json", "invalid_json"
+            if isinstance(exc, ValidationError):
+                issue = exc.errors(include_input=False, include_context=False)[0]
+                location = ".".join(str(k) for k in issue["loc"] if isinstance(k, str)) or "decision"
+                reason = issue["type"]
+            event("chat.invalid_decision", logging.WARNING, attempt=attempt + 1,
+                  location=location, error_type=reason)
             if explore:
                 return "clarify", next_question(history, message), []
             if attempt:
@@ -480,6 +494,7 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
                         break
                 return "clarify", follow_up(), []
             event("chat.retry", logging.WARNING, retry="invalid_decision")
+            prompt += f"\nОшибка проверки: {location} ({reason})."
             prompt += (
                 "\nИсправь формат. Верни один JSON без Markdown, обязательно с полями "
                 "status, message, hypotheses. Для каждой роли один или два шага с item_id, skill, why."
