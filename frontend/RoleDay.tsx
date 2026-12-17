@@ -1,4 +1,3 @@
-import {createPortal} from 'react-dom'
 import {useRef,useState} from 'react'
 import {base,type Hypothesis} from './api'
 import './roleDay.css'
@@ -36,7 +35,7 @@ function celebrate(layer:HTMLDivElement,button:HTMLButtonElement,emoji:string){
   }
 }
 
-export function RoleDay({target,session,h,busy,chosen,choose}:{target:HTMLDivElement|null;session:string;h:Hypothesis;busy:boolean;chosen:boolean;choose:()=>void}){
+export function RoleDay({session,h,busy,chosen,choose}:{session:string;h:Hypothesis;busy:boolean;chosen:boolean;choose:()=>void}){
   const panel=useRef<HTMLDivElement>(null)
   const confetti=useRef<HTMLDivElement>(null)
   const modal=useRef<HTMLDialogElement>(null)
@@ -65,14 +64,14 @@ export function RoleDay({target,session,h,busy,chosen,choose}:{target:HTMLDivEle
     finally{setWaiting(false)}
   }
   function close(){modal.current?.close()}
-  const view=<>
+  return <>
     <button className="tryRole" disabled={busy} onClick={()=>{modal.current?.showModal();if(!day)void play()}}>
       <svg aria-hidden="true" width="22" height="22" viewBox="0 0 34 34">
         <circle cx="17" cy="17" r="15" fill="none" stroke="currentColor" strokeWidth="2.5"/>
         <path d="M14 10.5 24 17 14 23.5Z" fill="#0054cf" stroke="#0054cf" strokeLinejoin="round" strokeWidth="2"/>
       </svg>
       <span>{path.length===1?'Продолжить день':'Примерить роль'}
-        <small>{chosen?'✓ Направление выбрано':path.length===2?'Посмотреть итоги дня':'Рабочий день · 2 решения'}</small>
+        {(chosen||path.length===2)&&<small>{chosen?'✓ Направление выбрано':'Посмотреть итоги дня'}</small>}
       </span>
     </button>
     <dialog onClose={()=>confetti.current?.replaceChildren()} className="workday" ref={modal} aria-label={'Рабочий день · '+h.role.title}>
@@ -109,5 +108,4 @@ export function RoleDay({target,session,h,busy,chosen,choose}:{target:HTMLDivEle
       </div>
     </dialog>
   </>
-  return target?createPortal(view,target):view
 }
