@@ -53,7 +53,7 @@ def deliver(sender, password, recipient, body):
     msg["To"] = recipient
     msg["Subject"] = "Пульс — карта развития"
     msg.set_content(body, charset="utf-8", cte="base64")
-    with smtplib.SMTP_SSL("smtp.mail.ru", 465, timeout=8, context=ssl.create_default_context()) as client:
+    with smtplib.SMTP_SSL("smtp.yandex.ru", 465, timeout=8, context=ssl.create_default_context()) as client:
         client.login(sender, password)
         client.send_message(msg)
 
@@ -72,8 +72,8 @@ def install(app, get_session, ttl, error):
         body = letter(session.recommendations.values())
         if not body or hashlib.sha256(body.encode()).hexdigest() != request.digest:
             return error(409, "invalid_request", "Карта изменилась. Откройте актуальную карту.")
-        sender = os.getenv("PULS_SMTP_FROM")
-        password = os.getenv("PULS_SMTP_PASSWORD")
+        sender = os.getenv("PULS_YANDEX_FROM")
+        password = os.getenv("PULS_YANDEX_PASSWORD")
         if not sender or not password:
             return error(503, "unavailable", "Отправка почты пока не настроена. Скопируйте карту.")
         # One process on the VM. Reserve before the first SMTP await, including failed attempts.
