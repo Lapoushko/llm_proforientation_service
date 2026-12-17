@@ -47,14 +47,14 @@ def letter(roles):
     return "\r\n\r\n".join(sections)
 
 
-def deliver(sender, password, recipient, body):
+def deliver(sender, key_id, secret, recipient, body):
     msg = EmailMessage()
     msg["From"] = f"Пульс <{sender}>"
     msg["To"] = recipient
     msg["Subject"] = "Пульс — карта развития"
     msg.set_content(body, charset="utf-8", cte="base64")
-    with smtplib.SMTP_SSL("smtp.mail.ru", 465, timeout=8, context=ssl.create_default_context()) as client:
-        client.login(sender, password)
+    with smtplib.SMTP_SSL("postbox.cloud.yandex.net", 465, timeout=8, context=ssl.create_default_context()) as client:
+        client.login(key_id, secret)
         client.send_message(msg)
 
 
@@ -72,9 +72,10 @@ def install(app, get_session, ttl, error):
         body = letter(session.recommendations.values())
         if not body or hashlib.sha256(body.encode()).hexdigest() != request.digest:
             return error(409, "invalid_request", "Карта изменилась. Откройте актуальную карту.")
-        sender = os.getenv("PULS_SMTP_FROM")
-        password = os.getenv("PULS_SMTP_PASSWORD")
-        if not sender or not password:
+        sender = os.getenv("PULS_POSTBOX_FROM")
+        key_id = os.getenv("PULS_POSTBOX_KEY_ID")
+        secret = os.getenv("PULS_POSTBOX_API_KEY")
+        if not sender or not key_id or not secret:
             return error(503, "unavailable", "Отправка почты пока не настроена. Скопируйте карту.")
         # One process on the VM. Reserve before the first SMTP await, including failed attempts.
         now = time.monotonic()
@@ -88,7 +89,7 @@ def install(app, get_session, ttl, error):
             return error(429, "busy", "Слишком много попыток. Попробуйте позже или скопируйте карту.")
         attempts.append((now, sid, target))
         try:
-            await run_in_threadpool(deliver, sender, password, request.recipient, body)
+            await run_in_threadpool(deliver, sender, key_id, secret, request.recipient, body)
         except (OSError, ValueError):
             return error(503, "unavailable", "Почтовый сервер не подтвердил отправку. Проверьте почту.")
         return {"accepted": True}
