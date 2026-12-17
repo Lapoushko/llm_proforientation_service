@@ -272,7 +272,7 @@ function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,v
         onClick={()=>{if (!vote) {setVote(value);track(value==='Да'?'feedback_up':'feedback_down')}}}>{value}</button>)}
     </div>}
     </div>
-    {!!roles.length && !minor && <EmailResults roles={roles}/>}
+    {!!roles.length && !minor && <EmailResults key={version} roles={roles} session={session}/>}
     {cardId && <Card cardId={cardId} close={() => setCardId('')}/>}
   </section>
 }

@@ -294,24 +294,24 @@ try:
         page.wait_for_selector(".mic[aria-pressed=false]",state="attached")
         page.keyboard.press("Escape")
         page.screenshot(path="map.png", full_page=True)
-        page.evaluate("""() => {
-            const click = HTMLAnchorElement.prototype.click
-            HTMLAnchorElement.prototype.click = function(){
-                if(this.protocol==='mailto:') window.draftUrl=this.href
-                else click.call(this)
-            }
-        }""")
+        mails = []
+        def accept_mail(route):
+            mails.append(route.request.post_data_json)
+            route.fulfill(json={"accepted": True})
+        page.route("**/map/email", accept_mail)
         page.click(".email-results")
         address = page.locator(".email-dialog input")
         address.fill("invalid")
         page.click(".compose")
-        assert not page.evaluate("window.draftUrl")
+        assert not mails
         address.fill("student+test@example.org")
         page.click(".compose")
-        from urllib.parse import urlsplit, parse_qs, unquote
-        draft = urlsplit(page.evaluate("window.draftUrl"))
-        assert unquote(draft.path) == "student+test@example.org"
-        body = parse_qs(draft.query)["body"][0]
+        page.wait_for_selector("text=Письмо отправлено")
+        assert len(mails)==1 and mails[0]["recipient"]=="student+test@example.org"
+        assert set(mails[0])=={"recipient","session_id","digest"}
+        body = page.locator(".letter-preview").text_content()
+        import hashlib
+        assert mails[0]["digest"] == hashlib.sha256(body.encode()).hexdigest()
         assert "Data Analyst" in body and "VBA" in body and message not in body
         page.keyboard.press("Escape")
         page.click(".email-results")

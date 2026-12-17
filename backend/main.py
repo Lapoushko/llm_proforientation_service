@@ -23,7 +23,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from . import role_day, admin, handoff, budget, demo, metrics, next_step, observability
+from . import map_email, role_day, admin, handoff, budget, demo, metrics, next_step, observability
 from .operator_stats import OperatorStats
 from .observability import event
 from .quick_replies import STARTERS, choose
@@ -315,6 +315,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
         return session
 
     handoff.install(app, sessions, SESSION_TTL, operator_authorized, error, catalog)
+    map_email.install(app, get_session, SESSION_TTL, error)
     role_day.install(app, get_session, store, catalog, SESSION_TTL)
 
     @app.post("/api/v1/chat")
