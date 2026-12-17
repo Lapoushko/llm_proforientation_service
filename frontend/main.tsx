@@ -1,3 +1,4 @@
+import {Guide, GuideSettings} from './Guide'
 import {OrbitPlan} from './OrbitPlan'
 import {ApplicantResources, InternshipLink} from './ApplicantResources'
 import {createPortal} from 'react-dom'
@@ -14,7 +15,7 @@ import './style.css'
 import './nextStep.css'
 import './panel.css'
 import {Gift, matchTheme, savedTheme, themes} from './Gift'
-import {CareerTitle, Access, StudentGuide, type Stage, Consent, AnalyticsChoice, simpleReply} from './Access'
+import {CareerTitle, Access, type Stage, Consent, AnalyticsChoice, simpleReply} from './Access'
 import {healthReference, questionableAdvice} from './privacy'
 import {useOperator} from './operator'
 import {useVoice} from './voice'
@@ -161,7 +162,7 @@ function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,v
       else if(location.hash==='#plan') history.replaceState(null,'',location.pathname+location.search)
     }
     const escape=(e:KeyboardEvent)=>{
-      if(e.key==='Escape' && location.hash==='#plan' && !document.querySelector('dialog[open]')){
+      if(e.key==='Escape' && !document.querySelector('.guide-panel') && location.hash==='#plan' && !document.querySelector('dialog[open]')){
         e.stopPropagation()
         history.back()
       }
@@ -179,7 +180,10 @@ function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,v
     else launchPlan.current?.focus({preventScroll:true})
   },[inPlan])
   const full = mode==='full'
-  return <section className={'trajectory'+(roles.length?' panel':'')} id="trajectory" tabIndex={-1}
+  const topic = inPlan ? 'plan' : roles.length ? 'roles' : 'chat'
+  return <>
+    <Guide key={topic} topic={topic}/>
+    <section className={'trajectory'+(roles.length?' panel':'')} id="trajectory" tabIndex={-1}
     aria-label="Карта развития" hidden={mode==='closed'}>
     {!!roles.length && <>
       {chatActions && createPortal(<>
@@ -224,7 +228,7 @@ function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,v
       {createPortal(<div className="planPage" hidden={!inPlan} role="main" aria-label="План развития">
         <button ref={backPlan} className="backPlan" onClick={()=>history.back()}>← К карте развития</button>
         <h1>План развития</h1>
-        {roles.map(h=><OrbitPlan key={h.role.id} h={h} active={inPlan && planId===h.role.id}
+        {roles.map(h=><OrbitPlan applicant={applicant} key={h.role.id} h={h} active={inPlan && planId===h.role.id}
           page={orbit} show={setOrbit} tasks={tasks.filter(t=>t.role.id===h.role.id)}
           link={item=><CatalogLink entry={item} open={setCardId}/>} />)}
         {inPlan && applicant && orbit===2 && <ApplicantResources/>}
@@ -304,7 +308,7 @@ function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,v
     </div>
     {!!roles.length && !minor && <EmailResults roles={roles}/>}
     {!inPlan && cardId && <Card cardId={cardId} close={() => setCardId('')}/>}
-  </section>
+  </section></>
 }
 
 function App() {
@@ -317,23 +321,62 @@ function App() {
   }
   const [paused,pause] = useState(false)
   const [large,enlarge] = useState(false)
-  return <div className={large ? 'large' : ''} data-paused={paused}>
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const settings = useRef<HTMLDivElement>(null)
+  const toggleSettings = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!settingsOpen) return
+    const desktop = matchMedia('(min-width: 851px)')
+    const close = () => setSettingsOpen(false)
+    function outside(event: PointerEvent) {
+      if (!settings.current?.contains(event.target as Node)) close()
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        close()
+        toggleSettings.current?.focus()
+      }
+    }
+    desktop.addEventListener('change', close)
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      desktop.removeEventListener('change', close)
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [settingsOpen])
+  return <GuideSettings.Provider value={{paused,large}}><div className={large ? 'large' : ''} data-paused={paused}>
     <header>
       <a className="brand" href="/" aria-label="Пульс для студентов — на главную"
         onClick={event=>{
           if (minor!==undefined && !window.confirm('Вернуться на главную? Текущая беседа закроется.')) event.preventDefault()
         }}>пульс<small>для студентов</small></a>
-      <div className="accessibility-controls" role="group" aria-label="Настройки доступности">
-        <button type="button" role="switch" aria-checked={large} onClick={()=>enlarge(!large)}>
-          Крупный текст<i aria-hidden="true"/>
+      <div className="access-settings" ref={settings}
+        onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setSettingsOpen(false)
+        }}>
+        <button type="button" className="access-toggle" ref={toggleSettings}
+          aria-expanded={settingsOpen} aria-controls="access-options"
+          onClick={() => setSettingsOpen(!settingsOpen)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="4" r="2"/>
+            <path d="M3 8q9 3 18 0M12 10v4m-5 7 5-7 5 7"/>
+          </svg>
+          Доступность
         </button>
-        <button type="button" role="switch" aria-checked={paused} onClick={()=>pause(!paused)}>
-          Без движения<i aria-hidden="true"/>
-        </button>
+        <div id="access-options" className="accessibility-controls" role="group" aria-label="Настройки доступности">
+          <button type="button" role="switch" aria-checked={large} onClick={()=>enlarge(!large)}>
+            Крупный текст<i aria-hidden="true"/>
+          </button>
+          <button type="button" role="switch" aria-checked={paused} onClick={()=>pause(!paused)}>
+            Без движения<i aria-hidden="true"/>
+          </button>
+        </div>
       </div>
     </header>
     <div>
-      {minor === undefined ? <main><Access start={(young,level,on)=>{
+      {minor === undefined ? <main><Guide topic="age"/><Access start={(young,level,on)=>{
         setStage(level)
         change(!young && !!on)
         track('chat_open')
@@ -341,14 +384,14 @@ function App() {
       }}/><Orbit/></main> :
         <Conversation stage={stage} minor={minor} paused={paused} visible={true} analytics={analytics} change={change}/>}
     </div>
-  </div>
+  </div></GuideSettings.Provider>
 }
 
 const starters = [
-  "Я пока не знаю, кем хочу стать. С чего начать?",
-  "Как подобрать профессию по моим увлечениям?",
-  "Как понять, в чём мои сильные стороны?",
-  "Как сравнить два направления, если мне нравятся оба?"
+  {label: 'С чего начать?', question: 'Я пока не знаю, кем хочу стать. С чего начать?'},
+  {label: 'Профессия по интересам', question: 'Как подобрать профессию по моим увлечениям?'},
+  {label: 'Мои сильные стороны', question: 'Как понять, в чём мои сильные стороны?'},
+  {label: 'Сравнить направления', question: 'Как сравнить два направления, если мне нравятся оба?'}
 ]
 
 function Conversation({stage,minor,paused,visible,analytics,change}:{
@@ -450,7 +493,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
 
   async function send(starter?:number, callOperator=false) {
     if (starter && (text || session || messages.length!==1)) return
-    const message = callOperator ? 'Вызвать оператора' : starter ? starters[starter-1] : text.trim()
+    const message = callOperator ? 'Вызвать оператора' : starter ? starters[starter-1]?.question : text.trim()
     if (!message || operator.working || lock.current || voice.blocked || expired) return
     voice.clear()
     setOverflow(false)
@@ -524,7 +567,6 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
     <main data-panel={roles.length?mode:undefined}>
       <section className="chat" hidden={mode==='full'} style={{'--accent':themes[theme][1]} as React.CSSProperties}>
         <CareerTitle/>
-        <StudentGuide/>
         {(mock || demo) && <p className="sample-note">{mock ? 'Учебный режим. Ответы и каталог синтетические.' : 'Учебный профиль с примером результата теста.'}</p>}
         <div ref={setChatActions} className="chat-actions">
           {roles.length > 0 && <button type="button" className="jump" ref={launch} aria-controls="trajectory"
@@ -573,7 +615,11 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
         </button>}
         {gift && <Gift paused={paused} close={() => setGift(false)} apply={applyTheme}
           color={matchTheme(messages.filter(m => m.mine).map(m => m.text), roles.map(h => h.role.title))}/>}
-        <p id="privacy" className="hint">{minor ? 'Не пиши имя, контакты и сведения о здоровье.' :
+        {!session && messages.length===1 && !expired && <div className="starters" role="group" aria-label="Начать с вопроса">
+          {starters.map(({label,question},i)=><button key={label} title={question} type="button"
+            disabled={busy || voice.blocked || !!text} onClick={()=>send(i+1)}>{label}</button>)}
+        </div>}
+        <p id="privacy" hidden={!minor} className="hint">{minor ? 'Не пиши имя, контакты и сведения о здоровье.' :
           'Не указывайте имя, контакты и сведения о здоровье. При диктовке браузер может передавать звук сервису распознавания.'}</p>
         {!minor && <AnalyticsChoice enabled={analytics} change={change}/>}
         <form onSubmit={e => {e.preventDefault(); send()}}>
@@ -612,6 +658,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
             {!minor && voice.listening && <button type="button" className="cancel-voice" onClick={cancelVoice}>Отменить</button>}
             {!minor && server.state === 'idle' && <button type="button" className="mic" disabled={busy || expired}
               aria-pressed={voice.listening} aria-label={voice.listening ? 'Остановить запись' : 'Голосовой ввод'}
+              aria-describedby="privacy" title="При диктовке браузер может передавать звук сервису распознавания."
               onClick={voice.toggle}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 {voice.listening ? <rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/> :
@@ -624,10 +671,6 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
             </button>
           </footer>
         </form>
-        {!session && messages.length===1 && !expired && <div className="starters" role="group" aria-label="Начать с вопроса">
-          {starters.map((question,i)=><button key={question} type="button"
-            disabled={busy || voice.blocked || !!text} onClick={()=>send(i+1)}>{question}</button>)}
-        </div>}
         <p id="status" role="status">{busy ? 'Ждём ответ…' : error &&
           <>{error.message} {text ? 'Сообщение сохранено.' : 'Попробуйте снова.'}</>}</p>
         {renew ? <div className="access">

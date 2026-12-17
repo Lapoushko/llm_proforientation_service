@@ -23,11 +23,11 @@ const otherRoutes=[
  ['Команда','Вопросы','Обсуждение','Доклад','Передать опыт','Подготовьте три вопроса по теме.','Обсудите их с однокурсником.','Объясните полученные выводы за две минуты.']
 ]
 const colors=['#173f9c','#0055ce','#0068b8','#08719e']
-type Props={h:Hypothesis; active:boolean; tasks:Tasks; page:number; show:(page:number)=>void
+type Props={applicant:boolean; h:Hypothesis; active:boolean; tasks:Tasks; page:number; show:(page:number)=>void
   link:(item:Hypothesis['steps'][number]['item'])=>ReactNode
 }
 
-export function OrbitPlan({h,active,tasks,page,show,link}:Props){
+export function OrbitPlan({applicant,h,active,tasks,page,show,link}:Props){
  const [step,pick]=useState(0)
  const [flags,setFlags]=useState<Record<string,boolean>>({})
  const [likes,setLikes]=useState<string[]>([])
@@ -93,7 +93,7 @@ export function OrbitPlan({h,active,tasks,page,show,link}:Props){
     </div>
    </div>
   </>}
-  {page===1&&<OpportunityFeed h={h} goals={goals.map(g=>g[4])} link={link} likes={likes} setLikes={setLikes} notes={notes} setNotes={setNotes} saved={saved} setSaved={setSaved}/>}
+  {page===1&&<OpportunityFeed applicant={applicant} h={h} goals={goals.map(g=>g[4])} link={link} likes={likes} setLikes={setLikes} notes={notes} setNotes={setNotes} saved={saved} setSaved={setSaved}/>}
  </div>
   {page===2&&<>
     <div className="planMaterials"><h4>Материалы по направлению</h4>
