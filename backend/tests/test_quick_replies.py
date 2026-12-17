@@ -218,7 +218,7 @@ def test_explanation_then_command(db, monkeypatch):
         search.assert_not_called()
         post(client, "Покажи мою карту", first["session_id"])
         data, = model.inputs
-        assert data["message"] == "Покажи мою карту" and search.call_count == 2
+        assert data["message"] == "Покажи мою карту" and search.call_count == 4
         row, = rows(db)
         assert row["first_map_at"] is None and row["quick_replies"] == 1
         assert row["user_messages"] == row["assistant_messages"] == 2

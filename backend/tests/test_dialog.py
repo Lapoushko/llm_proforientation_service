@@ -200,7 +200,9 @@ def test_missing_then_refine_without_repeating_stale_search(monkeypatch):
         detail = "Мне интересны отчёты SQL и VBA. Дай карту"
         result = client.post(CHAT, json={**session, "message": detail}).json()
         assert result["status"] == "ready" and result["session_id"] == first["session_id"]
-        assert calls[2:] == [detail, detail]
+        assert calls[2:4] == [detail, detail]
+        assert calls[4:] == [f"{role.title} {role.description}" for role in demo.ITEMS.values()
+                             if role.type == "role"]
 
 
 def test_two_questions_then_limit_with_social_pause_and_new_topic(monkeypatch):
@@ -349,6 +351,51 @@ def test_review_compares_claims_and_materials_to_student_evidence():
     assert "собеседования" in plan["reason"]
     assert plan["role"]["title"] == demo.ITEMS["role-1"].title
     assert plan["steps"][0]["material"]["description"] == demo.ITEMS["item-1"].description
+
+
+def test_role_search_rejects_autotests_for_design_and_cross_role_steps(monkeypatch):
+    def card(item_id, type_, title, description):
+        return demo.ITEMS["item-1"].model_copy(update={
+            "id": item_id, "type": type_, "title": title, "description": description,
+            "url": f"/catalog/{item_id}",
+        })
+
+    ux = card("ux", "role", "Стажер UI/UX дизайн", "Макеты в Figma и интервью пользователей")
+    qa = card("qa", "role", "Стажер QA", "Автотесты интерфейсов в Selenium")
+    figma = card("figma", "article", "Прототипирование в Figma", "Практика прототипирования")
+    tests = card("aft", "article", "Написание UI-АФТ Python + Selenium", "Автотесты интерфейса")
+    hiring = card("hiring", "article", "Интервью с кандидатом", "Подбор персонала")
+    security = card("soc", "article", "SOC операционный центр кибербезопасности", "Защита систем")
+    cards = {item.id: item for item in (ux, qa, figma, tests, hiring, security)}
+    searches = []
+
+    def search(query, types, limit):
+        searches.append(query)
+        if types == ["role"]:
+            return [ux, qa]
+        if query.startswith(ux.title):
+            return [figma, tests, hiring, security]
+        return [tests, hiring, security]
+
+    monkeypatch.setattr(demo, "search_catalog", search)
+    monkeypatch.setattr(demo, "get_catalog_item", cards.get)
+    model = Model()
+    model.decision = dict(status="ready", message="", hypotheses=[
+        proposal("ux", "figma"), proposal("qa", "aft"),
+    ])
+    with TestClient(create_app(model=model, catalog=demo)) as client:
+        body = {"message": "Дай карту по дизайну интерфейсов и QA"}
+        valid = client.post(CHAT, json=body).json()
+        assert valid["status"] == "ready"
+        assert any(q.startswith(ux.title) for q in searches)
+        assert any(q.startswith(qa.title) for q in searches)
+        assert {m["id"]: m["role_ids"] for m in model.inputs[-1]["materials"]} == {
+            "figma": ["ux"], "aft": ["qa"],
+        }
+        for item_id in ("aft", "hiring", "soc"):
+            model.decision["hypotheses"][0] = proposal("ux", item_id)
+            invalid = client.post(CHAT, json=body).json()
+            assert invalid["status"] == "clarify" and not invalid["hypotheses"]
 
 
 def test_useful_detail_can_finish_before_second_question():

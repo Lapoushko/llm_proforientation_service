@@ -147,7 +147,7 @@ def search_text(profile, recent, message):
     return " ".join(reversed(unique.values()))[-8000:]
 
 
-def compact(data, candidates, redact):
+def compact(data, candidates, redact, *, role_materials=None):
     """Limit serialized decision data. Preserve the current request and valid JSON."""
     cap = max(6000, int(os.getenv("CAREER_CONTEXT_CHARS", "12000")))
     turns = max(2, min(3, int(os.getenv("CAREER_CONTEXT_TURNS", "2"))))
@@ -181,6 +181,9 @@ def compact(data, candidates, redact):
             seen.add(fingerprint)
             data[group].append(dict(id=row.id, type=row.type, title=redact(row.title[:160]),
                                     description=redact(row.description[:260])))
+            if group == "materials" and role_materials is not None:
+                data[group][-1]["role_ids"] = [role["id"] for role in data["roles"]
+                                              if row.id in role_materials.get(role["id"], ())]
             if len(data[group]) == limit:
                 break
 

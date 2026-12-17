@@ -43,7 +43,8 @@ previous_map хранит номера показанных ролей и их �
 {"status":"ready","message":"","hypotheses":[
 {"role_id":"R1","reason":"Интерес к исследованиям","skill_gaps":["Статистика"],"steps":[{"item_id":"I1","skill":"Статистика","why":"Научитесь проверять гипотезы"}]},
 {"role_id":"R2","reason":"Интерес к визуализации","skill_gaps":["Графики"],"steps":[{"item_id":"I2","skill":"Графики","why":"Научитесь показывать тренды"}]}]}
-Бери role_id только из roles, item_id только из materials. Для каждой роли выбирай
+Бери role_id только из roles, item_id только из materials с role_ids, где есть
+выбранная роль. Для каждой роли выбирай
 минимум один материал, который учит конкретному навыку этой роли.
 Если подходящих ролей две и есть дополнительный релевантный материал, дай один дополнительный шаг.
 Каждой роли дай свой первый шаг с уникальным item_id. Проверяй по описанию, чему
@@ -179,7 +180,7 @@ def material_types(message):
             if re.search(rf"\b{word}\b", match[1])] or list(STEP_TYPES)
 
 
-def matched_plan(message, candidates):
+def matched_plan(message, candidates, role_materials):
     """Recover only explicit skills shared by the student, a role and a learning item."""
     def skills(text):
         return {word.casefold() for word in re.findall(r"\b[A-Za-z][A-Za-z0-9+#]{1,}\b", text)}
@@ -196,6 +197,8 @@ def matched_plan(message, candidates):
         relevant = mentioned & skills(role.title + " " + role.description)
         for item in candidates.values():
             if item.type not in {"article", "course", "other"} or item.id in used:
+                continue
+            if item.id not in role_materials.get(role.id, ()):
                 continue
             shared = relevant & skills(item.title)
             if not shared:
@@ -354,10 +357,10 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
         if hasattr(catalog, "snapshot"):
             catalog = await run_in_threadpool(catalog.snapshot)
 
-        def search(types, limit):
+        def search(types, limit, text=query):
             if cache is None:
-                return catalog.search_catalog(query, types, limit)
-            return cache.search(catalog, query, types, limit, scope, searches)
+                return catalog.search_catalog(text, types, limit)
+            return cache.search(catalog, text, types, limit, scope, searches)
 
         if test_request:
             records = await run_in_threadpool(search, ["test"], 5)
@@ -391,6 +394,10 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
             if (record := CatalogRecord.model_validate(raw)).type in ["role", *types]
             and not conflicts_with_preferences(record.title, excluded)
         }
+        role_materials = {}
+        if not focus and not explore:
+            candidates, role_materials = await run_in_threadpool(
+                retrieve_role_materials, candidates, search, types, excluded)
     except Exception:
         count("rag.errors")
         event("catalog.failure", logging.WARNING, failure="search")
@@ -411,7 +418,7 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
     }
     if model_input["profile"]:
         model_input["profile"]["missing_fields"] = profile.get("missing_fields", [])
-    selected = compact(model_input, candidates, redact)
+    selected = compact(model_input, candidates, redact, role_materials=role_materials)
     if selected is None:
         return "clarify", "Сократите сообщение, пожалуйста. Какую задачу вы хотите решать?", []
     # Local recovery uses the original retrieval order, limited to visible IDs.
@@ -436,9 +443,9 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
     def offline():
         if focus:
             return "clarify", next_question(history, message), []
-        plan = matched_plan(message, candidates)
+        plan = matched_plan(message, candidates, role_materials)
         if plan:
-            rows, _ = resolve_hypotheses(plan, candidates, catalog, excluded)
+            rows, _ = resolve_hypotheses(plan, candidates, catalog, excluded, role_materials)
             if len(rows) >= 2:
                 return "ready", plan.message, rows
         return "clarify", next_question(history, message), []
@@ -453,7 +460,7 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
             break
         except budget.Blocked:
             if (not attempt and not focus and not explore and budget.current.get()
-                    and budget.current.get().can_use_reserve and matched_plan(message, candidates)
+                    and budget.current.get().can_use_reserve and matched_plan(message, candidates, role_materials)
                     and model_input["stage"] == "guide"):
                 model_input["stage"] = "map"
                 prompt += "\nСоставь итоговую карту по подтверждённым совпадениям без уточняющих вопросов."
@@ -467,7 +474,7 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
                 return "clarify", next_question(history, message), []
             if attempt:
                 if re.search(r"предлож|подбер|порекомендуй", message, re.I):
-                    decision = matched_plan(message, candidates)
+                    decision = matched_plan(message, candidates, role_materials)
                     if decision:
                         count("llm.fallback")
                         break
@@ -497,7 +504,8 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
             return "clarify", question, []
         return "clarify", next_question(history, message), []
 
-    hypotheses, dropped = await run_in_threadpool(resolve_hypotheses, decision, candidates, catalog, excluded)
+    hypotheses, dropped = await run_in_threadpool(
+        resolve_hypotheses, decision, candidates, catalog, excluded, role_materials)
     if dropped:
         count("rag.unconfirmed")
     if len(hypotheses) < 2:
@@ -547,6 +555,57 @@ async def allowed(model, content):
         raise ProviderUnavailable("Invalid moderation response") from None
 
 
+GENERIC_MATERIAL_WORDS = set("""
+стажер стажёр курс статья проект материал материалы практика разработка работа пример
+тест тестирование профессия обучение введение основы задачи урок практикум
+изучение навык навыки специалист создание инструмент инструменты использовать
+анализ данные данных интервью собеседование видео руководство
+""".split())
+SPECIALIZED_MATERIALS = (
+    re.compile(r"кибербезопас|информационн\w* безопас|\bpentest\b", re.I),
+    re.compile(r"автотест|автоматизац\w* тестирован|\bафт\b|\bselenium\b", re.I),
+    re.compile(r"собеседован|интервью с кандидат|подбор персонала|найм", re.I),
+)
+
+
+def catalog_terms(text):
+    words = re.findall(r"[a-zа-яё][a-zа-яё0-9]*(?:\+\+|#)?", text.casefold())
+    return {word for word in words if word not in GENERIC_MATERIAL_WORDS
+            and (len(word) >= 3 or word in {"ui", "ux", "qa", "bi", "hr"})}
+
+
+def related_material(card, role_text, terms):
+    if not terms.intersection(catalog_terms(card.title)):
+        return False
+    title_and_intro = card.title + " " + card.description[:160]
+    return all(not topic.search(title_and_intro) or topic.search(role_text)
+               for topic in SPECIALIZED_MATERIALS)
+
+
+def retrieve_role_materials(candidates, search, types, excluded):
+    roles = [card for card in candidates.values() if card.type == "role"][:4]
+    general = [card for card in candidates.values() if card.type != "role"]
+    shortlists = {}
+    for role in roles:
+        query = role.title + " " + role.description[:340]
+        terms = catalog_terms(query)
+        found = [CatalogRecord.model_validate(raw) for raw in search(types, 12, query)]
+        eligible = {card.id: card for card in [*general, *found]
+                    if card.type in types and related_material(card, query, terms)
+                    and not conflicts_with_preferences(card.title, excluded)}
+        shortlists[role.id] = list(eligible.values())[:3]
+
+    # Give each role a slot before adding more materials for any one role.
+    selected = {role.id: role for role in roles}
+    for rank in range(3):
+        for cards in shortlists.values():
+            if rank < len(cards):
+                selected[cards[rank].id] = cards[rank]
+    if not roles:
+        selected.update((card.id, card) for card in general)
+    return selected, {role_id: {card.id for card in cards} for role_id, cards in shortlists.items()}
+
+
 def canonical(item_id, candidates, catalog):
     if item_id not in candidates:
         return None
@@ -592,7 +651,7 @@ def distinct_steps(hypotheses):
     return result
 
 
-def resolve_hypotheses(decision, candidates, catalog, excluded=()):
+def resolve_hypotheses(decision, candidates, catalog, excluded=(), role_materials=None):
     hypotheses = []
     used_roles = set()
     dropped = False
@@ -604,6 +663,10 @@ def resolve_hypotheses(decision, candidates, catalog, excluded=()):
         steps = []
         used_items = set()
         for step in proposal.steps:
+            if role_materials is not None and step.item_id not in role_materials.get(role.id, ()):
+                count("rag.role_material_mismatch")
+                dropped = True
+                continue
             item = canonical(step.item_id, candidates, catalog)
             if item is None or item.type == "role" or item.id in used_items:
                 dropped = True
