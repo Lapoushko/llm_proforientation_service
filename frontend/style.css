@@ -350,3 +350,9 @@ footer .cancel-voice{margin-right:auto;flex-shrink:1}
 .operator-rating button{padding:10px;min-width:36px;font-size:14px}
 .operator-rating button[aria-label]{background:white;border:1px solid var(--line)}
 .operator-rating button[aria-label]:hover{background:var(--blue);color:white}
+footer .clip{background:#dce4ef;color:#394c67;padding:0}
+footer .clip:hover{background:#c9dcf9;color:#0043bd}
+dialog.resume{padding:24px}
+.resume p,.resume button,.resume textarea{margin-top:12px}
+.resume textarea{height:30dvh;padding:12px;border:1px solid #879bb7;border-radius:12px}
+.resume button{width:100%}

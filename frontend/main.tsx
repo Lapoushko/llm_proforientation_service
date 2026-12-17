@@ -1,3 +1,4 @@
+import {Resume} from './Resume'
 import {ApplicantResources, InternshipLink} from './ApplicantResources'
 import {createPortal} from 'react-dom'
 import {EmailResults} from './EmailResults'
@@ -578,6 +579,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
             </>}
           </div>}
           <footer>
+            {!operator.state && <Resume disabled={busy || expired || voice.blocked || operator.working} draft={text} add={value=>{setText(value);setOverflow(false);input.current?.focus()}}/>}
             {!minor && voice.listening && <button type="button" className="cancel-voice" onClick={cancelVoice}>Отменить</button>}
             {!minor && server.state === 'idle' && <button type="button" className="mic" disabled={busy || expired}
               aria-pressed={voice.listening} aria-label={voice.listening ? 'Остановить запись' : 'Голосовой ввод'}
