@@ -761,6 +761,18 @@
                           },
                           "text": {
                             "type": "string"
+                          },
+                          "hypotheses": {
+                            "$ref": "#/components/schemas/ChatResponse/properties/hypotheses"
+                          },
+                          "checklist": {
+                            "$ref": "#/components/schemas/ChatResponse/properties/checklist"
+                          },
+                          "status": {
+                            "enum": [
+                              "clarify",
+                              "insufficient_catalog"
+                            ]
                           }
                         },
                         "required": [

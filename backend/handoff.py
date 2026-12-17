@@ -13,7 +13,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from .admin import ASSETS, BASE, HEADERS, OPERATOR, OPERATOR_COOKIE
-from .dialog import redact
+from .catalog import CatalogRecord, STEP_TYPES
+from .dialog import Decision, ProposedRole, redact, resolve_hypotheses
+from .next_step import checklist
 
 
 def requested(message: str) -> bool:
@@ -42,10 +44,46 @@ class Command(BaseModel):
 
 class DeskCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    action: Literal["list", "claim", "send", "close"]
+    action: Literal["list", "claim", "send", "close", "search", "recommend"]
+    status: Literal["message", "clarify", "insufficient_catalog"] = "message"
+    query: str = Field(default="", max_length=300)
+    kind: str = Field(default="", max_length=20)
+    hypotheses: list[ProposedRole] = Field(default_factory=list, max_length=3)
     ticket: str = Field(default="", max_length=36)
     message: str = Field(default="", min_length=1, max_length=4000)
     nonce: str = Field(default="", min_length=1, max_length=64)
+
+
+def catalog_action(catalog, cmd):
+    source = catalog.snapshot() if hasattr(catalog, "snapshot") else catalog
+    if cmd.action == "search":
+        types = list(STEP_TYPES) if cmd.kind == "material" else [cmd.kind]
+        if not cmd.query or not set(types) <= {"role", *STEP_TYPES}:
+            raise ValueError
+        records = source.search_catalog(redact(cmd.query), types, 20)
+        cards = [CatalogRecord.model_validate(record) for record in records]
+        return [dict(id=c.id, title=c.title, type=c.type, description=c.description[:300])
+                for c in cards if c.type in types]
+
+    if len(cmd.hypotheses) < 2 or not cmd.nonce or not cmd.message:
+        raise ValueError
+    decision = Decision(status="ready", message=cmd.message, hypotheses=cmd.hypotheses)
+    ids = set()
+    for role in decision.hypotheses:
+        if not role.reason.strip() or len(role.reason) > 1000:
+            raise ValueError
+        if any(not gap.strip() or len(gap) > 150 for gap in role.skill_gaps):
+            raise ValueError
+        ids.add(role.role_id)
+        for step in role.steps:
+            if len(step.skill) > 150 or len(step.why) > 1000:
+                raise ValueError
+            ids.add(step.item_id)
+    candidates = {key: CatalogRecord.model_validate(source.get_catalog_item(key)) for key in ids}
+    roles, dropped = resolve_hypotheses(decision, candidates, source)
+    if dropped or len(roles) != len(decision.hypotheses):
+        raise ValueError
+    return roles
 
 
 @dataclass
@@ -71,12 +109,15 @@ class Ticket:
             return True
         if not cmd.message or not cmd.nonce or len(self.messages) >= 200:
             return False
-        self.messages.append(dict(role=role, text=redact(cmd.message)))
+        row = dict(role=role, text=redact(cmd.message))
+        if role == "operator" and cmd.action == "send" and cmd.status != "message":
+            row["status"] = cmd.status
+        self.messages.append(row)
         self.seen.add(key)
         return True
 
 
-def install(app, sessions, ttl, authorized, error):
+def install(app, sessions, ttl, authorized, error, catalog):
     @app.get(BASE + "/operator", include_in_schema=False)
     async def legacy_page():
         return RedirectResponse(OPERATOR, status_code=303, headers=HEADERS)
@@ -154,6 +195,28 @@ def install(app, sessions, ttl, authorized, error):
             ticket.lease = now + 60
         if ticket.owner != owner:
             return Response(status_code=409, headers=HEADERS)
+        new_map = cmd.action == "recommend" and ("operator", cmd.nonce) not in ticket.seen
+        if cmd.action == "search" or new_map:
+            try:
+                result = await run_in_threadpool(catalog_action, catalog, cmd)
+            except ValueError:
+                return Response(status_code=400, headers=HEADERS)
+            except Exception:
+                return Response(status_code=503, headers=HEADERS)
+            if (session.ticket is not ticket or ticket.closed or ticket.owner != owner
+                    or time.monotonic() - session.updated >= ttl):
+                return Response(status_code=409, headers=HEADERS)
+            if cmd.action == "search":
+                return JSONResponse(dict(items=result), headers=HEADERS)
+            async with session.lock:
+                if session.ticket is not ticket or ticket.closed or ticket.owner != owner:
+                    return Response(status_code=409, headers=HEADERS)
+                if ("operator", cmd.nonce) not in ticket.seen:
+                    if not ticket.append("operator", cmd):
+                        return Response(status_code=400, headers=HEADERS)
+                    ticket.messages[-1].update(hypotheses=result, checklist=checklist(result))
+                    session.set_map(result)
+                    session.updated = time.monotonic()
         if cmd.action == "send":
             if not ticket.append("operator", cmd):
                 return Response(status_code=400, headers=HEADERS)
@@ -166,4 +229,5 @@ def install(app, sessions, ttl, authorized, error):
         if ticket.request_text:
             history.append(dict(role="student", text=ticket.request_text))
         return JSONResponse(dict(queue=rows(), ticket=ticket.id,
+                                 recommendations=list(session.recommendations.values()),
                                  messages=history + ticket.messages), headers=HEADERS)

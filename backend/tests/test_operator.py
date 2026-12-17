@@ -74,3 +74,45 @@ def test_transfer_and_resume(env):
         assert new != ticket
         assert student("close", ticket=new).json()["state"] == "closed"
         assert not operator("list").json()["queue"]
+
+
+def test_operator_recommends_catalog_map(env):
+    from backend.tests.test_contract import check
+
+    model = Model()
+    with TestClient(create_app(model=model, catalog=demo, analytics=env)) as client:
+        first = client.post(CHAT, json={"message": "оператор"}).json()
+        ticket = first["operator_ticket"]
+        def desk(action, **fields):
+            return client.post(DESK, headers={"X-Puls-Admin": "operator"},
+                               json=dict(action=action, ticket=ticket, **fields))
+
+        def poll(offset=0):
+            response = client.post(SUPPORT, json=dict(session_id=first["session_id"], action="poll",
+                                                       ticket=ticket, offset=offset))
+            return check(response, 200, SUPPORT)["messages"]
+
+        login(client)
+        assert desk("search", kind="role", query="SQL").status_code == 409
+        assert desk("claim").is_success
+        assert len(desk("search", kind="role", query="SQL").json()["items"]) == 2
+        assert desk("search", kind="course", query="VBA").json()["items"][0]["id"] == "item-2"
+        roles = [dict(role_id=f"role-{n}", reason="Интерес к данным", skill_gaps=[skill],
+                      steps=[dict(item_id=f"item-{n}", skill=skill, why="Практика по теме")])
+                 for n, skill in enumerate(("SQL", "VBA"), 1)]
+        def publish(rows):
+            return desk("recommend", nonce="map", message="Карта", hypotheses=rows)
+
+        assert publish([roles[0], roles[0]]).status_code == 400
+        assert publish([roles[0], dict(roles[1], role_id="missing")]).status_code == 400
+        assert not poll()
+        assert publish(roles).is_success
+        assert publish(roles).is_success
+        assert not poll(1)
+        message, = poll()
+        assert message["hypotheses"][0]["role"]["title"] == demo.ITEMS["role-1"].title
+        assert len(message["checklist"]) == 3
+        assert desk("list").json()["recommendations"] == message["hypotheses"]
+        assert desk("send", message="Есть вопросы?", nonce="next").is_success
+        assert poll(1)[0]["text"] == "Есть вопросы?"
+        assert not model.inputs

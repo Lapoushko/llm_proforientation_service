@@ -6,7 +6,7 @@ import {RoleDay} from './RoleDay'
 import {consent,track,actionTracker} from './events'
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {mock, chat, details, labels, ApiError, type Entry, type Hypothesis} from './api'
+import {mock, chat, details, labels, ApiError, type Entry, type Hypothesis, type Task} from './api'
 import {Description} from './Description'
 import './style.css'
 import './nextStep.css'
@@ -358,12 +358,17 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
   const [demo,setDemo] = useState(!minor && useSample && !stage)
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState<ApiError>()
-  const operator = useOperator(session,setMessages,setError)
   const [renew,setRenew] = useState(false)
   const expired = error?.code === 'session_not_found' || error?.code === 'advice'
   const [{roles,tasks,version},setMap] = useState<{roles:Hypothesis[];tasks:Tasks;version:number}>({
     roles:[],tasks:[],version:0
   })
+  function showMap(hypotheses:Hypothesis[], checklist?:Task[]) {
+    const tasks = bindTasks(hypotheses,checklist)
+    setMode('split')
+    setMap(prev=>({roles:hypotheses,tasks,version:prev.version+1}))
+  }
+  const operator = useOperator(session,setMessages,setError,showMap)
   const [chatActions,setChatActions] = useState<HTMLDivElement|null>(null)
   const log = useRef<HTMLDivElement>(null)
   const lock = useRef(false)
@@ -450,8 +455,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
         {text:(minor ? (reply.status === 'clarify' ? 'Вопрос' : 'Пульс') : labels[reply.status]) + '\n' +
           (minor ? simpleReply(reply.status,reply.message) : reply.message),mine:false}])
       if (reply.status!=='clarify') {
-        setMode('split')
-        setMap(prev=>({roles:reply.hypotheses,tasks,version:prev.version+1}))
+        showMap(reply.hypotheses,reply.checklist)
       }
       setText('')
     } catch (e) {
