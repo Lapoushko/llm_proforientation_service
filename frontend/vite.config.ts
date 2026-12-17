@@ -32,6 +32,7 @@ export default defineConfig(({mode, command}) => ({
           res.writeHead(status, {'Content-Type':'application/json'})
           res.end(JSON.stringify(body))
         }
+        if (req.url==='/api/v1/map/email') return send(503,{error:{code:'unavailable',message:'В деморежиме отправка писем отключена.'}})
         const path = req.url ?? ''
         if (req.method==='GET' && path==='/api/v1/events/next') return send(200,{demo:true,event})
         if (req.method==='GET' && path==='/api/v1/events/'+event.id+'.ics') {
