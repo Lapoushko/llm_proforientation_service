@@ -1,4 +1,4 @@
-"""Run on the local guide preview with the P1 SQLite snapshot."""
+"""Run on the local guide preview with the extended SQLite snapshot."""
 from playwright.sync_api import sync_playwright
 import os
 
@@ -29,9 +29,34 @@ with sync_playwright() as p:
         page.set_viewport_size({"width":width,"height":840})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
     plan.get_by_text("← Все орбиты").click()
+    plan.locator(".planet").nth(1).click()
+    page.locator(".jobLink a[href^='https://trudvsem.ru/vacancy/card/']").first.wait_for()
+    assert page.locator(".jobSources a").count() == 3
+    for width in [320,390,768,1366]:
+        page.set_viewport_size({"width":width,"height":840})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+    page.screenshot(path="catalog_rag/.local/jobs.png", full_page=True)
+    plan.get_by_text("← Все орбиты").click()
     plan.locator(".planet").last.click()
+    page.locator(".uniGrid a").first.wait_for()
+    assert page.locator(".university:not(.programs) option").count() == 11
+    page.select_option(".university:not(.programs) select", label="УрФУ")
+    page.fill(".university:not(.programs) input[type=search]", "Python")
+    page.check(".university input[type=checkbox]")
+    assert page.locator(".uniGrid a[href^='https://openedu.ru/course/urfu/']").count() == 2
+    page.fill(".university:not(.programs) input[type=search]", "")
+    page.select_option(".university:not(.programs) select", index=0)
+    assert page.locator(".topicLinks a[href^='https://openedu.ru/']").count()
     assert page.locator(".topicLinks a[href^='https://stepik.org/course/']").count()
     assert page.locator(".topicLinks").get_by_text("ЛЭТИ", exact=False).count()
+    page.locator(".uniProfile").first.wait_for()
+    assert page.locator(".programs option").count() == 11
+    page.select_option(".programs select", value="misis")
+    page.fill(".programs input", "09.03.01")
+    program = page.locator(".uniProfile").filter(has_text="НИТУ МИСИС · 09.03.01").first
+    program.locator("summary").first.click()
+    assert program.locator(".uniDocs a").count() >= 2
+    assert program.locator("li").count() > 0
     page.screenshot(path="catalog_rag/.local/resources.png",full_page=True)
     for width in [320,390,768,1366]:
         page.set_viewport_size({"width": width, "height": 840})

@@ -65,7 +65,9 @@ function CatalogLink({entry, open}: {entry:Entry; open:(id:string)=>void}) {
     return <button onClick={() => {track('card_open');open(entry.id)}}>Карточка прототипа</button>
   }
   return <a onClick={()=>track('platform_click')} href={entry.url} target="_blank" rel="noopener noreferrer">
-    {entry.id.startsWith('stepik-')?'Открыть на Stepik':'Открыть в Пульсе'} ↗</a>
+    {entry.id.startsWith('openedu-')?'Открыть на OpenEdu':
+     entry.id.startsWith('trudvsem-')?'Посмотреть вакансию':
+     entry.id.startsWith('stepik-')?'Открыть на Stepik':'Открыть в Пульсе'} ↗</a>
 }
 
 const formats = [

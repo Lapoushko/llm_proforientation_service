@@ -1,3 +1,4 @@
+import type {Job} from './Directory'
 import {hhKeywords, hhSearch} from './hh'
 import type {Dispatch,SetStateAction} from 'react'
 import {useRef,useState,type ReactNode} from 'react'
@@ -15,9 +16,15 @@ const samples=[
  ['Продуктовый аналитик','Стажёр в продуктовой команде','Найти этап, на котором пользователи уходят из формы, и предложить эксперимент.','Воронки','Статистика']
 ]
 
-function offersFor(h:Hypothesis,goals:string[],applicant:boolean):Offer[]{
+function offersFor(h:Hypothesis,goals:string[],applicant:boolean,jobs:Job[]):Offer[]{
  const offers:Offer[]=h.steps.filter(s=>['vacancy','internship'].includes(s.item.type))
   .map(({item,skill,why})=>({id:item.id,title:item.title,kind:item.type==='vacancy'?'Вакансия':'Стажировка',skills:[skill],text:why,item}))
+ for(const job of jobs){
+  const pay=job.salary&&/[1-9]/.test(job.salary)?job.salary:'Зарплата не указана'
+  offers.push({id:job.url,title:job.title,kind:'Работа России · '+job.updated.split('-').reverse().join('.'),
+   text:job.region+' · '+pay,skills:[job.experience?'Опыт от 1 года':'Без опыта'],
+   item:{id:'trudvsem-'+job.url.split('/').at(-1),title:job.title,type:'vacancy',url:job.url,link_kind:'platform'}})
+ }
  if(!offers.length && mock && /аналит|analytics|analyst/i.test(h.role.title)){
   samples.forEach(([goal,title,text,...skills])=>offers.push({goal,title,text,skills,id:goal,kind:'Учебный пример'}))
  }
@@ -36,8 +43,8 @@ function offersFor(h:Hypothesis,goals:string[],applicant:boolean):Offer[]{
  return [...new Map(offers.map(o=>[o.id,o])).values()].sort((a,b)=>score(b)-score(a))
 }
 
-export function OpportunityFeed({applicant,h,goals,link,saved,setSaved,likes,setLikes,notes,setNotes}:{applicant:boolean;likes:string[];setLikes:Dispatch<SetStateAction<string[]>>;notes:Record<string,string>;setNotes:Dispatch<SetStateAction<Record<string,string>>>;saved:string[];setSaved:Dispatch<SetStateAction<string[]>>;h:Hypothesis;goals:string[];link:(item:Item)=>ReactNode}){
- const list=offersFor(h,goals,applicant)
+export function OpportunityFeed({jobs=[],applicant,h,goals,link,saved,setSaved,likes,setLikes,notes,setNotes}:{jobs?:Job[];applicant:boolean;likes:string[];setLikes:Dispatch<SetStateAction<string[]>>;notes:Record<string,string>;setNotes:Dispatch<SetStateAction<Record<string,string>>>;saved:string[];setSaved:Dispatch<SetStateAction<string[]>>;h:Hypothesis;goals:string[];link:(item:Item)=>ReactNode}){
+ const list=offersFor(h,goals,applicant,jobs)
  const rail=useRef<HTMLDivElement>(null)
  const [index,setIndex]=useState(0)
 

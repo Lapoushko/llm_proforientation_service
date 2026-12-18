@@ -1,0 +1,23 @@
+.planPage .university{margin:20px 0;padding:clamp(14px,3vw,26px);border:1px solid #dce6fb;border-radius:22px;color:#132745}
+.planPage .university h3{margin:0 0 6px;font-size:23px}
+.university p,.university small{font-size:14px;color:#50617b}
+.uniFilters,.jobSources{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:16px 0}
+.uniFilters :is(select,input[type=search]){flex:1 1 180px;min-width:0;max-width:100%;padding:11px 12px;border-radius:12px;border:1px solid #bbcef1;background:white;color:inherit;font:inherit}
+.uniFilters label{display:flex;align-items:center;gap:6px;font-size:14px}
+.uniFilters input[type=checkbox]{width:18px;height:18px;accent-color:#0052cf}
+.uniGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:12px;margin:14px 0}
+.planPage .uniGrid a{display:flex;flex-direction:column;align-items:start;gap:9px;background:#f4f7fd;border-radius:16px;padding:17px;text-decoration:none;color:#192943;overflow-wrap:anywhere}
+.uniGrid a strong{font-size:16px;line-height:1.32;margin-bottom:auto}
+.planPage .uniGrid a:hover,.planPage .jobSources a:hover{background:#e5eeff;color:#004bb8}
+.uniGrid a span{font-size:13px;color:#52627a}
+.uniGrid a span[data-open=true]{color:#006d55}
+.planPage .jobSources a,.planPage .university button{display:inline-block;padding:11px 14px;color:#004cb9;background:#edf4ff;font-weight:600;font-size:14px;border-radius:12px;text-decoration:none}
+.jobSources{justify-content:center}
+.uniProfile{margin:10px 0;border-radius:16px;background:#f4f7fd;padding:14px 18px;overflow-wrap:anywhere}
+.uniProfile summary{cursor:pointer;color:#004cb9}
+.uniProfile summary span{color:#50617b;font-size:14px}
+.uniProfile summary strong{display:block;color:#132745;line-height:1.35;margin:6px 0}
+.uniProfile summary .match{color:#006d55}
+.uniProfile ul{max-height:240px;overflow:auto}
+.uniDocs{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0 0;font-size:14px}
+.uniDocs button:disabled{opacity:.5;cursor:default}

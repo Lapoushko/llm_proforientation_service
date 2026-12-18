@@ -36,7 +36,7 @@ export function topicRoute(t:Topic){
 export function TopicLinks({topic,link}:{topic:Topic;link:(item:Topic['resources'][number])=>ReactNode}){
  return <div className="topicLinks">
   {topic.resources.map(item=><div key={item.id}>
-    <small>{item.id.startsWith('stepik-')?topic.terms||'Stepik':'Каталог Сбера'}</small>
+    <small>{item.id.startsWith('openedu-')?'Открытое образование':item.id.startsWith('stepik-')?topic.terms||'Stepik':'Каталог Сбера'}</small>
     <span>{item.title}</span>{link(item)}
   </div>)}
   {topic.discipline&&<div><small>ЛЭТИ · дисциплина учебного плана</small>

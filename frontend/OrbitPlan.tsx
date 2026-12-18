@@ -1,3 +1,5 @@
+import {Programs} from './Programs'
+import {Courses,JobSources,useDirectory} from './Directory'
 import {usePlanOrder} from './usePlanOrder'
 import {OpportunityFeed} from './OpportunityFeed'
 import type {Tasks} from './nextStep'
@@ -38,6 +40,7 @@ export function OrbitPlan({applicant,h,active,tasks,page,show,link}:Props){
  const data=/аналит|analyst|data science/i.test(h.role.title)
  const routes=topics?.map(topicRoute)??(data?dataRoutes:otherRoutes)
  const {order,controls,message}=usePlanOrder(active&&page===0,routes.length)
+ const {data:directory,error}=useDirectory(h.role.id,active&&(page===1||page===2))
  if(!active)return null
  const id=h.role.id
  const key=(name:string,n:number)=>JSON.stringify([id,name,n])
@@ -93,9 +96,13 @@ export function OrbitPlan({applicant,h,active,tasks,page,show,link}:Props){
     </div>
    </div>
   </>}
-  {page===1&&<OpportunityFeed applicant={applicant} h={h} goals={goals.map(g=>g[4])} link={link} likes={likes} setLikes={setLikes} notes={notes} setNotes={setNotes} saved={saved} setSaved={setSaved}/>}
+  {page===1&&<JobSources code={directory?.standard} title={h.role.title}/>}
+  {page===1&&error&&<p role="status">Подборка временно недоступна. Воспользуйтесь поиском на сайтах вакансий.</p>}
+  {page===1&&<OpportunityFeed jobs={directory?.jobs} applicant={applicant} h={h} goals={goals.map(g=>g[4])} link={link} likes={likes} setLikes={setLikes} notes={notes} setNotes={setNotes} saved={saved} setSaved={setSaved}/>}
  </div>
   {page===2&&<>
+    <Courses data={directory} error={error}/>
+    <Programs key={id} role={id}/>
     <div className="planMaterials"><h4>Материалы по направлению</h4>
     {h.steps.map(({item,skill,why})=>{
       const practice=tasks.find(t=>t.action==='practice'&&t.item.id===item.id)
