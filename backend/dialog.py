@@ -11,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from time import perf_counter
 
 from . import budget
+from .career_goal import career_goal, goal_cards
 from .metrics import count
 from .quick_replies import OPENING, STARTERS, choose
 from .context import compact, conflicts_with_preferences, search_text
@@ -332,6 +333,7 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
     if refining and refinement.repeated(message) and not test_request:
         return "insufficient_catalog", refinement.reason, []
     focus = "" if last_map or test_request else interview_focus(history, message, profile)
+    goal = None if test_request else career_goal([] if last_map else history, message)
     explore = bool(focus and (
         ((history and history[-1]["assistant"] == OPENING)
          or (not history and re.search(r"\b(мне нравится|увлекаюсь|не уверен[а]?|боюсь|теряюсь)\b", message, re.I)))
@@ -380,7 +382,19 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
             if discussion and (not history or history[-1]["assistant"] != discussion):
                 return "clarify", discussion, []
         search_start = perf_counter()
-        roles = [] if explore else await run_in_threadpool(search, ["role"], 8)
+        preferred = goal_cards(catalog, goal)
+        if not preferred and build_routes and not test_request and re.fullmatch(
+            r"(?:я )?хочу (?:стать|быть) [а-яёa-z-]+(?: [а-яёa-z-]+){0,2}[.!]?", message.strip(), re.I
+        ) and not re.search(r"\b(?:или|и|не)\b", message, re.I):
+            return "clarify", "Не удалось точно сопоставить профессию с каталогом. Как ещё называется эта роль? Можно описать задачи для поиска смежных профессий.", []
+        if preferred:
+            explore = False
+            if focus and not DEFER_MAP.search(message):
+                if not history and not profile.get("experience") and not profile.get("skills"):
+                    return "clarify", f"Вы выбрали направление «{goal}». Что вы уже пробовали в этой области? Если опыта нет, начнём с основ.", []
+                focus = ""
+            query = goal + " " + query
+        roles = [] if explore else preferred or await run_in_threadpool(search, ["role"], 8)
         steps = [] if explore else await run_in_threadpool(search, types, 18)
         if not explore:
             elapsed = round((perf_counter() - search_start) * 1000)
@@ -440,6 +454,9 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
             for item in model_input[field]:
                 item["description"] = item["description"][:48 if mode == "economy" else 100]
     prompt = EXPLORE if explore else DECIDE
+    target = preferred[0]["id"] if preferred else None
+    if target:
+        prompt += f"\nСтудент выбрал «{goal}». Поставь эту роль первой, вторую предложи для сравнения."
     if routes:
         prompt += ("\nlearning — темы для развития по графу. Учитывай их при выборе шагов. "
                    "ЛЭТИ — учебная дисциплина. Условия записи и оплаты OpenEdu проверяются на сайте. "
@@ -458,12 +475,18 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
     def offline(preview=False):
         if focus:
             return "clarify", next_question(history, message), []
-        plan = graph_plan(routes, candidates, query, role_materials) if preview else None
+        evidence = " ".join(r["title"] for r in preferred) if target else query
+        plan = graph_plan(routes, candidates, evidence, role_materials) if preview or target else None
         plan = plan or matched_plan(message, candidates, role_materials)
         if plan:
             rows, _ = resolve_hypotheses(plan, candidates, catalog, excluded, role_materials)
+            if target and (not rows or rows[0]["role"]["id"] != target):
+                return "insufficient_catalog", INSUFFICIENT, []
             if len(rows) >= 2:
-                return "ready", plan.message, attach_learning(rows, routes)
+                intro = f"Сначала рассмотрим «{goal}». Второе направление — для сравнения." if target else plan.message
+                return "ready", intro, attach_learning(rows, routes)
+        if target:
+            return "insufficient_catalog", f"Для роли «{goal}» пока не удалось собрать проверенный план с альтернативой.", []
         return "clarify", next_question(history, message), []
 
     if os.getenv("CAREER_LOCAL_GUIDE") == "1" and build_routes:
@@ -518,6 +541,10 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
                 "status, message, hypotheses. Для каждой роли один или два шага с item_id, skill, why."
             )
 
+    if target and not focus and not last_map and routes and (
+        decision.status != "ready" or not decision.hypotheses or decision.hypotheses[0].role_id != target
+    ):
+        return offline()
     if model_input["stage"] == "map" and decision.status != "ready":
         return offline()
     if focus and decision.status == "ready":
@@ -541,6 +568,8 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
         resolve_hypotheses, decision, candidates, catalog, excluded, role_materials)
     if dropped:
         count("rag.unconfirmed")
+    if target and not last_map and (len(hypotheses) < 2 or hypotheses[0]["role"]["id"] != target):
+        return offline()
     if len(hypotheses) < 2:
         return "insufficient_catalog", INSUFFICIENT, []
     intro = redact(decision.message) if not dropped and not re.search(r"\w\.\w", decision.message) else ""
@@ -633,7 +662,9 @@ def retrieve_role_materials(candidates, search, types, excluded, routes=None):
                 card = CatalogRecord.model_validate(raw)
                 linked[card.id] = card
         # Reserve space for both retrieval methods before filling the remaining slot.
-        ranked = [*list(linked.values())[:1], *eligible.values(), *linked.values()]
+        reserved = {cards[0].id for cards in shortlists.values() if cards}
+        distinct = [card for card in linked.values() if card.id not in reserved]
+        ranked = [*(distinct or list(linked.values()))[:1], *eligible.values(), *linked.values()]
         shortlists[role.id] = list({card.id: card for card in ranked}.values())[:3]
 
     # Give each role a slot before adding more materials for any one role.
