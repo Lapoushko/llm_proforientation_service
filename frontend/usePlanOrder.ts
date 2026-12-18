@@ -12,10 +12,10 @@ function clear(d?:Drag){
  d.ghost?.remove()
 }
 
-export function usePlanOrder(enabled:boolean,count:number){
+export function usePlanOrder(enabled:boolean,lengths:number[]){
  // Row and task IDs stay fixed. Only their display positions change.
- const [order,setOrder]=useState(()=>[Array.from({length:count},(_,i)=>i),
-   ...Array.from({length:count},()=>[0,1,2])])
+ const [order,setOrder]=useState(()=>[lengths.map((_,i)=>i),
+   ...lengths.map(length=>Array.from({length},(_,i)=>i))])
  const drag=useRef<Drag|null>(null)
  const blockClick=useRef(false)
  const [message,announce]=useState('')

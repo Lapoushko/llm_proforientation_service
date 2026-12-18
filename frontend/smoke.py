@@ -400,7 +400,7 @@ try:
         for goal in plan.locator(".aim").all():
             goal.click()
         assert plan.locator(".aim[aria-pressed=true]").count() == 4
-        assert not page.locator(".planMaterials,.hh-resources").count()
+        assert page.locator(".planMaterials").is_visible()
         task = plan.locator(".tile:not(.aim):not(.branchToggle)").first
         task.click()
         assert task.get_attribute("aria-pressed") == "true"
@@ -410,26 +410,16 @@ try:
         assert branch.get_attribute("aria-pressed") == "true"
         branch.click()
         assert task.get_attribute("aria-pressed") == "false"
-        plan.locator(".bar button").click()
-        plan.locator(".planet").nth(1).click()
-        assert plan.locator(".jobCard").count()==4
-        actions = plan.locator(".jobActions").first.locator("button")
-        actions.nth(0).click()
-        actions.nth(1).click()
-        plan.locator(".jobNote textarea").fill("Проверить требования")
-        plan.locator(".jobNote .primary").click()
-        actions.nth(2).click()
-        assert all(actions.nth(i).get_attribute("aria-pressed")=="true" for i in range(3))
-        plan.locator(".jobRail").press("ArrowDown")
-        page.wait_for_function("document.querySelector('.jobRail').scrollTop>100")
-        plan.locator(".jobRail").press("ArrowUp")
-        page.wait_for_function("document.querySelector('.jobRail').scrollTop<1")
-        assert actions.nth(2).get_attribute("aria-pressed")=="true"
-        plan.locator(".bar button").click()
-        plan.locator(".planet").last.click()
-        assert page.locator(".planMaterials").is_visible()
-        assert "Дополнительные ресурсы" in plan.inner_text()
         page.click(".backPlan")
+        plan.locator(".planet").nth(1).click()
+        assert plan.locator(".jobs article").count()==4
+        assert not page.locator(".jobs button[aria-pressed]").count()
+        page.click(".backPlan")
+        plan.locator(".planet").last.click()
+        assert not page.locator(".planMaterials").count()
+        assert "Дополнительные ресурсы" in plan.inner_text()
+        page.get_by_text("← К обзору плана",exact=True).click()
+        page.get_by_text("← К карте развития",exact=True).click()
         page.click("#tab-0")
         assert page.locator(".tryRole").count() == len(example(200, "ready")["hypotheses"])
         for width in (320, 375, 768, 1024, 1440, 1280):

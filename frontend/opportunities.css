@@ -1,43 +1,14 @@
-.orbitPlan .jobs{width:min(100%,576px);margin:0 auto;color:#142643}
-.jobsHead,.jobTop{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#445b7a;font-size:14px}
-.jobsHead{padding:10px 4px}
-.jobRail{height:clamp(620px,83dvh,850px);overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;border-radius:24px}
-.jobFrame{display:grid;grid-template-columns:minmax(0,1fr) 94px;gap:12px;height:100%;scroll-snap-align:start;scroll-snap-stop:always;padding:3px 0}
-.jobCard{display:flex;flex-direction:column;height:100%;gap:12px;padding:clamp(16px,4vw,32px);border-radius:24px;overflow-wrap:anywhere;background:radial-gradient(circle at 94% 20%,transparent 65px,#fff9 66px 67px,transparent 68px 95px,#fff9 96px 97px,transparent 98px),linear-gradient(145deg,#e1eeff,#f4f7fc 68%)}
-.jobFrame:nth-child(even) .jobCard{background-color:#f2edff;background-blend-mode:normal,multiply}
-.jobTop{font-size:13px;font-weight:bold}
-
-.jobBody{margin:auto 0;overflow:auto;min-height:0}
-.orbitPlan .jobBody h4{font-size:clamp(22px,4vw,32px);line-height:1.12;letter-spacing:-.8px;max-width:22ch}
-.orbitPlan .jobBody p{margin:14px 0;font-size:16px;line-height:1.5}
-.jobSkills{display:flex;gap:6px;flex-wrap:wrap}
-.jobSkills span{background:white;color:#0046ad;font-weight:bold;font-size:13px;padding:5px 12px;border-radius:20px}
-.orbitPlan .jobLink :is(a,button){display:block;text-align:center;width:100%;padding:13px 10px;background:#0052cf;color:white;border-radius:14px;font-size:15px}
-.jobNav{padding:8px 0}
-
-@media(max-height:720px){.jobCard{padding:14px;gap:5px}.orbitPlan .jobBody p{margin:8px 0;font-size:14px}}
-.jobFrame{position:relative}
-.jobActions{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:18px;padding-bottom:14px}
-.orbitPlan .jobActions button{display:grid;justify-items:center;gap:6px;font-size:12px;color:#29436b}
-.orbitPlan .jobActions svg{box-sizing:border-box;width:52px;height:52px;padding:13px;background:#edf3fc;border-radius:50%;stroke-width:1.7}
-.jobActions button:hover svg{background:#d9e8ff}
-.jobActions button[aria-pressed=true] svg{color:#0052cf;background:#dceaff}
-.jobActions button:first-child[aria-pressed=true] svg{fill:#e03568;color:#e03568;background:#ffedf1}
-.jobActions button:nth-child(3)[aria-pressed=true] svg{fill:#0052cf}
-.jobNote{width:min(420px,90vw);padding:24px;border:0;border-radius:20px;background:white}
-.jobNote textarea{width:100%;min-height:120px;margin:16px 0;font-size:16px}
-.jobNote>div{display:flex;align-items:center;justify-content:space-between}
-.jobNote::backdrop{background:#132a5044}
-.orbitPlan .jobBody h4{font-size:clamp(26px,4vw,38px)}
-.orbitPlan .jobBody p{font-size:18px;line-height:1.5;margin:20px 0}
-.orbitPlan .jobLink :is(a,button){padding:16px 8px}
-@container(max-width:570px){
- .jobRail{height:clamp(520px,79dvh,780px)}
- .jobFrame{display:block}
- .jobActions{position:absolute;bottom:92px;right:10px;gap:12px;padding:0}
- .jobActions span{display:none}
- .orbitPlan .jobActions svg{width:44px;height:44px;padding:10px;background:#ffffffed}
- .jobBody{margin-right:42px}
- .orbitPlan .jobBody p{font-size:16px;margin:14px 0}
- .jobCard{padding:20px 16px}
-}
+.planPage .university,.planPage .planMaterials{border:1px solid #dce6fb;border-radius:22px;padding:clamp(14px,3vw,26px);background:white;margin:18px 0;color:#132745}
+.planPage .uniGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.planPage .uniGrid article,.planPage .uniGrid>a,.planPage .uniProfile{background:#f4f7fd;border:1px solid transparent;border-radius:16px;padding:18px;overflow-wrap:anywhere}
+.planPage .uniGrid article{display:flex;flex-direction:column;gap:10px;min-width:0}
+.planPage .uniGrid article:hover,.planPage .uniProfile[open]{border-color:#bbd3fc}
+.planPage .uniGrid strong{font-size:17px;line-height:1.35}
+.planPage .uniGrid p{margin:0;line-height:1.5}
+.planPage .jobTags,.planPage .jobLink{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.planPage .jobTags span{background:white;color:#1956a7;padding:5px 10px;border-radius:12px;font-size:13px}
+.planPage .jobLink{margin-top:auto;justify-content:space-between;padding-top:12px;border-top:1px solid #dce6fb;font-size:14px}
+.planPage .jobLink a{color:#0052cb;font-weight:600}
+.planPage .jobSources{justify-content:flex-start}
+.planPage .uniFilters label{min-height:40px;cursor:pointer}
+.planPage .planMaterials h4{font-size:21px;margin:0 0 14px}

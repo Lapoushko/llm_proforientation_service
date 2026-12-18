@@ -23,14 +23,18 @@ const practice:Record<string,[string,string,string]>={
  etl:['Преобразовать CSV','Настроить загрузку','Приведите даты из двух учебных файлов к одному формату и проверьте число строк.'],
  java:['Создать класс','Описать объект','Опишите занятие через название и дату, создайте два примера и отсортируйте их.']
 }
-export function topicRoute(t:Topic){
+export function topicRoute(t:Topic,practiceTitle?:string){
  const [task,goal,example]=practice[t.key]??['Повторить пример','Практика · '+t.skill,
    'Выберите задачу по теме «'+t.skill+'» из учёбы. Решите её и запишите, как проверили результат.']
- const source=t.resources[0]?.title??t.discipline
- return [t.skill, t.resources.length?'Изучить материал':'Разобрать тему',task,'Самопроверка',goal,
-   source?'Разберите тему «'+t.skill+'» на примере «'+source+'». Запишите два основных понятия.':
-    'Сформулируйте два вопроса по теме «'+t.skill+'». Прямого материала в каталоге пока нет.',
-   example,'Объясните решение по теме «'+t.skill+'» своими словами. Что изменится при других исходных данных?']
+ const steps=t.resources.map((item,i)=>({
+   title:item.id.startsWith('openedu-')?'Курс OpenEdu':item.id.startsWith('stepik-')?'Курс Stepik':'Материал '+(i+1),
+   text:'Разберите «'+item.title+'». Запишите, как применить этот материал по теме «'+t.skill+'».',
+   topic:{...t,resources:[item],discipline:undefined} as Topic
+ }))
+ if(t.discipline)steps.unshift({title:'Дисциплина',text:'Выделите основные понятия по теме «'+t.discipline+'».',topic:{...t,resources:[]}})
+ return {name:t.skill,goal,steps:[...steps,
+   {title:task,text:practiceTitle??example,topic:undefined},
+   {title:'Самопроверка',text:'Объясните решение по теме «'+t.skill+'» своими словами. Что изменится при других исходных данных?',topic:undefined}]}
 }
 
 export function TopicLinks({topic,link}:{topic:Topic;link:(item:Topic['resources'][number])=>ReactNode}){

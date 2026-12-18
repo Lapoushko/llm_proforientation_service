@@ -1,3 +1,4 @@
+import {splitPlan} from './splitPlan'
 import {Programs} from './Programs'
 import {Courses,JobSources,useDirectory} from './Directory'
 import {usePlanOrder} from './usePlanOrder'
@@ -30,38 +31,49 @@ type Props={applicant:boolean; h:Hypothesis; active:boolean; tasks:Tasks; page:n
 }
 
 export function OrbitPlan({applicant,h,active,tasks,page,show,link}:Props){
- const [step,pick]=useState(0)
+ const [step,pick]=useState([0,0])
  const [flags,setFlags]=useState<Record<string,boolean>>({})
- const [likes,setLikes]=useState<string[]>([])
- const [notes,setNotes]=useState<Record<string,string>>({})
- const [saved,setSaved]=useState<string[]>([])
- const topics=h.learning?.length?h.learning:h.learning!==undefined?
-   h.steps.map((s,i)=>({key:'task-'+i,skill:s.skill,resources:[s.item]})):undefined
- const data=/аналит|analyst|data science/i.test(h.role.title)
- const routes=topics?.map(topicRoute)??(data?dataRoutes:otherRoutes)
- const {order,controls,message}=usePlanOrder(active&&page===0,routes.length)
+ const {topics,remaining,work,used}=splitPlan(h)
+ const practiceFor=(itemId:string)=>tasks.find(t=>t.action==='practice'&&t.item.id===itemId)
+ const extraKeys=remaining.flatMap(({item})=>{
+   const practice=practiceFor(item.id)
+   return practice?[item.id,practice.key]:[item.id]
+ })
+ const templates=/аналит|analyst|data science/i.test(h.role.title)?dataRoutes:otherRoutes
+ // Older cards have no learning graph. Preserve their four practice tracks.
+ const routes=!topics.length?templates.map(r=>({
+   name:r[0],goal:r[4],steps:r.slice(1,4).map((title,i)=>({title,text:r[i+5],topic:undefined}))
+ })):topics.map(t=>{
+   const practice=tasks.find(task=>task.action==='practice'&&t.resources.some(item=>item.id===task.item.id))
+   return topicRoute(t,practice?.title)
+ })
+ const lengths=routes.map(r=>r.steps.length)
+ const total=extraKeys.length+lengths.reduce((n,v)=>n+v,0)
+ const {order,controls,message}=usePlanOrder(active&&page===0,lengths)
  const {data:directory,error}=useDirectory(h.role.id,active&&(page===1||page===2))
  if(!active)return null
  const id=h.role.id
  const key=(name:string,n:number)=>JSON.stringify([id,name,n])
  const toggle=(k:string)=>setFlags(prev=>({...prev,[k]:!prev[k]}))
- const row=Math.floor(step/3), col=step%3
+ const [row,col]=step
  const lane=routes[row]
- const branchCount=(i:number)=>[0,1,2].filter(j=>flags[key('step',3*i+j)]).length
+ const selected=lane?.steps[col]
+ const stepKey=(i:number,j:number)=>key('step-'+i,j)
+ const branchCount=(i:number)=>order[i+1].filter(j=>flags[stepKey(i,j)]).length
  function toggleBranch(i:number){
-   const checked=branchCount(i)!==3
-   setFlags(prev=>({...prev,...Object.fromEntries([0,1,2].map(j=>[key('step',3*i+j),checked]))}))
-   pick(i*3)
+   const checked=branchCount(i)!==lengths[i]
+   setFlags(prev=>({...prev,...Object.fromEntries(order[i+1].map(j=>[stepKey(i,j),checked]))}))
+   pick([i,order[i+1][0]])
  }
- const completed=routes.reduce((n,_,i)=>n+branchCount(i),0)
+ const completed=extraKeys.filter(k=>flags[k]).length+routes.reduce((n,_,i)=>n+branchCount(i),0)
  const goals=routes.filter((_,i)=>flags[key('goal',i)])
  return <><div className="orbitPlan">
-  {page>=0&&<div className="bar"><button onClick={()=>show(-1)}>← Все орбиты</button><small>{h.role.title}</small></div>}
+  {page>=0&&<div className="bar"><small>{h.role.title}</small></div>}
   {page<0?<div className="home">
    <div><h3>{h.role.title}</h3><p>{h.reason}</p>
-    <p className="count">Выполнено шагов <b>{completed} из {routes.length*3}</b></p>
-    <progress value={completed} max={routes.length*3} aria-label="Прогресс анализа"/>
-    <small>Мои цели · {goals.map(g=>g[4]).join(', ')||'Пока не выбраны'}</small>
+    <p className="count">Выполнено шагов <b>{completed} из {total}</b></p>
+    <progress value={completed} max={total} aria-label="Прогресс анализа"/>
+    <small>Мои цели · {goals.map(g=>g.goal).join(', ')||'Пока не выбраны'}</small>
    </div>
    <div className="space"><div className="planRing"><i/><i/><i/></div><div className="core">Мой план<small>Выбрано {goals.length} из {routes.length}</small></div>
     {pages.map((p,i)=><button key={p} className="planet" onClick={()=>show(i)}>
@@ -82,41 +94,36 @@ export function OrbitPlan({applicant,h,active,tasks,page,show,link}:Props){
      })}
     </svg>
     <div className="routeRows">
-    {order[0].map(i=>{const r=routes[i];return <div key={i} className="lane" data-active={row===i} style={{'--h':colors[i%4]} as CSSProperties}>
-     <button {...controls(0,i)} className="tile branchToggle" aria-pressed={branchCount(i)===3?true:branchCount(i)?'mixed':false}
-       onClick={()=>toggleBranch(i)}><span className="grip" aria-hidden="true"/>{r[0]}<small>{branchCount(i)} из 3</small></button>
-     {order[i+1].map((j,pos)=><button {...controls(i+1,j)} key={j} className="tile" aria-pressed={!!flags[key('step',3*i+j)]} onFocus={()=>pick(3*i+j)} onClick={()=>{pick(3*i+j);toggle(key('step',3*i+j))}}>
-      <span className="grip" aria-hidden="true"/><small>Шаг {pos+1}</small>{flags[key('step',3*i+j)]?'✓ ':''}{r[j+1]}</button>)}
-     <button className="tile aim" aria-pressed={!!flags[key('goal',i)]} onClick={()=>{toggle(key('goal',i));pick(3*i+2)}}>
-      <small>{flags[key('goal',i)]?'✓ Моя цель':'+ Выбрать цель'}</small>{r[4]}</button>
+    {order[0].map(i=>{const r=routes[i];return <div key={i} className="lane" data-active={row===i} style={{'--h':colors[i%4],'--steps':lengths[i]} as CSSProperties}>
+     <button {...controls(0,i)} className="tile branchToggle" aria-pressed={branchCount(i)===lengths[i]?true:branchCount(i)?'mixed':false}
+       onClick={()=>toggleBranch(i)}><span className="grip" aria-hidden="true"/>{r.name}<small>{branchCount(i)} из {lengths[i]}</small></button>
+     {order[i+1].map((j,pos)=><button {...controls(i+1,j)} key={j} className="tile" aria-pressed={!!flags[stepKey(i,j)]} onFocus={()=>pick([i,j])} onClick={()=>{pick([i,j]);toggle(stepKey(i,j))}}>
+      <span className="grip" aria-hidden="true"/><small>Шаг {pos+1}</small>{flags[stepKey(i,j)]?'✓ ':''}{r.steps[j].title}</button>)}
+     <button className="tile aim" aria-pressed={!!flags[key('goal',i)]} onClick={()=>{toggle(key('goal',i));pick([i,order[i+1][lengths[i]-1]])}}>
+      <small>{flags[key('goal',i)]?'✓ Моя цель':'+ Выбрать цель'}</small>{r.goal}</button>
     </div>})}
    </div></div>
-   <div className="exercise action"><div><small>{lane[0]} · {lane[col+1]}</small><p>{lane[col+5]}</p>
-      {topics&&<TopicLinks topic={topics[row]} link={link}/>}
+   {selected&&<div className="exercise action"><div><small>{lane.name} · {selected.title}</small><p>{selected.text}</p>
+      {selected.topic&&<TopicLinks topic={selected.topic} link={link}/>}
     </div>
-   </div>
-  </>}
-  {page===1&&<JobSources code={directory?.standard} title={h.role.title}/>}
-  {page===1&&error&&<p role="status">Подборка временно недоступна. Воспользуйтесь поиском на сайтах вакансий.</p>}
-  {page===1&&<OpportunityFeed jobs={directory?.jobs} applicant={applicant} h={h} goals={goals.map(g=>g[4])} link={link} likes={likes} setLikes={setLikes} notes={notes} setNotes={setNotes} saved={saved} setSaved={setSaved}/>}
- </div>
-  {page===2&&<>
-    <Courses data={directory} error={error}/>
-    <Programs key={id} role={id}/>
-    <div className="planMaterials"><h4>Материалы по направлению</h4>
-    {h.steps.map(({item,skill,why})=>{
-      const practice=tasks.find(t=>t.action==='practice'&&t.item.id===item.id)
+   </div>}
+    {remaining.length>0&&<div className="planMaterials"><h4>Задания из карты</h4>
+    {remaining.map(({item,skill,why})=>{
+      const practice=practiceFor(item.id)
       return <div key={item.id}>
         <label><input type="checkbox" checked={!!flags[item.id]} onChange={()=>toggle(item.id)}/> {item.title}</label>
         <p>{skill} · {why}</p>{link(item)}
         {practice&&<label><input type="checkbox" checked={!!flags[practice.key]} onChange={()=>toggle(practice.key)}/>{practice.title}</label>}
       </div>
-    })}</div>
-    {topics&&<div className="planMaterials"><h4>Дополнительно по навыкам</h4>
-      {topics.map(t=>({...t,resources:t.resources.filter(c=>!h.steps.some(s=>s.item.id===c.id))}))
-        .filter(t=>t.resources.length||('discipline' in t&&t.discipline))
-        .map(t=><div key={t.key}><strong>{t.skill}</strong><TopicLinks topic={t} link={link}/></div>)}
-    </div>}
+    })}</div>}
+  </>}
+  {page===1&&error&&<p role="status">Подборка временно недоступна. Воспользуйтесь поиском на сайтах вакансий.</p>}
+  {page===1&&<OpportunityFeed jobs={directory?.jobs} h={h} work={work} goals={goals.map(g=>g.goal)} link={link}/>}
+  {page===1&&<JobSources applicant={applicant} code={directory?.standard} title={h.role.title}/>}
+ </div>
+  {page===2&&<>
+    <Courses excluded={used} data={directory} error={error}/>
+    <Programs key={id} role={id}/>
   </>}
  </>
 }

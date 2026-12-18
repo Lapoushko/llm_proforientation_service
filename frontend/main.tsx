@@ -229,9 +229,11 @@ function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,v
           }}>{name}</button>)}
       </div>
       {createPortal(<div className="planPage" hidden={!inPlan} role="main" aria-label="План развития">
-        <button ref={backPlan} className="backPlan" onClick={()=>history.back()}>← К карте развития</button>
+        <button ref={backPlan} className="backPlan" onClick={()=>orbit>=0?setOrbit(-1):history.back()}>
+          {orbit>=0?'← К обзору плана':'← К карте развития'}
+        </button>
         <h1>План развития</h1>
-        {roles.map(h=><OrbitPlan applicant={applicant} key={h.role.id} h={h} active={inPlan && planId===h.role.id}
+        {roles.map(h=><OrbitPlan applicant={applicant} key={JSON.stringify([h.role.id,h.learning,h.steps])} h={h} active={inPlan && planId===h.role.id}
           page={orbit} show={setOrbit} tasks={tasks.filter(t=>t.role.id===h.role.id)}
           link={item=><CatalogLink entry={item} open={setCardId}/>} />)}
         {inPlan && applicant && orbit===2 && <ApplicantResources/>}

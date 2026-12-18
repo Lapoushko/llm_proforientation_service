@@ -33,22 +33,22 @@ export function useDirectory(role:string,enabled:boolean){
  return {data,error}
 }
 
-export function Courses({data,error}:{data?:Directory;error:boolean}){
+export function Courses({data,error,excluded}:{data?:Directory;error:boolean;excluded:Set<string>}){
  const [uni,choose]=useState('')
  const [query,search]=useState('')
  const [onlyOpen,toggle]=useState(false)
  const [limit,more]=useState(6)
- if(mock)return null
+ if(mock)return <p>В деморежиме каталог вузов недоступен.</p>
  if(!data)return <p role="status">{error?'Каталог вузов временно недоступен.':'Загружаем курсы…'}</p>
- if(!data.courses.length)return null
+ if(!data.courses.length)return <p>В каталоге пока нет дополнительных курсов.</p>
  const universities=Array.from(new Set(data.courses.map(c=>c.university))).sort((a,b)=>a.localeCompare(b,'ru'))
- const list=data.courses.filter(c=>(!uni||c.university===uni)&&(!onlyOpen||c.status==='open')&&
+ const list=data.courses.filter(c=>!excluded.has(c.url.replace(/\/$/,''))&&(!uni||c.university===uni)&&(!onlyOpen||c.status==='open')&&
    c.title.toLowerCase().includes(query.toLowerCase().trim()))
  const score=(c:Course)=>Number(c.related)+2*Number(c.status==='open')
  list.sort((a,b)=>score(b)-score(a))
  return <section className="university" aria-label="Курсы вузов">
   <h3>Открытое образование</h3>
-  <p>Сначала курсы с открытой записью по навыкам профессии. Проверено {data.courses[0].checked.split('-').reverse().join('.')}.</p>
+  <p>Здесь собраны курсы вне вашего плана. Сначала показаны доступные для записи. Проверено {data.courses[0].checked.split('-').reverse().join('.')}.</p>
   <div className="uniFilters">
    <select aria-label="Университет" value={uni} onChange={e=>{choose(e.target.value);more(6)}}>
     <option value="">Все вузы ({universities.length})</option>
@@ -67,10 +67,11 @@ export function Courses({data,error}:{data?:Directory;error:boolean}){
  </section>
 }
 
-export function JobSources({code,title}:{code?:string;title:string}){
+export function JobSources({code,title,applicant}:{code?:string;title:string;applicant:boolean}){
  const standard=code&&standards[code]
  const query=hhKeywords(title)
  return <div className="jobSources">
+  {applicant&&<a href={hhSearch(title,true)} target="_blank" rel="noopener noreferrer">Стажировки на hh.ru ↗</a>}
   <a href={hhSearch(title)} target="_blank" rel="noopener noreferrer">Поиск на hh.ru ↗</a>
   <a href={'https://trudvsem.ru/vacancy/search?_title='+encodeURIComponent(query)} target="_blank" rel="noopener noreferrer">Работа России ↗</a>
   <a href={standard?'https://www.consultant.ru/document/cons_doc_LAW_'+standard[1]+'/':'https://vcot.info/standards'} target="_blank" rel="noopener noreferrer">

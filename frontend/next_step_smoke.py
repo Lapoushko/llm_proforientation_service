@@ -32,21 +32,22 @@ def check_next_step(browser, ready, clarify):
     field.fill("Мой черновик")
     tasks = page.locator(".planMaterials>div")
     marks = tasks.locator("label:first-child input")
-    def enter(role=0, orbit=2):
+    def enter(role=0, orbit=0):
         page.click("#tab-0")
         page.locator(".openPlan").nth(role).click()
         assert page.inner_text(".home h3")==page.locator(".role-copy strong").nth(role).text_content()
         assert not page.locator(".planPage select,.next-step").count()
         page.locator(".planet").nth(orbit).click()
     def leave():
-        page.click(".backPlan")
+        page.get_by_text("← К обзору плана",exact=True).click()
+        page.get_by_text("← К карте развития",exact=True).click()
         page.wait_for_selector(".openPlan")
     def checked(index=0):
         enter()
         result=marks.nth(index).is_checked()
         leave()
         return result
-    for role,orbit,item in [(0,2,"item-1"),(1,2,"item-2")]:
+    for role,orbit,item in [(0,0,"item-1"),(1,0,"item-2")]:
         enter(role,orbit)
         assert tasks.count()==1 and not marks.first.is_checked()
         with page.expect_request("**/catalog/"+item):
