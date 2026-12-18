@@ -134,7 +134,7 @@ class Knowledge:
         counts = {}
         for item in candidates.values():
             overlap = len(skills(item.title).intersection(keys))
-            bucket = (overlap, item.kind)
+            bucket = (overlap, item.kind, item.source)
             rank = counts.get(bucket, 0)
             counts[bucket] = rank + 1
             ranked.append(((-overlap, rank, {"course": 0, "discipline": 1}.get(item.kind, 2)), item))

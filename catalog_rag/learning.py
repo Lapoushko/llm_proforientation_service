@@ -9,6 +9,24 @@ from .skills import TERMS, skills, PREREQUISITES
 
 
 def course_card(ref):
+    if re.fullmatch(r"openedu-[a-f0-9]{20}", ref):
+        from .external import UNIVERSITIES, fresh
+        with connection(readonly=True) as (db, pg):
+            p, mark = ("career_rag.", "%s") if pg else ("", "?")
+            row = db.execute(f"SELECT title,url,details,fetched_at FROM {p}edu_resources "
+                             f"WHERE source='openedu' AND id={mark}", (ref.replace("-", ":"),)).fetchone()
+        if not row or not fresh(row[3], 30):
+            return None
+        info = json.loads(row[2])
+        uni = info["uni"]
+        if info["status"] != "open" or uni not in UNIVERSITIES:
+            return None
+        if not re.fullmatch(r"https://openedu\.ru/course/"+uni+r"/[A-Za-z0-9_]+/", row[1]):
+            return None
+        name = UNIVERSITIES[uni][0]
+        return dict(id=ref, title=name+" · "+row[0], type="course", source="OpenEdu",
+                    description="Открытое образование · условия на сайте. "+row[0],
+                    link_kind="platform", url=row[1])
     if not re.fullmatch(r"stepik-[1-9][0-9]{0,15}", ref):
         return None
     number = ref[7:]
@@ -27,7 +45,7 @@ def course_card(ref):
 
 def routes(catalog, roles, profile, query):
     """Build one branch per missing skill, preserving prerequisite order."""
-    service = Knowledge(catalog, [Resources("stepik"), Resources("leti")])
+    service = Knowledge(catalog, [Resources("stepik"), Resources("openedu"), Resources("leti")])
     known = profile.get("skills", [])
     focus = skills(query)
     result = {}
@@ -40,14 +58,18 @@ def routes(catalog, roles, profile, query):
             for c in resources.candidates:
                 if key not in skills(c.title):
                     continue
-                if c.kind == "course" and "course" not in branch:
+                if c.source == "openedu":
+                    card = course_card("openedu-"+c.external_id)
+                    if card and card["title"].endswith(" · "+c.title):
+                        branch["materials"].append(card)
+                elif c.kind == "course" and "course" not in branch:
                     card = course_card("stepik-"+c.external_id)
                     if card and card["title"] == c.title:
                         branch["course"] = card
                 elif c.kind == "discipline" and "discipline" not in branch:
                     branch["discipline"] = c.title
             # Incidental mentions in a long article aren't enough to recommend it.
-            branch["materials"] = [c for c in resources.cards
+            branch["materials"] += [c for c in resources.cards
                                    if catalog.graph.edges[c["id"]][key].field != "description"][:2]
             rows.append(branch)
         # Prioritise explicit interests and actionable resources, respecting prerequisites.

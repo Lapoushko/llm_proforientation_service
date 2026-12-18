@@ -82,7 +82,7 @@ class Catalog:
                     self.postings[word][key] = weight
 
     def get_catalog_item(self, id: str) -> dict | None:
-        if id.startswith("stepik-"):
+        if id.startswith(("stepik-", "openedu-")):
             from .learning import course_card
             return course_card(id)
         item = self.items.get(id)

@@ -184,6 +184,8 @@ def compact(data, candidates, redact, *, role_materials=None, routes=None):
             if group == "roles" and routes and routes.get(row.id):
                 data[group][-1]["learning"] = [
                     {"skill": b["skill"], "leti": redact(b.get("discipline", "")[:75]),
+                     "openedu": next((redact(m["title"][:90]) for m in b["materials"]
+                                      if m.get("source") == "OpenEdu"), ""),
                      "stepik": redact(b.get("course", {}).get("title", "")[:75])}
                     for b in routes[row.id][:4]]
             if group == "materials" and role_materials is not None:

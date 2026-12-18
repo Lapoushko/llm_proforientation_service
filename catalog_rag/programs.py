@@ -88,11 +88,24 @@ def rebuild(db, pg=False):
         direct = skills(profile)
         for key in direct | skills(name):
             values.append((ref, key, "profile" if key in direct else "specialty"))
+    # Link named subjects only when the importer supplied an explicit program ID.
+    seen = {(ref, key) for ref, key, _ in values}
+    active = {ref for ref, _, _ in rows}
+    for details, key in db.execute(f"""SELECT r.details,g.skill FROM {p}edu_resources r
+           JOIN {p}kg_resource_skills g ON g.resource=r.id WHERE r.source='misis'"""):
+        ref = json.loads(details)["program"]
+        if ref not in active:
+            continue
+        if (ref, key) not in seen:
+            values.append((ref, key, "discipline"))
+            seen.add((ref, key))
     placeholder = "%s,%s,%s" if pg else "?,?,?"
     with closing(db.cursor()) as cursor:
         cursor.executemany(f"INSERT INTO {p}kg_program_topics VALUES ({placeholder})", values)
     db.execute(f"""UPDATE {p}kg_sources SET synced_at=(
         SELECT MAX(fetched_at) FROM {p}edu_programs WHERE source='leti') WHERE id='leti'""")
+    db.execute(f"""UPDATE {p}kg_sources SET synced_at=(
+        SELECT MAX(fetched_at) FROM {p}edu_programs WHERE source<>'leti') WHERE id='universities'""")
 
 
 def sync(db, rows, pg=False, *, allow_shrink=False):
@@ -130,8 +143,12 @@ def sync(db, rows, pg=False, *, allow_shrink=False):
 
 class LocalPrograms:
     offline = True
-    key = "leti"
     kind = "program"
+
+    def __init__(self, source="leti"):
+        if source not in {"leti", "universities"}:
+            raise ValueError("Unsupported program source")
+        self.key = source
 
     def paths(self, role_id):
         """Review candidates only. A common topic does not prove teaching outcomes."""
@@ -150,13 +167,15 @@ class LocalPrograms:
             p = "career_rag." if pg else ""
             mark = "%s" if pg else "?"
             params = ",".join([mark]*len(skill_ids))
-            rows = db.execute(f"""SELECT e.external_id,e.specialty,e.profile,e.level_name,e.study_form,e.url
+            op = "=" if self.key == "leti" else "<>"
+            rows = db.execute(f"""SELECT e.id,e.faculty,e.external_id,e.specialty,e.profile,e.level_name,e.study_form,e.url
                 FROM {p}edu_programs e JOIN {p}kg_program_topics t ON t.program=e.id
-                WHERE e.active=1 AND e.source='leti' AND t.skill IN ({params})
-                GROUP BY e.id,e.external_id,e.specialty,e.profile,e.level_name,e.study_form,e.url
+                WHERE e.active=1 AND e.source{op}'leti' AND t.evidence<>'discipline' AND t.skill IN ({params})
+                GROUP BY e.id,e.faculty,e.external_id,e.specialty,e.profile,e.level_name,e.study_form,e.url
                 ORDER BY count(*) DESC,e.id LIMIT {mark}""", (*sorted(skill_ids), limit)).fetchall()
-        return [Candidate(self.key, ref, f"{name} — {profile} ({level}, {form})", url, self.kind)
-                for ref, name, profile, level, form, url in rows]
+        return [Candidate(self.key, ref if self.key == "leti" else uid,
+                          ("" if self.key == "leti" else university+" · ")+f"{name} — {profile} ({level}, {form})", url, self.kind)
+                for uid, university, ref, name, profile, level, form, url in rows]
 
 
 def main():

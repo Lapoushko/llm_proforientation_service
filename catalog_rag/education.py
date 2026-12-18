@@ -114,7 +114,7 @@ def rebuild_resources(db, pg):
     db.execute(f"DELETE FROM {p}kg_resource_skills")
     current = db.execute(f"SELECT plans_json FROM {p}edu_programs WHERE active=1 AND source='leti'")
     active = {n for row in current for n in json.loads(row[0])}
-    rows = db.execute(f"SELECT id,title,plan_id FROM {p}edu_resources").fetchall()
+    rows = db.execute(f"SELECT id,title,plan_id FROM {p}edu_resources WHERE source<>'trudvsem'").fetchall()
     # Repeated subjects across cohorts share the same title and skill evidence.
     matches = {text: skills(text) for text in {row[1] for row in rows}}
     params = "%s,%s" if pg else "?,?"
@@ -123,7 +123,8 @@ def rebuild_resources(db, pg):
                       [(ref, key) for ref, text, plan in rows if plan is None or plan in active
                        for key in matches[text]])
     db.execute(f"""UPDATE {p}kg_sources SET synced_at=(
-        SELECT MAX(fetched_at) FROM {p}edu_resources WHERE source='stepik') WHERE id='stepik'""")
+        SELECT MAX(fetched_at) FROM {p}edu_resources WHERE source=kg_sources.id)
+        WHERE id IN ('stepik','openedu','trudvsem')""")
 
 
 def publish(db, pg, source, groups, *, allow_shrink=False):
@@ -169,7 +170,7 @@ class Resources:
 
     def __init__(self, source):
         self.key = source
-        self.kind = {"leti": "discipline", "stepik": "course"}[source]
+        self.kind = {"leti": "discipline", "stepik": "course", "openedu": "course"}[source]
 
     def search(self, skill_ids, limit):
         from .knowledge import Candidate
@@ -179,14 +180,18 @@ class Resources:
             p = "career_rag." if pg else ""
             mark = "%s" if pg else "?"
             params = ",".join([mark]*len(skill_ids))
-            rows = db.execute(f"""SELECT r.id,r.title,r.url,r.details FROM {p}edu_resources r
+            rows = db.execute(f"""SELECT r.id,r.title,r.url,r.details,r.fetched_at FROM {p}edu_resources r
                 JOIN {p}kg_resource_skills g ON r.id=g.resource
                 WHERE r.source={mark} AND g.skill IN ({params})
-                GROUP BY r.id,r.title,r.url,r.details
+                GROUP BY r.id,r.title,r.url,r.details,r.fetched_at
                 ORDER BY count(*) DESC, length(r.title), r.title, r.plan_id DESC, r.id""",
                 (self.key, *sorted(skill_ids))).fetchall()
         found = {}
-        for ref, label, url, details in rows:
+        for ref, label, url, details, checked in rows:
+            if self.key == "openedu":
+                from .external import fresh
+                if not fresh(checked, 30) or json.loads(details)["status"] != "open":
+                    continue
             paid = json.loads(details).get("paid") if self.kind == "course" else None
             found.setdefault(label.casefold(), Candidate(self.key, ref.split(":", 1)[1],
                                                          label, url, self.kind, paid))

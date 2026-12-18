@@ -90,5 +90,17 @@ def knowledge_service(adapters=None):
     if adapters is None:
         from .programs import LocalPrograms
         from .education import Resources
-        adapters = (Resources("stepik"), Resources("leti"), LocalPrograms())
+        adapters = (Resources("stepik"), Resources("openedu"), Resources("leti"), LocalPrograms(), LocalPrograms("universities"))
     return Knowledge(snapshot(), adapters)
+
+
+def public_directory(role_id):
+    from .external import directory
+    role = snapshot().items.get(role_id)
+    return directory(role) if role and role.type == "role" else None
+
+
+def public_programs(role_id, university, query, offset):
+    from .universities import browse
+    role = snapshot().items.get(role_id)
+    return browse(role, university, query, offset) if role and role.type == "role" else None

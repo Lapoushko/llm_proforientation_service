@@ -442,7 +442,7 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
     prompt = EXPLORE if explore else DECIDE
     if routes:
         prompt += ("\nlearning — темы для развития по графу. Учитывай их при выборе шагов. "
-                   "ЛЭТИ — учебная дисциплина, запись не гарантирована. "
+                   "ЛЭТИ — учебная дисциплина. Условия записи и оплаты OpenEdu проверяются на сайте. "
                    "Используй только ID из materials. Не выдавай платный курс за бесплатный.")
     if focus:
         prompt += ("\nНа этом ходу верни только clarify без гипотез. Адаптируй вопрос к последнему "

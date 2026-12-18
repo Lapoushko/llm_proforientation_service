@@ -27,12 +27,15 @@ def compare(known=("Python", "Excel")):
                 raise ValueError(f"Unrelated suggestion for {b['skill']}")
             totals["steps"] += 1
             kinds = {c.kind for c in right.candidates}
-            totals["stepik"] += "course" in kinds
+            sources = {c.source for c in right.candidates}
+            totals["stepik"] += "stepik" in sources
+            totals["openedu"] += "openedu" in sources
+            totals["university_program"] += "universities" in sources
             totals["leti_subject"] += "discipline" in kinds
             totals["sber"] += bool(left.cards)
             had = bool(left.cards or left.candidates)
             has = bool(right.cards or right.candidates)
-            totals["sber_or_stepik"] += bool(left.cards or "course" in kinds)
+            totals["sber_or_course"] += bool(left.cards or "course" in kinds)
             totals["new_with_course"] += not had and "course" in kinds
             totals["new_subject_only"] += not had and kinds == {"discipline"}
             totals["before"] += had
