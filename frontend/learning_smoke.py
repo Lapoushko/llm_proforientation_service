@@ -1,6 +1,7 @@
 """Run on the local guide preview with the extended SQLite snapshot."""
 from playwright.sync_api import sync_playwright
 import os
+import re
 
 with sync_playwright() as p:
     browser = p.chromium.launch(channel=os.getenv("BROWSER_CHANNEL", "msedge"))
@@ -9,6 +10,14 @@ with sync_playwright() as p:
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(5500)
     page.goto("http://127.0.0.1:5183/")
+    assert page.evaluate("""async () => {
+        const {topicRoute}=await import('/TopicRoute.tsx')
+        const resources=['Java для начинающих','Основы ООП','  ','Коллекции в Java']
+          .map((title,i)=>({title,id:['stepik-1','openedu-2','empty','sber-1'][i]}))
+        const route=topicRoute({key:'java',skill:'Java',discipline:'Программирование',resources})
+        return route.steps.map(s=>s.title).join('|')===
+          'Программирование|Java для начинающих|Основы ООП|Коллекции в Java|Создать класс|Самопроверка'
+    }""")
     # Same URL, different IDs across the map, graph and public job directory.
     assert page.evaluate("""async () => {
         const {splitPlan}=await import('/splitPlan.ts')
@@ -32,27 +41,40 @@ with sync_playwright() as p:
     plan.locator(".planet").first.click()
     assert "Python" not in plan.locator(".routeRows").inner_text()
     assert plan.locator(".lane").count() >= 4
+    labels = plan.locator(".stepTitle").all_text_contents()
+    assert labels and not any(re.fullmatch(r"Материал \d+", label) for label in labels)
     extra=plan.locator(".planMaterials input").count()
     urls=[]
     for node in plan.locator(".tile:not(.aim,.branchToggle)").all():
-        node.focus()
+        node.click()
+        plan.locator(".stepDialog").wait_for()
+        assert node.get_attribute("data-done") == "false"
         urls.extend(plan.locator(".topicLinks a").evaluate_all("a=>a.map(x=>x.href)"))
+        page.keyboard.press("Escape")
+        plan.locator(".stepDialog").wait_for(state="detached")
     urls.extend(plan.locator(".planMaterials a").evaluate_all("a=>a.map(x=>x.href)"))
     assert len(urls)==len(set(urls)), urls
     assert any("openedu.ru" in u for u in urls) and any("stepik.org" in u for u in urls)
     print("steps",len(urls),"unique links",extra,"extra actions")
     tile = plan.locator(".tile[data-order='1']").first
     tile.click()
-    assert tile.get_attribute("aria-pressed") == "true"
+    assert tile.get_attribute("data-done") == "false"
+    plan.get_by_text("Отметить выполненным",exact=True).click()
+    assert tile.get_attribute("data-done") == "true"
+    tile.click()
+    plan.get_by_text("Снять отметку",exact=True).click()
+    assert tile.get_attribute("data-done") == "false"
+    tile.press("Enter")
+    plan.get_by_text("Отметить выполненным",exact=True).click()
     tile.press("Alt+ArrowRight")
-    assert plan.locator(".tile[data-order='1']").nth(1).get_attribute("aria-pressed") == "true"
+    assert plan.locator(".tile[data-order='1']").nth(1).get_attribute("data-done") == "true"
     sizes=plan.locator(".lane").evaluate_all("rows=>rows.map(r=>r.querySelectorAll('.tile:not(.aim,.branchToggle)').length)")
     assert len(set(sizes)) > 1, sizes
     for lane in plan.locator(".lane").all():
         lane.locator(".branchToggle").click()
-        assert lane.locator(".tile:not(.aim)[aria-pressed=false]").count()==0
+        assert lane.locator(".tile[data-done=false]").count()==0
         lane.locator(".branchToggle").click()
-        assert lane.locator(".tile[aria-pressed=true]").count()==0
+        assert lane.locator(".tile[data-done=true]").count()==0
     plan.locator(".branchToggle").first.click()
     page.get_by_text("← К обзору плана",exact=True).click()
     progress=plan.locator("progress")
@@ -111,7 +133,7 @@ with sync_playwright() as p:
     page.locator(".openPlan").nth(1).click()
     plan.locator(".planet").first.click()
     assert plan.locator(".lane").count() > 0
-    assert not plan.locator(".tile[aria-pressed=true]").count()
+    assert not plan.locator(".tile[data-done=true]").count()
     assert not errors, errors
     print("OK")
     browser.close()

@@ -403,13 +403,15 @@ try:
         assert page.locator(".planMaterials").is_visible()
         task = plan.locator(".tile:not(.aim):not(.branchToggle)").first
         task.click()
-        assert task.get_attribute("aria-pressed") == "true"
+        assert task.get_attribute("data-done") == "false"
+        plan.get_by_text("Отметить выполненным",exact=True).click()
+        assert task.get_attribute("data-done") == "true"
         branch = plan.locator(".branchToggle").first
         assert branch.get_attribute("aria-pressed") == "mixed"
         branch.click()
         assert branch.get_attribute("aria-pressed") == "true"
         branch.click()
-        assert task.get_attribute("aria-pressed") == "false"
+        assert task.get_attribute("data-done") == "false"
         page.click(".backPlan")
         plan.locator(".planet").nth(1).click()
         assert plan.locator(".jobs article").count()==4

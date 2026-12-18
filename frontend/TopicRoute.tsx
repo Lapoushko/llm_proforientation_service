@@ -26,12 +26,12 @@ const practice:Record<string,[string,string,string]>={
 export function topicRoute(t:Topic,practiceTitle?:string){
  const [task,goal,example]=practice[t.key]??['Повторить пример','Практика · '+t.skill,
    'Выберите задачу по теме «'+t.skill+'» из учёбы. Решите её и запишите, как проверили результат.']
- const steps=t.resources.map((item,i)=>({
-   title:item.id.startsWith('openedu-')?'Курс OpenEdu':item.id.startsWith('stepik-')?'Курс Stepik':'Материал '+(i+1),
-   text:'Разберите «'+item.title+'». Запишите, как применить этот материал по теме «'+t.skill+'».',
+ const steps=t.resources.filter(item=>item.title.trim()).map(item=>({
+   title:item.title.trim(),
+   text:'Изучите материал и запишите, как применить его по теме «'+t.skill+'».',
    topic:{...t,resources:[item],discipline:undefined} as Topic
  }))
- if(t.discipline)steps.unshift({title:'Дисциплина',text:'Выделите основные понятия по теме «'+t.discipline+'».',topic:{...t,resources:[]}})
+ if(t.discipline?.trim())steps.unshift({title:t.discipline.trim(),text:'Выделите основные понятия дисциплины.',topic:{...t,resources:[]}})
  return {name:t.skill,goal,steps:[...steps,
    {title:task,text:practiceTitle??example,topic:undefined},
    {title:'Самопроверка',text:'Объясните решение по теме «'+t.skill+'» своими словами. Что изменится при других исходных данных?',topic:undefined}]}
@@ -41,10 +41,10 @@ export function TopicLinks({topic,link}:{topic:Topic;link:(item:Topic['resources
  return <div className="topicLinks">
   {topic.resources.map(item=><div key={item.id}>
     <small>{item.id.startsWith('openedu-')?'Открытое образование':item.id.startsWith('stepik-')?topic.terms||'Stepik':'Каталог Сбера'}</small>
-    <span>{item.title}</span>{link(item)}
+    {link(item)}
   </div>)}
   {topic.discipline&&<div><small>ЛЭТИ · дисциплина учебного плана</small>
-    <span>{topic.discipline}</span></div>}
+    </div>}
   {!topic.discipline&&!topic.resources.length&&<small>Материал пока не найден</small>}
  </div>
 }
