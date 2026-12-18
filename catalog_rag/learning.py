@@ -12,7 +12,7 @@ def course_card(ref):
     if not re.fullmatch(r"stepik-[1-9][0-9]{0,15}", ref):
         return None
     number = ref[7:]
-    with connection() as (db, pg):
+    with connection(readonly=True) as (db, pg):
         prefix, mark = ("career_rag.", "%s") if pg else ("", "?")
         row = db.execute(f"SELECT title,details FROM {prefix}edu_resources "
                          f"WHERE source='stepik' AND id={mark}", ("stepik:"+number,)).fetchone()

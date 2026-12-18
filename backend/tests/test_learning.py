@@ -47,6 +47,8 @@ def test_learning_decision_and_review(tmp_path, monkeypatch):
         if "history" in data:
             assert len(data["roles"]) == 2
             assert all(len(r["learning"]) == 1 for r in data["roles"])
+            assert {m["id"]: m["role_ids"] for m in data["materials"]} == {
+                "stepik-1": [items[0].id], "stepik-2": [items[1].id]}
             assert "Практика SQL" in payload
             assert "https://" not in payload
             assert {c["id"] for c in data["materials"]} == {"stepik-1","stepik-2"}
@@ -70,3 +72,33 @@ def test_learning_decision_and_review(tmp_path, monkeypatch):
     assert rows[1]["learning"][0]["terms"] == "Stepik · платный"
     assert rows[0]["steps"][0]["item"]["url"] == "https://stepik.org/course/1/promo"
     assert catalog_rag.get_catalog_item("stepik-999") is None
+
+def test_graph_filters_and_shared_prompt():
+    from backend.catalog import CatalogRecord, STEP_TYPES
+    from backend.context import compact
+    from backend.dialog import SPECIALIZED_MATERIALS, retrieve_role_materials
+    from backend.learning import filter_routes
+
+    def card(key, title, kind):
+        return CatalogRecord(id=key, title=title, type=kind, description=title, source="test",
+                             url="/catalog/"+key, link_kind="prototype")
+
+    role = card("role", "Аналитик SQL", "role")
+    local = card("sber", "Запросы SQL", "article")
+    course = card("online", "Введение в SQL", "course")
+    blocked = card("test", "Автотесты SQL", "course")
+    candidates = {c.id: c for c in (role, local)}
+    raw = {"role": [
+        dict(skill="Python", key="python", materials=[]),
+        dict(skill="SQL", key="sql", materials=[blocked.model_dump()],
+             course=course.model_dump(), discipline="Python для SQL")]}
+    routes = filter_routes(raw, STEP_TYPES, ["python"], candidates, SPECIALIZED_MATERIALS)
+    assert len(routes["role"]) == 1
+    assert "discipline" not in routes["role"][0] and not routes["role"][0]["materials"]
+    pool, links = retrieve_role_materials(candidates, lambda *args: [], STEP_TYPES, ["python"], routes)
+    assert links == {"role": {"sber", "online"}}
+    data = dict(roles=[], materials=[], message="SQL", profile={}, history=[], previous_map=[])
+    compact(data, pool, str, routes=routes, role_materials=links)
+    assert data["roles"][0]["learning"][0]["stepik"] == course.title
+    assert {c["id"] for c in data["materials"]} == {"sber", "online"}
+    assert all(c["role_ids"] == ["role"] for c in data["materials"])

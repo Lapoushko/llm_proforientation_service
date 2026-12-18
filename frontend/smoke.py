@@ -11,6 +11,67 @@ responses = contract["paths"]["/api/v1/chat"]["post"]["responses"]
 def example(status, name):
     return responses[str(status)]["content"]["application/json"]["examples"][name]["value"]
 
+def check_resume(browser, url):
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    page = browser.new_page(viewport={"width":390,"height":840})
+    page.set_default_timeout(12000)
+    posts = []
+    def capture(route):
+        posts.append(route.request.post_data_json)
+        route.continue_()
+    page.route("**/chat", capture)
+    page.goto(url)
+    page.click("#adult")
+    page.fill("textarea", "Мой вопрос")
+    source = browser.new_page()
+    source.set_content("<p>SQL Excel</p>")
+    pdf = source.pdf()
+    source.close()
+    doc = BytesIO()
+    with ZipFile(doc, "w") as archive:
+        archive.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>SQL Excel</w:t></w:r></w:p></w:document>')
+    for name, data in [("bad.pdf", b"broken"), ("cv.pdf", pdf), ("cv.docx", doc.getvalue()),
+                       ("cv.txt", b"SQL Excel test@example.org +79991234567")]:
+        with page.expect_file_chooser() as picker:
+            page.click(".clip")
+        picker.value.set_files({"name":name, "mimeType":"application/octet-stream", "buffer":data})
+        assert page.inner_text(".file-card bdi") == name
+        assert page.input_value("form textarea") == "Мой вопрос"
+        assert not posts
+        if name == "bad.pdf":
+            page.wait_for_selector("text=Не удалось прочитать файл")
+            assert page.is_disabled("footer .primary")
+        else:
+            page.wait_for_selector("footer .primary:enabled")
+        if name == "cv.pdf":
+            page.click("form .file-open")
+            page.wait_for_selector(".file-preview iframe")
+            assert page.get_attribute(".file-preview a","download")==name
+            page.click(".file-preview button")
+        elif name != "bad.pdf":
+            with page.expect_download() as download:
+                page.click("form .file-open")
+            assert download.value.suggested_filename == name
+            assert download.value.path().read_bytes() == data
+            assert not page.locator(".file-preview").count() and not posts
+        if name == "cv.txt":
+            page.press("form textarea", "Enter")
+            page.wait_for_selector("#log .file-card")
+            assert len(posts)==1 and posts[0]["message"].startswith("Мой вопрос")
+            assert posts[0]["message"].endswith("SQL Excel")
+            assert "SQL Excel" not in page.inner_text("#log")
+            with page.expect_download() as download:
+                page.click("#log .file-open")
+            assert download.value.path().read_bytes() == data
+            assert len(posts)==1
+        else:
+            page.click(".file-card .file-remove")
+            assert page.input_value("form textarea") == "Мой вопрос"
+    page.close()
+
+
 server = subprocess.Popen(["node", "node_modules/vite/bin/vite.js", "--mode", "mock", "--host", "127.0.0.1", "--port", "5187", "--strictPort"], cwd=root)
 try:
     with sync_playwright() as pw:
@@ -91,6 +152,9 @@ try:
         field.fill("")
         assert field.bounding_box()["height"] == initial
         page.screenshot(path="start.png", full_page=True)
+        check_resume(browser, page.url)
+        from resume_smoke import check_formats
+        check_formats(browser, page.url)
         unsupported = browser.new_page()
         unsupported.add_init_script("window.SpeechRecognition = window.webkitSpeechRecognition = undefined")
         unsupported.goto(page.url)
@@ -230,24 +294,24 @@ try:
         page.wait_for_selector(".mic[aria-pressed=false]",state="attached")
         page.keyboard.press("Escape")
         page.screenshot(path="map.png", full_page=True)
-        page.evaluate("""() => {
-            const click = HTMLAnchorElement.prototype.click
-            HTMLAnchorElement.prototype.click = function(){
-                if(this.protocol==='mailto:') window.draftUrl=this.href
-                else click.call(this)
-            }
-        }""")
+        mails = []
+        def accept_mail(route):
+            mails.append(route.request.post_data_json)
+            route.fulfill(json={"accepted": True})
+        page.route("**/map/email", accept_mail)
         page.click(".email-results")
         address = page.locator(".email-dialog input")
         address.fill("invalid")
         page.click(".compose")
-        assert not page.evaluate("window.draftUrl")
+        assert not mails
         address.fill("student+test@example.org")
         page.click(".compose")
-        from urllib.parse import urlsplit, parse_qs, unquote
-        draft = urlsplit(page.evaluate("window.draftUrl"))
-        assert unquote(draft.path) == "student+test@example.org"
-        body = parse_qs(draft.query)["body"][0]
+        page.wait_for_selector("text=Письмо отправлено")
+        assert len(mails)==1 and mails[0]["recipient"]=="student+test@example.org"
+        assert set(mails[0])=={"recipient","session_id","digest"}
+        body = page.locator(".letter-preview").text_content()
+        import hashlib
+        assert mails[0]["digest"] == hashlib.sha256(body.encode()).hexdigest()
         assert "Data Analyst" in body and "VBA" in body and message not in body
         page.keyboard.press("Escape")
         page.click(".email-results")

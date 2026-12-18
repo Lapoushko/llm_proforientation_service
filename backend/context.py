@@ -16,6 +16,43 @@ CORRECTION = re.compile(r"\b(перепутал[а]?|ошибся|ошиблас
 EVENT = re.compile(r"\b(олимпиад|конкурс|проект|круж)(?:\w*)\s+(?:был[аи]?\s+)?по\s+([^,;.!?]+)", re.I)
 
 
+PREFERENCE = re.compile(
+    r"\b(?P<negative>не\s+)?(?:люблю|нравится|нравятся|хочу|интересует|интересуют)"
+    r"\b|\b(?P<exclude>без|исключи(?:те)?|кроме)\b", re.I)
+TECHNOLOGY = re.compile(r"\b(?:sql|python|java|javascript|kotlin|vba|excel|figma|питон|пайтон)\b", re.I)
+CODING = re.compile(r"\b(?:программир\w*|программист\w*|писать код|кодить|кода|кодинга)\b", re.I)
+DEVELOPER = re.compile(
+    r"\b(?:python|java|javascript|kotlin|разработчик\w*|developer|backend|frontend|программист\w*)\b", re.I)
+
+
+def update_exclusions(previous, message):
+    excluded = set(previous)
+    for clause in re.split(r"[.!?;\n]|\b(?:но|зато|а)\b", message, flags=re.I):
+        markers = list(PREFERENCE.finditer(clause))
+        for i, marker in enumerate(markers):
+            end = markers[i + 1].start() if i + 1 < len(markers) else len(clause)
+            phrase = re.split(r",\s*(?=(?:я |мне |умею|знаю|владею|подбери|предложи))",
+                              clause[marker.end():end], flags=re.I)[0]
+            if re.match(r"\s*не только\b", phrase, re.I):
+                continue
+            topics = {word.casefold() for word in TECHNOLOGY.findall(phrase)}
+            if topics.intersection({"питон", "пайтон"}):
+                topics = (topics - {"питон", "пайтон"}) | {"python"}
+            if CODING.search(phrase):
+                topics.add("программирование")
+            if marker.group("negative") or marker.group("exclude"):
+                excluded.update(topics)
+            else:
+                excluded.difference_update(topics)
+    return sorted(excluded)
+
+
+def conflicts_with_preferences(title, excluded):
+    if "программирование" in excluded and (CODING.search(title) or DEVELOPER.search(title)):
+        return True
+    return any(word.casefold() in excluded for word in TECHNOLOGY.findall(title))
+
+
 def update_profile(old, message, changing=False):
     p = deepcopy(old)
     for name in FIELDS:
@@ -24,6 +61,11 @@ def update_profile(old, message, changing=False):
         p.update(interests=[], goal=None)
     correction = bool(CORRECTION.search(message))
     revised = changing
+    previous = old.get("excluded", [])
+    excluded = update_exclusions(previous, message)
+    if excluded != previous:
+        revised = True
+        p["excluded"] = excluded
     # An explicit replacement targets the named fact, never an unrelated one.
     swap = re.search(r"\bне ([^,;.!?]+),?\s+а\s+([^,;.!?]+)", message, re.I)
     if swap:
@@ -105,7 +147,7 @@ def search_text(profile, recent, message):
     return " ".join(reversed(unique.values()))[-8000:]
 
 
-def compact(data, candidates, redact, routes=None):
+def compact(data, candidates, redact, *, role_materials=None, routes=None):
     """Limit serialized decision data. Preserve the current request and valid JSON."""
     cap = max(6000, int(os.getenv("CAREER_CONTEXT_CHARS", "12000")))
     turns = max(2, min(3, int(os.getenv("CAREER_CONTEXT_TURNS", "2"))))
@@ -144,6 +186,9 @@ def compact(data, candidates, redact, routes=None):
                     {"skill": b["skill"], "leti": redact(b.get("discipline", "")[:75]),
                      "stepik": redact(b.get("course", {}).get("title", "")[:75])}
                     for b in routes[row.id][:4]]
+            if group == "materials" and role_materials is not None:
+                data[group][-1]["role_ids"] = [role["id"] for role in data["roles"]
+                                              if row.id in role_materials.get(role["id"], ())]
             if len(data[group]) == limit:
                 break
 
@@ -152,7 +197,8 @@ def compact(data, candidates, redact, routes=None):
 
     if not fits():
         for role in data["roles"]:
-            role.pop("learning", None)
+            if "learning" in role:
+                role["learning"] = [{"skill": b["skill"]} for b in role["learning"][:2]]
     if not fits():
         for item in data["materials"] + data["roles"]:
             item["description"] = item["description"][:80]
@@ -167,4 +213,9 @@ def compact(data, candidates, redact, routes=None):
                 data[group].pop()
     if not fits():
         return None
+    if role_materials:
+        visible = {r["id"] for r in data["roles"]}
+        for material in data["materials"]:
+            material["role_ids"] = [r for r in material["role_ids"] if r in visible]
+        data["materials"] = [m for m in data["materials"] if m["role_ids"]]
     return [item["id"] for item in data["roles"] + data["materials"]]

@@ -32,7 +32,7 @@ def test_chat_resolves_only_retrieved_items(tmp_path, monkeypatch):
         "hypotheses": [proposal(analyst.id, sql.id), proposal(android.id, kotlin.id)],
     }
     with TestClient(create_app(model=model)) as client:
-        request = {"message": "SQL Python Kotlin Android"}
+        request = {"message": "Дай карту SQL Python Kotlin Android"}
         response = client.post("/api/v1/chat", json=request).json()
         assert response["status"] == "ready"
         assert len(response["hypotheses"]) == 2
@@ -40,5 +40,5 @@ def test_chat_resolves_only_retrieved_items(tmp_path, monkeypatch):
         assert client.get("/api/v1/catalog/missing").status_code == 404
 
         # Карточки Android и Kotlin существуют, но не попадут в выдачу по SQL.
-        narrow = client.post("/api/v1/chat", json={"message": "SQL"}).json()
+        narrow = client.post("/api/v1/chat", json={"message": "Дай карту SQL"}).json()
         assert narrow["status"] == "clarify"

@@ -8,12 +8,19 @@
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/rus": "^1.0.0",
+    "cfb": "^1.2.2",
     "docx": "^9.16.2",
     "exceljs": "^4.4.0",
+    "fflate": "^0.8.4",
+    "pdfjs-dist": "^6.5.438",
     "pdfmake": "^0.2.23",
     "pptxgenjs": "^4.0.1",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "tesseract.js": "^7.0.0",
+    "tesseract.js-core": "^7.0.0"
   },
   "devDependencies": {
     "@types/node": "^24",

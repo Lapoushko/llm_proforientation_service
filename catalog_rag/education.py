@@ -51,7 +51,7 @@ def subjects(data, plan_id):
 
 
 def plans():
-    with connection() as (db, pg):
+    with connection(readonly=True) as (db, pg):
         prefix = "career_rag." if pg else ""
         rows = db.execute(f"SELECT plans_json FROM {prefix}edu_programs WHERE active=1 AND source='leti'")
         return sorted({n for row in rows for n in json.loads(row[0]) if type(n) is int and n > 0})
@@ -175,7 +175,7 @@ class Resources:
         from .knowledge import Candidate
         if not skill_ids or limit <= 0:
             return []
-        with connection() as (db, pg):
+        with connection(readonly=True) as (db, pg):
             p = "career_rag." if pg else ""
             mark = "%s" if pg else "?"
             params = ",".join([mark]*len(skill_ids))

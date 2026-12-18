@@ -1,22 +1,34 @@
 """Bridge the optional skill graph and the chat's validated catalog contract."""
 import re
 
+from .catalog import STEP_TYPES
+from .context import conflicts_with_preferences
 
-def merge_materials(routes, steps):
-    # Reserve at most half of the eight model slots for graph suggestions.
-    pool = {}
-    for rows in routes.values():
-        if len(pool) == 4:
-            break
-        for b in rows:
-            cards = ([b["course"]] if "course" in b else []) + b["materials"]
-            fresh = next((c for c in cards if c["id"] not in pool), None)
-            if fresh:
-                pool[fresh["id"]] = fresh
-                break
-    for c in steps:
-        pool.setdefault(c["id"], c)
-    return list(pool.values())
+
+def filter_routes(routes, types, excluded, candidates, specialized):
+    """Apply the same preferences to the prompt, map and local recommendations."""
+    result = {}
+    for ref, rows in routes.items():
+        result[ref] = []
+        role = candidates[ref]
+        role_text = role.title + " " + role.description[:340]
+
+        def allowed(card):
+            text = card["title"] + " " + card["description"][:160]
+            return (card["type"] in types and not conflicts_with_preferences(card["title"], excluded)
+                    and all(not pattern.search(text) or pattern.search(role_text) for pattern in specialized))
+
+        for row in rows:
+            if conflicts_with_preferences(row["skill"], excluded):
+                continue
+            branch = dict(row, materials=[c for c in row["materials"] if allowed(c)])
+            if "course" in branch and not allowed(branch["course"]):
+                del branch["course"]
+            if len(types) < len(STEP_TYPES) or conflicts_with_preferences(branch.get("discipline", ""), excluded):
+                branch.pop("discipline", None)
+            if len(types) == len(STEP_TYPES) or branch["materials"] or "course" in branch:
+                result[ref].append(branch)
+    return result
 
 
 def attach_learning(hypotheses, routes):
@@ -37,7 +49,7 @@ def attach_learning(hypotheses, routes):
     return hypotheses
 
 
-def graph_plan(routes, candidates, query):
+def graph_plan(routes, candidates, query, role_materials):
     """Local demonstration uses fixed copy and verified materials only."""
     from .dialog import Decision, ProposedRole, ProposedStep
     if not routes or re.search(r"\b(не|без|кроме|исключи)\b", query, re.I):
@@ -55,7 +67,7 @@ def graph_plan(routes, candidates, query):
             continue
         for b in branches:
             cards = ([b["course"]] if "course" in b else []) + b["materials"]
-            item = next((c for c in cards if c["id"] in candidates and c["id"] not in used), None)
+            item = next((c for c in cards if c["id"] in candidates and c["id"] in role_materials.get(ref, ()) and c["id"] not in used), None)
             if not item:
                 continue
             used.add(item["id"])

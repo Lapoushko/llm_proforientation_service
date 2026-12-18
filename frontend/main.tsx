@@ -1,5 +1,6 @@
 import {Guide, GuideSettings} from './Guide'
 import {OrbitPlan} from './OrbitPlan'
+import {Resume, FileCard, useResume} from './Resume'
 import {ApplicantResources, InternshipLink} from './ApplicantResources'
 import {createPortal} from 'react-dom'
 import {EmailResults} from './EmailResults'
@@ -306,7 +307,7 @@ function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,v
         onClick={()=>{if (!vote) {setVote(value);track(value==='Да'?'feedback_up':'feedback_down')}}}>{value}</button>)}
     </div>}
     </div>
-    {!!roles.length && !minor && <EmailResults roles={roles}/>}
+    {!!roles.length && !minor && <EmailResults key={version} roles={roles} session={session}/>}
     {!inPlan && cardId && <Card cardId={cardId} close={() => setCardId('')}/>}
   </section></>
 }
@@ -416,8 +417,10 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
     ? (minor ? 'Какие предметы или занятия тебе нравятся? Что тебе важно при выборе учёбы?' : 'Какие предметы вам нравятся? Что важно при выборе направления учёбы?')
     : (minor ? 'Какое задание или проект тебе понравился? Чему хочешь научиться?' : 'Какие учебные проекты вам понравились? Что для вас важно в будущей работе?')}
     : minor ? {text:'Что тебе нравится делать? Расскажи об одном занятии.',mine:false} : greeting
-  const [messages,setMessages] = useState([first])
+  const [messages,setMessages] = useState<{mine:boolean,text:string,files?:File[]}[]>([first])
   const [text,setText] = useState('')
+  const resume=useResume(text)
+  const [dragging,setDragging]=useState(false)
   const [overflow,setOverflow] = useState(false)
   const voice = useVoice(words => {
     const field = input.current
@@ -448,6 +451,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
     setMap(prev=>({roles:hypotheses,tasks,version:prev.version+1}))
   }
   const operator = useOperator(session,setMessages,setError,showMap)
+  const filesDisabled=busy || expired || voice.blocked || operator.working || !!operator.state
   const [chatActions,setChatActions] = useState<HTMLDivElement|null>(null)
   const log = useRef<HTMLDivElement>(null)
   const lock = useRef(false)
@@ -493,7 +497,9 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
 
   async function send(starter?:number, callOperator=false) {
     if (starter && (text || session || messages.length!==1)) return
-    const message = callOperator ? 'Вызвать оператора' : starter ? starters[starter-1]?.question : text.trim()
+    const attachment = !callOperator && !operator.state && resume.items.length ? resume.items : undefined
+    if (attachment && (resume.blocked || starter)) return
+    const message = attachment ? resume.message : callOperator ? 'Вызвать оператора' : starter ? starters[starter-1]?.question : text.trim()
     if (!message || operator.working || lock.current || voice.blocked || expired) return
     voice.clear()
     setOverflow(false)
@@ -510,12 +516,14 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
         if (await operator.act('send',message)) setText('')
         return
       }
+      const mine = {mine:true,text:attachment ? text.trim() : message,files:attachment?.map(item=>item.file)}
       const reply = await chat(message, session, demo, starter)
       if (reply.operator_ticket) {
         setSession(reply.session_id)
         operator.join(reply.operator_ticket)
         setNoMatch(false)
-        setMessages(prev=>[...prev,{mine:true,text:message},{mine:false,text:'Пульс\n'+reply.message}])
+        setMessages(prev=>[...prev,mine,{mine:false,text:'Пульс\n'+reply.message}])
+        if (attachment) resume.remove()
         if (!callOperator) setText('')
         return
       }
@@ -530,7 +538,8 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
       setNoMatch(reply.status==='insufficient_catalog')
       if (/(?:^|[^\p{L}])тест(?:ы|а|ов|ах|ам|ами|е|ом|у)?(?!\p{L})/iu.test(message)) setAskedAboutTest(true)
       setSession(reply.session_id)
-      setMessages(prev => [...prev, {text:message,mine:true},
+      if (attachment) resume.remove()
+      setMessages(prev => [...prev, mine,
         {text:(minor ? (reply.status === 'clarify' ? 'Вопрос' : 'Пульс') : labels[reply.status]) + '\n' +
           (minor ? simpleReply(reply.status,reply.message) : reply.message),mine:false}])
       if (reply.status!=='clarify') {
@@ -565,7 +574,23 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
 
   return <>
     <main data-panel={roles.length?mode:undefined}>
-      <section className="chat" hidden={mode==='full'} style={{'--accent':themes[theme][1]} as React.CSSProperties}>
+      <section className={dragging ? 'chat drop-active' : 'chat'}
+        onDragOver={e=>{
+          if (!e.dataTransfer.types.includes('Files')) return
+          e.preventDefault()
+          e.dataTransfer.dropEffect=filesDisabled?'none':'copy'
+          setDragging(!filesDisabled)
+        }}
+        onDragLeave={e=>{
+          if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setDragging(false)
+        }}
+        onDrop={e=>{
+          setDragging(false)
+          if (!e.dataTransfer.types.includes('Files')) return
+          e.preventDefault()
+          if (!filesDisabled && e.dataTransfer.files.length) resume.attach(Array.from(e.dataTransfer.files))
+        }}
+        hidden={mode==='full'} style={{'--accent':themes[theme][1]} as React.CSSProperties}>
         <CareerTitle/>
         {(mock || demo) && <p className="sample-note">{mock ? 'Учебный режим. Ответы и каталог синтетические.' : 'Учебный профиль с примером результата теста.'}</p>}
         <div ref={setChatActions} className="chat-actions">
@@ -578,6 +603,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
         </div>
         <div id="log" ref={log} role="log" tabIndex={0} aria-label="История беседы">{messages.map((m,i) =>
           <p key={i} className={m.mine ? 'mine' : ''}>
+            {m.files && <span className="file-list">{m.files.map((file,j)=><FileCard key={j} file={file}/>)}</span>}
             {!m.mine && <strong>{i ? m.text.split('\n')[0] : 'Пульс'}</strong>}
             {m.mine || !i ? m.text : m.text.slice(m.text.indexOf('\n')+1)}</p>)}</div>
         {!expired && !minor && analytics && operator.feedback && <div className="operator-rating" role="group" aria-label="Оценка оператора">
@@ -604,7 +630,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
         </div>}
         {!expired && noMatch && !askedAboutTest && <div className="suggestion">
           <p>Можно уточнить интересы или спросить, есть ли в каталоге дополнительный тест.</p>
-          <button type="button" disabled={busy || voice.blocked || !!text} onClick={()=>{
+          <button type="button" disabled={busy || voice.blocked || !!text || !!resume.items.length} onClick={()=>{
             setText('Есть ли в каталоге тест, который поможет уточнить мои интересы?')
             input.current?.focus()
           }}>Спросить о тесте · в черновик</button>
@@ -617,14 +643,22 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
           color={matchTheme(messages.filter(m => m.mine).map(m => m.text), roles.map(h => h.role.title))}/>}
         {!session && messages.length===1 && !expired && <div className="starters" role="group" aria-label="Начать с вопроса">
           {starters.map(({label,question},i)=><button key={label} title={question} type="button"
-            disabled={busy || voice.blocked || !!text} onClick={()=>send(i+1)}>{label}</button>)}
+            disabled={busy || voice.blocked || !!text || !!resume.items.length} onClick={()=>send(i+1)}>{label}</button>)}
         </div>}
         <p id="privacy" hidden={!minor} className="hint">{minor ? 'Не пиши имя, контакты и сведения о здоровье.' :
           'Не указывайте имя, контакты и сведения о здоровье. При диктовке браузер может передавать звук сервису распознавания.'}</p>
         {!minor && <AnalyticsChoice enabled={analytics} change={change}/>}
         <form onSubmit={e => {e.preventDefault(); send()}}>
+          {dragging && <span className="drop-hint">Отпустите файлы, чтобы прикрепить их</span>}
+          {resume.warning && !operator.state && <small role="alert">{resume.warning}</small>}
+          {!!resume.items.length && !operator.state && <>
+            <span className="file-list">{resume.items.map(({file,status,error},i)=>
+              <FileCard key={i} file={file} status={error||status} remove={busy?undefined:()=>resume.remove(file)}/>
+            )}</span>
+            {resume.tooLong && <small className="file-note" role="alert">Сократите сообщение.</small>}
+          </>}
           <textarea ref={input} value={text} disabled={busy} onChange={e => {setOverflow(false);setText(e.target.value)}}
-            aria-label="Сообщение" aria-describedby="privacy" placeholder={minor ? 'Напиши ответ' : 'Напишите сообщение'} required maxLength={4000}
+            aria-label="Сообщение" aria-describedby="privacy" placeholder={minor ? 'Напиши ответ' : 'Напишите сообщение'} required={!resume.items.length || !!operator.state} maxLength={4000}
             onKeyDown={e => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
@@ -655,6 +689,7 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
             </>}
           </div>}
           <footer>
+            {!operator.state && <Resume disabled={filesDisabled} attach={resume.attach}/>}
             {!minor && voice.listening && <button type="button" className="cancel-voice" onClick={cancelVoice}>Отменить</button>}
             {!minor && server.state === 'idle' && <button type="button" className="mic" disabled={busy || expired}
               aria-pressed={voice.listening} aria-label={voice.listening ? 'Остановить запись' : 'Голосовой ввод'}
@@ -665,14 +700,14 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
                   <><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></>}
               </svg>
             </button>}
-            <button disabled={busy || operator.working || expired || voice.blocked || !text.trim()} className="primary"
+            <button disabled={busy || operator.working || expired || voice.blocked || (resume.items.length && !operator.state ? resume.blocked : !text.trim())} className="primary"
               aria-busy={busy} aria-label={busy ? 'Ждём ответ' : 'Отправить'}>
               {!busy && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>}
             </button>
           </footer>
         </form>
         <p id="status" role="status">{busy ? 'Ждём ответ…' : error &&
-          <>{error.message} {text ? 'Сообщение сохранено.' : 'Попробуйте снова.'}</>}</p>
+          <>{error.message} {text || (resume.items.length && !operator.state) ? 'Сообщение сохранено.' : 'Попробуйте снова.'}</>}</p>
         {renew ? <div className="access">
           <h2>Согласие представителя на новую беседу</h2>
           <Consent accept={reset} decline={()=>{setRenew(false);input.current?.focus()}}/>

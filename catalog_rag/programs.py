@@ -36,7 +36,7 @@ class Program(BaseModel):
 
 
 @contextmanager
-def connection():
+def connection(*, readonly=False):
     storage = os.getenv("CAREER_CATALOG_STORAGE", "sqlite")
     if storage == "pangolin":
         from .pangolin import connect
@@ -44,7 +44,8 @@ def connection():
             yield db, True
     elif storage == "sqlite":
         path = Path(os.getenv("CAREER_CATALOG_DB", DEFAULT_DB))
-        with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=rw", uri=True)) as db, db:
+        mode = "ro" if readonly else "rw"
+        with closing(sqlite3.connect(path.resolve().as_uri()+"?mode="+mode, uri=True)) as db, db:
             db.execute("PRAGMA foreign_keys=ON")
             yield db, False
     else:
@@ -134,7 +135,7 @@ class LocalPrograms:
 
     def paths(self, role_id):
         """Review candidates only. A common topic does not prove teaching outcomes."""
-        with connection() as (db, pg):
+        with connection(readonly=True) as (db, pg):
             p = "career_rag." if pg else ""
             mark = "%s" if pg else "?"
             return db.execute(f"""SELECT program, skill, material_id FROM {p}kg_program_paths
@@ -145,7 +146,7 @@ class LocalPrograms:
     def search(self, skill_ids, limit):
         if not skill_ids or limit < 1:
             return []
-        with connection() as (db, pg):
+        with connection(readonly=True) as (db, pg):
             p = "career_rag." if pg else ""
             mark = "%s" if pg else "?"
             params = ",".join([mark]*len(skill_ids))

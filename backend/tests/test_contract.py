@@ -42,7 +42,7 @@ def test_contract_across_turns():
     with TestClient(create_app(model=model, catalog=demo, demo_enabled=True)) as client:
         first = check(client.post(CHAT, json={"message": "SQL"}), 200)
         assert first["status"] == "clarify"
-        request = {"session_id": first["session_id"], "message": "SQL Excel"}
+        request = {"session_id": first["session_id"], "message": "Дай карту SQL Excel"}
         model.decision = dict(status="ready", message="", hypotheses=[
             proposal("role-1", "item-1"), proposal("role-2", "item-2"),
         ])
@@ -67,8 +67,8 @@ def test_invalid_model_output_is_not_returned(decision):
     model = Model()
     model.decision = decision
     with TestClient(create_app(model=model, catalog=demo)) as client:
-        result = check(client.post(CHAT, json={"message": "SQL"}), 503)
-        assert result["error"]["code"] == "provider_unavailable"
+        result = check(client.post(CHAT, json={"message": "SQL"}), 200)
+        assert result["status"] == "clarify" and not result["hypotheses"]
         assert len(model.inputs) == 2
 
 
@@ -89,3 +89,29 @@ def test_invalid_json_retries_once_without_duplicate_turn():
         assert result["status"] == "clarify"
         assert model.attempts == 2
         assert model.inputs[0]["history"] == []
+
+
+def test_missing_empty_fields_preserve_real_reply():
+    model = Model()
+    model.decision = {"status": "clarify", "message": "Что вам понравилось в SQL?"}
+    with TestClient(create_app(model=model, catalog=demo)) as client:
+        reply = check(client.post(CHAT, json={"message": "SQL"}), 200)
+        assert reply["message"] == model.decision["message"]
+        assert len(model.inputs) == 1
+        model.decision = dict(status="ready", hypotheses=[
+            proposal("role-1", "item-1"), proposal("role-2", "item-2"),
+        ])
+        result = check(client.post(CHAT, json={"message": "Дай карту SQL Excel"}), 200)
+        assert result["status"] == "ready" and len(model.inputs) == 2
+
+
+def test_provider_failure_keeps_unavailable_message():
+    from backend.gigachat import ProviderUnavailable
+
+    class Unavailable(Model):
+        async def complete(self, system, data):
+            raise ProviderUnavailable()
+
+    with TestClient(create_app(model=Unavailable(), catalog=demo)) as client:
+        reply = check(client.post(CHAT, json={"message": "SQL"}), 503)
+        assert reply["error"]["message"] == "Сервис временно недоступен. Попробуйте ещё раз."

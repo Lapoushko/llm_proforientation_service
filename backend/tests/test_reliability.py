@@ -1,4 +1,8 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+
 from fastapi.testclient import TestClient
+from starlette.concurrency import run_in_threadpool
 
 from backend import main, demo
 from backend.smoke_test import Model
@@ -6,6 +10,34 @@ from backend.smoke_test import Model
 CHAT = "/api/v1/chat"
 
 
+def test_chat_overload_rejects_excess_and_recovers(monkeypatch):
+    monkeypatch.setenv("CAREER_MAX_TURNS", "1")
+    monkeypatch.setenv("CAREER_MAX_PENDING_CHAT", "0")
+    started, release = Event(), Event()
+
+    class SlowModel(Model):
+        async def complete(self, system, data):
+            started.set()
+            await run_in_threadpool(release.wait, 5)
+            return await super().complete(system, data)
+
+    model = SlowModel()
+    with TestClient(main.create_app(model=model, catalog=demo)) as client, ThreadPoolExecutor() as pool:
+        body = {"message": "Люблю SQL"}
+        first = pool.submit(client.post, CHAT, json=body)
+        try:
+            assert started.wait(3)
+            blocked = client.post(CHAT, json=body)
+            assert blocked.status_code == 503
+            assert blocked.headers["Retry-After"] == "5"
+            assert blocked.json()["error"]["code"] == "provider_unavailable"
+            assert not model.inputs
+            assert client.get("/health/live").status_code == 200
+        finally:
+            release.set()
+        assert first.result(timeout=5).status_code == 200
+        assert client.post(CHAT, json=body).status_code == 200
+        assert len(model.inputs) == 2
 def test_storage_failure(tmp_path, monkeypatch):
     for path in (tmp_path, tmp_path / "readonly.db"):
         monkeypatch.setenv("CAREER_ANALYTICS_DB", str(path))
@@ -122,10 +154,10 @@ def test_retry_on_shutdown():
 
 
 def test_concurrent_dialogs(tmp_path, monkeypatch):
-    from concurrent.futures import ThreadPoolExecutor
     from time import perf_counter
     monkeypatch.setenv("CAREER_ANALYTICS_DB", str(tmp_path / "load.db"))
     monkeypatch.setenv("CAREER_MAX_TURNS", "1")
+    monkeypatch.setenv("CAREER_MAX_PENDING_CHAT", "11")
     with TestClient(main.create_app(model=Model(), catalog=demo)) as c:
         def chat(index):
             start = perf_counter()

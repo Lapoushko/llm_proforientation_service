@@ -85,7 +85,7 @@ export function AnalyticsChoice({enabled,change}:{enabled:boolean;change:(on:boo
     <label>
       <input type="checkbox" checked={enabled} aria-describedby={descriptionId}
         onChange={e => change(e.target.checked)}/>
-      Разрешить аналитику (18+)
+      Разрешить аналитику
     </label>
     <InfoTip descriptionId={descriptionId} label="Какие данные собираются">Передаём только названия действий, включая оценки, клики и использование диктовки. Без текста и звука. Можно отказаться в любой момент без потери функций.</InfoTip>
   </div>

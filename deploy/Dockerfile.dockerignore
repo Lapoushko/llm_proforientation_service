@@ -9,3 +9,5 @@
 !frontend/pulse-icon.svg
 !frontend/admin/student.pdf
 !frontend/tsconfig.json
+!frontend/public/guide/*.png
+!frontend/public/guide/*.gif
