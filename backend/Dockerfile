@@ -6,7 +6,7 @@ COPY catalog_rag/requirements.txt catalog_rag/
 RUN python -m pip install --no-cache-dir -r backend/requirements.txt -r catalog_rag/requirements.txt
 COPY backend/*.py backend/
 COPY frontend/admin/ frontend/admin/
-COPY catalog_rag/*.py catalog_rag/
+COPY catalog_rag/*.py catalog_rag/openedu.json catalog_rag/
 
 COPY API-CONTRACT.json ./
 FROM base AS checks

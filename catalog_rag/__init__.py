@@ -72,8 +72,35 @@ def _current() -> Catalog:
 
 
 def search_catalog(query: str, types: list[str], limit: int) -> list[dict]:
-    return _current().search_catalog(query, types, limit)
+    return snapshot().search_catalog(query, types, limit)
 
 
 def get_catalog_item(id: str) -> dict | None:
     return _current().get_catalog_item(id)
+
+
+def learning_routes(catalog, roles, profile, query):
+    from .learning import routes
+    return routes(catalog, roles, profile, query)
+
+
+def knowledge_service(adapters=None):
+    """Use one pinned catalog across knowledge lookups."""
+    from .knowledge import Knowledge
+    if adapters is None:
+        from .programs import LocalPrograms
+        from .education import Resources
+        adapters = (Resources("stepik"), Resources("openedu"), Resources("leti"), LocalPrograms(), LocalPrograms("universities"))
+    return Knowledge(snapshot(), adapters)
+
+
+def public_directory(role_id):
+    from .external import directory
+    role = snapshot().items.get(role_id)
+    return directory(role) if role and role.type == "role" else None
+
+
+def public_programs(role_id, university, query, offset):
+    from .universities import browse
+    role = snapshot().items.get(role_id)
+    return browse(role, university, query, offset) if role and role.type == "role" else None

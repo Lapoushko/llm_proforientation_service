@@ -146,7 +146,7 @@ main[data-panel=full] :is(#pane-1,#pane-2){max-width:760px;margin:auto}
 }
 .hh-resources h3 { font-size: 1.2em; margin: 0 0 5px; line-height: 1.25; }
 .hh-resources p { color: #435675; margin-bottom: 8px; }
-.panel .hh-link {
+.hh-link {
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) 18px;
   align-items: center;
@@ -157,7 +157,7 @@ main[data-panel=full] :is(#pane-1,#pane-2){max-width:760px;margin:auto}
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.hh-link svg { width: 100%; stroke: currentColor; }
+.hh-link svg { width: 100%; max-width:22px; height:22px; stroke: currentColor; fill:none; stroke-width:1.8; }
 .hh-link:hover span, .hh-link:focus-visible span { text-decoration: underline; }
 .panel article .hh-link {
   padding: 12px;
@@ -167,5 +167,5 @@ main[data-panel=full] :is(#pane-1,#pane-2){max-width:760px;margin:auto}
 }
 @container (max-width: 400px) {
   .hh-resources { padding: 12px; }
-  .panel .hh-link { gap: 8px; }
+  .hh-link { gap: 8px; }
 }

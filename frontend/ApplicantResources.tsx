@@ -1,3 +1,4 @@
+import {hhKeywords, hhSearch} from './hh'
 import type {ReactNode} from 'react'
 
 const icons = {
@@ -20,13 +21,10 @@ function ResourceLink({icon, url, children}: {
 
 export function ApplicantResources() {
   return <section className="hh-resources" aria-label="Дополнительные ресурсы">
-    <h3>Дополнительные ресурсы</h3>
+    <h3>Профориентация и поступление</h3>
     <p>Для абитуриентов · hh.ru</p>
     <ResourceLink icon="course" url="https://career.hh.ru/collection/edprogram/kursy-po-proforientacii">
       Курсы по профориентации
-    </ResourceLink>
-    <ResourceLink icon="work" url="https://hh.ru/stazhirovki">
-      Стажировки и практика
     </ResourceLink>
     <ResourceLink icon="book" url="https://career.hh.ru/article/kakie-byvayut-vidy-obrazovaniya-v-rossii-i-v-mire">
       Образование и поступление
@@ -35,9 +33,8 @@ export function ApplicantResources() {
 }
 
 export function InternshipLink({title}: {title: string}) {
-  const subject = title.trim().replace(/^стаж[её]р[\s:–—-]+/i, '').trim()
-  const query = new URLSearchParams({text: subject, label: 'internship'})
-  return <ResourceLink icon="work" url={'https://hh.ru/search/vacancy?' + query}>
-    Стажировки по {subject} на hh.ru
+  const subject = hhKeywords(title)
+  return <ResourceLink icon="work" url={hhSearch(title, true)}>
+    {subject ? 'Стажировки по ' + subject + ' на hh.ru' : 'Стажировки на hh.ru'}
   </ResourceLink>
 }

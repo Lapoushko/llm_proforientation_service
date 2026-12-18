@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from typing import Protocol
 
 from .records import Item
+from .skills import SkillGraph
 
 _STOP = set("""
 я мне мы вы на и или о об от к в из по с у что как для это но есть не хочу
@@ -71,6 +72,7 @@ class Catalog:
         if len(self.items) != len(items):
             raise ValueError("Повторный ID карточки")
         self.reranker = reranker
+        self.graph = SkillGraph(items)
         self.postings = defaultdict(dict)
         for key, item in self.items.items():
             # Специфичный навык в названии весит больше упоминания в описании.
@@ -80,6 +82,9 @@ class Catalog:
                     self.postings[word][key] = weight
 
     def get_catalog_item(self, id: str) -> dict | None:
+        if id.startswith(("stepik-", "openedu-")):
+            from .learning import course_card
+            return course_card(id)
         item = self.items.get(id)
         return item.card() if item else None
 
@@ -96,6 +101,7 @@ class Catalog:
                 if self.items[key].type in types:
                     scores[key] += rarity * weight
 
+        self.graph.boost(query, scores, self.items, types)
         if not scores:
             return []
         # Убираем слабые упоминания из длинных описаний, даже если limit велик.

@@ -1,0 +1,197 @@
+.orbitPlan{container-type:inline-size;--a:#0052cf;--b:#06f;--ink:#15171c;--mute:#526380;--soft:#f4f7fc;--line:#dce6f5;--sky:#eaf2ff;--ok:#087559;--r:18px;background:#fff;color:var(--ink);font-size:15px;line-height:1.45;padding:12px 0;color-scheme:light}
+.orbitPlan *{box-sizing:border-box}
+.orbitPlan :is(h2,h3,h4,p){margin:0;font-family:inherit;color:inherit}
+.orbitPlan h2{font-size:29px;letter-spacing:-1.2px;line-height:1.15}
+.orbitPlan h2 span{color:var(--mute);font:16px Arial}
+.orbitPlan svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.orbitPlan button{font:inherit;line-height:1.35;background:none;color:var(--a);font-weight:bold;border:0;padding:0;cursor:pointer;transition:background .18s,transform .18s,box-shadow .18s}
+.orbitPlan button:focus-visible{outline:3px solid #8553fb;outline-offset:3px}
+.orbitPlan .bar{margin:0 0 14px;flex-wrap:wrap;gap:6px;min-height:36px}
+.orbitPlan h3{font-size:22px;letter-spacing:-.7px;line-height:1.22}
+.orbitPlan .count{font-size:14px;color:var(--a);font-weight:bold}
+.orbitPlan .track{height:5px;border-radius:8px;background:#e8effa;overflow:hidden}
+.orbitPlan .track i{display:block;height:100%;background:var(--b);border-radius:8px}
+.orbitPlan .home{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:5%;padding:14px 0}
+.orbitPlan .space{width:min(100%,464px);aspect-ratio:1;min-height:338px;margin:auto;position:relative}
+.orbitPlan .planRing,.orbitPlan .core,.orbitPlan .planet{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+
+.orbitPlan .planRing:after,.orbitPlan .planRing:before{content:'';position:absolute;border:2px solid #eaf1ff;inset:10%;border-radius:50%}
+.orbitPlan .planRing:after{inset:21%}
+.orbitPlan .planRing i{position:absolute;border-radius:50%;background:#b2d1ff;width:9px;height:9px;left:5%;top:25%}
+.orbitPlan .planRing i+i{left:74%;top:91%;background:#c5b9ff}
+.orbitPlan .planRing i:last-child{left:70%;top:3%;background:#d4e6ff}
+.orbitPlan .core{text-align:center;font-size:21px;font-weight:bold;letter-spacing:-.7px;border-radius:var(--r);padding:18px 22px;background:white;box-shadow:0 6px 28px #15274a18;white-space:nowrap}
+.orbitPlan small{display:block;font:14px/1.45 Arial;color:var(--mute);letter-spacing:0}
+.orbitPlan .planet{display:grid;justify-items:center;gap:6px;font-size:16px;left:26%;top:19%}
+
+
+.orbitPlan .planet span{background:white;border-radius:8px;padding:2px 5px}
+.orbitPlan .disk{width:var(--size,76px);height:var(--size,76px);border-radius:50%;border:3px solid transparent;background:linear-gradient(white,white) padding-box,linear-gradient(130deg,#06f,#993bff) border-box;color:var(--b);box-shadow:0 5px 18px #0052cf19}
+.orbitPlan .disk svg{width:26px;height:26px}
+.orbitPlan .planet:first-of-type .disk,.orbitPlan .planet:hover .disk{background:var(--b);color:white;box-shadow:0 0 0 6px #eaf2ff}
+.orbitPlan .planet:hover .disk{transform:translateY(-3px)}
+.orbitPlan .exercise{background:var(--soft);border-radius:var(--r);padding:22px}
+.orbitPlan h4{font-size:18px;line-height:1.3;letter-spacing:-.4px}
+.orbitPlan .heading{margin:14px 0 18px}
+.orbitPlan .heading small{margin-top:6px;font-size:15px}
+.orbitPlan .action{display:flex;align-items:center;gap:18px;justify-content:space-between}
+.orbitPlan .action div{flex:1}
+.orbitPlan p{font-size:15px;color:#354764;margin-top:6px}
+.orbitPlan .primary{background:var(--a);color:white;border-radius:12px;min-height:44px;padding:11px 17px}
+.orbitPlan .primary:hover{background:#003fa9}
+.orbitPlan .done{color:var(--ok);font-weight:bold}
+.orbitPlan .planFlow{display:flex;gap:12px;align-items:center;color:#96b8ee;margin:24px 0;font-size:22px}
+.orbitPlan .planFlow button{flex:1;border:1px solid var(--line);border-radius:var(--r);padding:15px 6px;font-size:15px;display:grid;gap:5px;justify-items:center}
+.orbitPlan .split{display:grid;grid-template-columns:1.1fr 1fr;gap:24px;align-items:center}
+.orbitPlan table{border-collapse:collapse;color:#344767;font-size:14px;text-align:right;width:100%;font-variant-numeric:tabular-nums}
+.orbitPlan th{font-weight:bold;color:var(--mute);font-size:13px}
+.orbitPlan .split .primary{margin-top:16px}
+@container(min-width:681px) and (max-width:890px){
+
+
+}
+@container(max-width:680px){
+.orbitPlan .home,.orbitPlan .split{grid-template-columns:1fr;gap:10px}
+
+
+
+.orbitPlan .planet{font-size:13px}
+.orbitPlan .core{font-size:17px;padding:14px}
+.orbitPlan .core small{font-size:12px}
+.orbitPlan .exercise{padding:16px}
+.orbitPlan .action{align-items:stretch;flex-direction:column}
+.orbitPlan .planFlow{gap:4px;font-size:14px}
+.orbitPlan .planFlow button{font-size:13px;padding:12px 2px}
+.orbitPlan h2{font-size:23px}
+.orbitPlan .bar{margin-top:12px}
+}
+@container(max-width:340px){
+
+
+
+
+}
+.orbitPlan .home{grid-template-columns: .9fr 1.1fr;min-height:350px}
+@container(max-width:680px){
+.orbitPlan .home{grid-template-columns:1fr}
+}
+.orbitPlan .fork{display:grid;grid-template-columns:10% 10% minmax(0,1fr);align-items:center;margin:18px 0 22px}
+.orbitPlan .origin{text-align:center;background:#edf4ff;color:#174591;padding:15px 0;border-radius:18px;font-weight:bold;font-size:14px}
+.orbitPlan .routeRows{display:grid;grid-auto-rows:1fr;min-width:0}
+.orbitPlan .routesFan{width:100%;height:100%;min-height:0;align-self:stretch;overflow:visible;contain:size}
+.orbitPlan .routesFan path{vector-effect:non-scaling-stroke;stroke-width:2.2;opacity:.32;transition:opacity .22s,stroke-width .22s}
+.orbitPlan .routesFan path[data-active=true]{opacity:.88;stroke-width:3}
+.orbitPlan .lane{display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--steps),minmax(0,1fr)) minmax(0,1.3fr);gap:clamp(5px,1cqw,14px);position:relative;padding:10px 0}
+.orbitPlan .lane:before{content:'';position:absolute;left:2%;right:4%;height:2px;top:50%;background:var(--h);opacity:.32;transition:opacity .22s}
+.orbitPlan .lane[data-active=true]:before{opacity:.85}
+.orbitPlan .tile{position:relative;background:white;border:1px solid color-mix(in srgb,var(--h) 24%,white);color:var(--ink);border-radius:16px;min-height:68px;font-size:14px;padding:6px 3px;overflow-wrap:anywhere}
+.orbitPlan .tile small{color:var(--h);font-size:12px;font-weight:bold;margin-bottom:3px}
+.orbitPlan .aim{background:color-mix(in srgb,var(--h) 7%,white)}
+.orbitPlan .tile:hover,.orbitPlan .tile[aria-pressed=true]{box-shadow:0 0 0 2px var(--h)}
+.orbitPlan .aim[aria-pressed=true],.orbitPlan .aim[aria-pressed=true] small{background:var(--h);color:white}
+@container(max-width:950px){
+.orbitPlan .fork{display:block}
+.orbitPlan .origin,.orbitPlan .routesFan{display:none}
+.orbitPlan .routeRows{display:block}
+.orbitPlan .lane{background:color-mix(in srgb,var(--h) 4%,white);margin-bottom:12px;border-radius:20px}
+.orbitPlan .lane[data-active=true]{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--h) 35%,white)}
+.orbitPlan .lane{grid-template-columns:repeat(var(--steps),minmax(0,1fr));padding:10px;gap:7px}
+.orbitPlan .lane:before{top:90px}
+.orbitPlan .branchToggle{grid-column:1/-1;min-height:44px}
+.orbitPlan .branchToggle small{display:inline;margin-left:8px}
+.orbitPlan .tile{font-size:12px}
+.orbitPlan .aim{grid-column:1/-1;min-height:44px;font-size:14px}
+.orbitPlan .aim small{display:inline;margin-right:10px}
+}
+
+.orbitPlan .disk{display:grid;place-items:center}
+.orbitPlan .bar,.orbitPlan .action{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+
+.orbitPlan .home,.orbitPlan .lane,.orbitPlan .fork{overflow-wrap:anywhere}
+
+.orbitPlan table{width:100%;text-align:left}
+.orbitPlan td,.orbitPlan th{padding:9px;border-bottom:1px solid var(--line)}
+.orbitPlan .planFlow button{overflow-wrap:anywhere;min-width:0}
+@container(max-width:360px){.orbitPlan .planFlow{flex-direction:column}.orbitPlan .planFlow button{width:100%}}
+.panel .openPlan{display:flex;align-items:center;justify-content:center;gap:14px;width:100%;margin:12px 0 0;padding:10px 8px;background:#eaf2ff;border:1px solid #bad3ff;border-radius:15px;color:#0052cf}
+.panel .openPlan:hover{background:#dceaff}
+.openPlan span{font-size:22px}
+body:has(.planPage:not([hidden])) #root,.planPage[hidden]{display:none}
+.planPage{box-sizing:border-box;max-width:1100px;margin:auto;padding:20px clamp(14px,4vw,46px) 50px}
+.planPage h1{font-size:clamp(26px,3vw,36px);margin:10px 0;letter-spacing:-.04em}
+
+.planPage .planet{white-space:nowrap;overflow-wrap:normal}
+
+
+.panel .openPlan svg{width:18px;height:18px;flex:none}
+.panel .openPlan:after{content:"→"}
+.planPage .planMaterials{margin:22px 0;padding:18px;border-radius:18px;background:#f4f7fc;overflow-wrap:anywhere}
+.planMaterials h4{margin:0 0 10px;font-size:18px}
+.planMaterials>div{padding:12px 0;border-top:1px solid #dce6f5}
+.planMaterials label{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}
+.planMaterials input{width:18px;height:18px;flex:none}
+.planMaterials p{margin:6px 0;color:#425876}
+.planPage .planMaterials button{padding:8px 0}
+.planPage .home h3{font-size:clamp(22px,3vw,30px)}
+.planPage .home p{margin:10px 0}
+.planPage .bar small{overflow-wrap:anywhere}
+.planPage .planFlow button:disabled{opacity:1;color:#53617a}
+.planPage .planFlow button:enabled{background:#eaf2ff;border-color:#aacafa}
+.planPage .home{min-height:0}
+
+.orbitPlan .planRing{width:83%;aspect-ratio:1;border:2px solid #dce8ff;border-radius:50%}
+.orbitPlan .space{container-type:inline-size}
+.orbitPlan .planet{--size:clamp(54px,16cqw,76px);white-space:normal;overflow-wrap:normal}
+.orbitPlan .planet:nth-of-type(2){left:82%;top:29%}
+.orbitPlan .planet:nth-of-type(3){left:37%;top:86%;width:46%}
+.orbitPlan .planet span{line-height:1.18}
+@container(max-width:420px){
+ .orbitPlan .planet{font-size:13px}
+ .orbitPlan .planet:nth-of-type(2){left:79%;top:25%}
+ .orbitPlan .core{font-size:17px;padding:14px}
+}
+@container(max-width:330px){
+ .orbitPlan .planet:nth-of-type(2){left:77%}
+ .orbitPlan .planet:nth-of-type(3){left:39%;top:83%}
+}
+.orbitPlan .branchToggle{color:var(--h);background:color-mix(in srgb,var(--h) 6%,white)}
+.orbitPlan .tile:not(.aim)[aria-pressed=true]{background:color-mix(in srgb,var(--h) 10%,white);color:var(--h);box-shadow:inset 0 0 0 1px var(--h)}
+.orbitPlan .lane[data-active=true] .branchToggle{box-shadow:inset 0 0 0 1px var(--h)}
+@media(prefers-reduced-motion:reduce){.orbitPlan .routesFan path,.orbitPlan .lane:before{transition:none}}
+.planPage .home>div:first-child{background:#f4f7fc;padding:clamp(18px,3vw,32px);border-radius:24px;min-width:0}
+.planPage .home .count{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:24px}
+.planPage progress{display:block;width:100%;height:7px;border:0;border-radius:10px;overflow:hidden;accent-color:#0054cf;margin-bottom:14px}
+.planPage progress::-webkit-progress-bar{background:#dfe9fc}
+.planPage progress::-webkit-progress-value{background:#0054cf}
+.planPage .home{grid-template-columns:1fr 1.05fr;gap:4%}
+.planPage .home h3{font-size:clamp(22px,2.4vw,28px);line-height:1.2}
+.planPage h1{margin:6px 0 0}
+.planPage .backPlan:focus:not(:focus-visible){outline:none}
+@container(max-width:720px){.planPage .home{grid-template-columns:1fr;gap:10px}}
+@container(min-width:421px){.planPage .core{font-size:22px;padding:20px 24px}.planPage .planet{font-size:15px}}
+@container(max-width:365px){
+  .orbitPlan .lane{grid-template-columns:1fr;gap:9px}
+  .orbitPlan .lane:before{top:22px;bottom:22px;left:50%;width:2px;height:auto}
+  .orbitPlan .tile:not(.branchToggle,.aim){display:flex;align-items:center;gap:12px;text-align:left;padding:10px 14px;min-height:44px;font-size:14px}
+  .orbitPlan .tile:not(.branchToggle,.aim) small{flex:none;margin:0}
+}
+.orbitPlan [data-order]{cursor:grab;user-select:none;position:relative;padding-top:15px}
+.orbitPlan .grip{position:absolute;inset:0 0 auto;height:22px;touch-action:none;display:grid;justify-items:center}
+.orbitPlan .grip:before{content:'';margin-top:5px;width:21px;height:5px;background:radial-gradient(circle,currentColor 1.4px,transparent 1.6px) center/7px 5px;color:var(--h);opacity:.55}
+.orbitPlan .moving{opacity:.46}
+.orbitPlan .landing{outline:2px dashed var(--h);outline-offset:3px;border-radius:14px;background:#eaf3ff}
+.planDragGhost{position:fixed;pointer-events:none;z-index:9999;background:#0052cf;color:white;font:600 14px/1.4 Arial;padding:12px 18px;max-width:70vw;border-radius:16px;box-shadow:0 8px 24px #14377730}
+.orderStatus{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@container(max-width:365px){.orbitPlan .tile[data-order]:not(.branchToggle){padding-top:17px}}
+
+.planPage .topicLinks{display:grid;gap:8px;margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr))}
+.planPage .topicLinks>div{display:flex;flex-direction:column;align-items:flex-start;gap:7px;overflow-wrap:anywhere;border-radius:14px;padding:14px;background:#fff;border:1px solid #dfebff;font-size:15px}
+.planPage .topicLinks small{color:#465c80;font-size:13px}
+.planPage .topicLinks :is(a,button){margin-top:auto;font-size:14px;font-weight:600;padding:6px 0;color:#0054c9}
+.planPage .exercise>div{width:100%;min-width:0}
+
+@container(max-width:600px){
+ .orbitPlan .lane{grid-template-columns:1fr;gap:9px}
+ .orbitPlan .lane:before{top:22px;bottom:22px;left:50%;width:2px;height:auto}
+ .orbitPlan .tile:not(.aim,.branchToggle){display:flex;align-items:center;gap:16px;text-align:left;padding:14px;min-height:48px;font-size:14px}
+}

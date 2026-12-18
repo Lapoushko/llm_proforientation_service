@@ -147,7 +147,7 @@ def search_text(profile, recent, message):
     return " ".join(reversed(unique.values()))[-8000:]
 
 
-def compact(data, candidates, redact, *, role_materials=None):
+def compact(data, candidates, redact, *, role_materials=None, routes=None):
     """Limit serialized decision data. Preserve the current request and valid JSON."""
     cap = max(6000, int(os.getenv("CAREER_CONTEXT_CHARS", "12000")))
     turns = max(2, min(3, int(os.getenv("CAREER_CONTEXT_TURNS", "2"))))
@@ -181,6 +181,13 @@ def compact(data, candidates, redact, *, role_materials=None):
             seen.add(fingerprint)
             data[group].append(dict(id=row.id, type=row.type, title=redact(row.title[:160]),
                                     description=redact(row.description[:260])))
+            if group == "roles" and routes and routes.get(row.id):
+                data[group][-1]["learning"] = [
+                    {"skill": b["skill"], "leti": redact(b.get("discipline", "")[:75]),
+                     "openedu": next((redact(m["title"][:90]) for m in b["materials"]
+                                      if m.get("source") == "OpenEdu"), ""),
+                     "stepik": redact(b.get("course", {}).get("title", "")[:75])}
+                    for b in routes[row.id][:4]]
             if group == "materials" and role_materials is not None:
                 data[group][-1]["role_ids"] = [role["id"] for role in data["roles"]
                                               if row.id in role_materials.get(role["id"], ())]
@@ -190,6 +197,10 @@ def compact(data, candidates, redact, *, role_materials=None):
     def fits():
         return len(json.dumps(data, ensure_ascii=False)) <= cap
 
+    if not fits():
+        for role in data["roles"]:
+            if "learning" in role:
+                role["learning"] = [{"skill": b["skill"]} for b in role["learning"][:2]]
     if not fits():
         for item in data["materials"] + data["roles"]:
             item["description"] = item["description"][:80]
@@ -204,4 +215,9 @@ def compact(data, candidates, redact, *, role_materials=None):
                 data[group].pop()
     if not fits():
         return None
+    if role_materials:
+        visible = {r["id"] for r in data["roles"]}
+        for material in data["materials"]:
+            material["role_ids"] = [r for r in material["role_ids"] if r in visible]
+        data["materials"] = [m for m in data["materials"] if m["role_ids"]]
     return [item["id"] for item in data["roles"] + data["materials"]]

@@ -1,0 +1,14 @@
+.planPage .university,.planPage .planMaterials{border:1px solid #dce6fb;border-radius:22px;padding:clamp(14px,3vw,26px);background:white;margin:18px 0;color:#132745}
+.planPage .uniGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.planPage .uniGrid article,.planPage .uniGrid>a,.planPage .uniProfile{background:#f4f7fd;border:1px solid transparent;border-radius:16px;padding:18px;overflow-wrap:anywhere}
+.planPage .uniGrid article{display:flex;flex-direction:column;gap:10px;min-width:0}
+.planPage .uniGrid article:hover,.planPage .uniProfile[open]{border-color:#bbd3fc}
+.planPage .uniGrid strong{font-size:17px;line-height:1.35}
+.planPage .uniGrid p{margin:0;line-height:1.5}
+.planPage .jobTags,.planPage .jobLink{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.planPage .jobTags span{background:white;color:#1956a7;padding:5px 10px;border-radius:12px;font-size:13px}
+.planPage .jobLink{margin-top:auto;justify-content:space-between;padding-top:12px;border-top:1px solid #dce6fb;font-size:14px}
+.planPage .jobLink a{color:#0052cb;font-weight:600}
+.planPage .jobSources{justify-content:flex-start}
+.planPage .uniFilters label{min-height:40px;cursor:pointer}
+.planPage .planMaterials h4{font-size:21px;margin:0 0 14px}

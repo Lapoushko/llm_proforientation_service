@@ -108,12 +108,12 @@ try:
         brand = page.locator(".brand")
         original_logo = brand.screenshot()
         title_size = text_size(".career-title")
-        guide_size = text_size(".student-guide")
+        hint_size = text_size(".hint")
         large_text = page.get_by_text("Крупный текст", exact=True)
         large_text.click()
         assert brand.screenshot() == original_logo
         assert text_size(".career-title") >= title_size
-        assert text_size(".student-guide") > guide_size
+        assert text_size(".hint") > hint_size
         large_text.click()
         page.set_viewport_size({"width":1280,"height":850})
         tracks = page.locator(".track")
@@ -392,6 +392,35 @@ try:
                 for i in range(2)])
             route.fulfill(json=dict(id="example", tree=tree, path=body.get("path", []), rating=body.get("rating")))
         page.route("**/role-day", scene)
+        assert page.locator(".map-tabs button").count()==2
+        page.locator(".openPlan").first.click()
+        plan = page.locator(".orbitPlan")
+        assert plan.locator(".planet").count() == 3
+        plan.locator(".planet").first.click()
+        for goal in plan.locator(".aim").all():
+            goal.click()
+        assert plan.locator(".aim[aria-pressed=true]").count() == 4
+        assert page.locator(".planMaterials").is_visible()
+        task = plan.locator(".tile:not(.aim):not(.branchToggle)").first
+        task.click()
+        assert task.get_attribute("aria-pressed") == "true"
+        branch = plan.locator(".branchToggle").first
+        assert branch.get_attribute("aria-pressed") == "mixed"
+        branch.click()
+        assert branch.get_attribute("aria-pressed") == "true"
+        branch.click()
+        assert task.get_attribute("aria-pressed") == "false"
+        page.click(".backPlan")
+        plan.locator(".planet").nth(1).click()
+        assert plan.locator(".jobs article").count()==4
+        assert not page.locator(".jobs button[aria-pressed]").count()
+        page.click(".backPlan")
+        plan.locator(".planet").last.click()
+        assert not page.locator(".planMaterials").count()
+        assert "Дополнительные ресурсы" in plan.inner_text()
+        page.get_by_text("← К обзору плана",exact=True).click()
+        page.get_by_text("← К карте развития",exact=True).click()
+        page.click("#tab-0")
         assert page.locator(".tryRole").count() == len(example(200, "ready")["hypotheses"])
         for width in (320, 375, 768, 1024, 1440, 1280):
             page.set_viewport_size({"width":width,"height":850})
@@ -501,8 +530,11 @@ try:
                     icon.y + icon.height/2 - box.y - box.height/2) - radius) < 1
             }""")
         page.goto("http://127.0.0.1:5187/")
+        page.click(".access-toggle")
         page.click("text=Крупный текст")
         page.click("text=Без движения")
+        page.keyboard.press("Escape")
+        assert page.locator(".accessibility-controls").is_hidden()
         page.click("#minor")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.check("input[type=checkbox]")

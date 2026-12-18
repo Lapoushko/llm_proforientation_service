@@ -16,7 +16,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -272,6 +272,31 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
         if not configured and os.getenv("CAREER_REQUIRE_CHAT") == "1":
             return unavailable()
         return {"catalog": "verified" if probes else "configured", "chat_configured": configured}
+
+    @app.get("/api/v1/programs/{role_id}")
+    def programs(role_id: str, university: str = Query("", max_length=20),
+                 q: str = Query("", max_length=100), offset: int = Query(0, ge=0)):
+        lookup = getattr(catalog, "public_programs", None)
+        if not lookup:
+            return unavailable()
+        try:
+            result = lookup(role_id, university, q, offset)
+        except Exception:
+            event("programs.unavailable", logging.WARNING)
+            return unavailable()
+        return result if result is not None else error(404, "catalog_item_not_found", "Нет такой роли.")
+
+    @app.get("/api/v1/directory/{role_id}")
+    def directory(role_id: str):
+        lookup = getattr(catalog, "public_directory", None)
+        if not lookup:
+            return unavailable()
+        try:
+            result = lookup(role_id)
+        except Exception:
+            event("directory.unavailable", logging.WARNING)
+            return unavailable()
+        return result if result is not None else error(404, "catalog_item_not_found", "Нет такой роли.")
 
     @app.get("/api/v1/catalog/{item_id}", response_model=CatalogRecord)
     def catalog_item(item_id: str):

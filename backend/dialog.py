@@ -1,4 +1,5 @@
 import logging
+import os
 import re
 from dataclasses import dataclass
 from itertools import product
@@ -13,6 +14,7 @@ from . import budget
 from .metrics import count
 from .quick_replies import OPENING, STARTERS, choose
 from .context import compact, conflicts_with_preferences, search_text
+from .learning import attach_learning, graph_plan, filter_routes
 from .search_cache import normalized
 from .catalog import CatalogRecord, STEP_TYPES
 from .gigachat import ProviderTimeout
@@ -353,6 +355,8 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
     after_miss = bool(history and history[-1].get("status") == "insufficient_catalog")
     query = message if refining or after_miss else search_text(profile, reversed(recent), message)
     types = refinement.filters(message)
+    build_routes = getattr(catalog, "learning_routes", None)
+    routes = {}
     try:
         if hasattr(catalog, "snapshot"):
             catalog = await run_in_threadpool(catalog.snapshot)
@@ -396,8 +400,15 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
         }
         role_materials = {}
         if not focus and not explore:
+            if build_routes and roles:
+                visible = [row for row in roles if row["id"] in candidates][:4]
+                try:
+                    raw_routes = await run_in_threadpool(build_routes, catalog, visible, profile, query)
+                    routes = filter_routes(raw_routes, types, excluded, candidates, SPECIALIZED_MATERIALS)
+                except Exception:
+                    event("learning.unavailable", logging.WARNING)
             candidates, role_materials = await run_in_threadpool(
-                retrieve_role_materials, candidates, search, types, excluded)
+                retrieve_role_materials, candidates, search, types, excluded, routes)
     except Exception:
         count("rag.errors")
         event("catalog.failure", logging.WARNING, failure="search")
@@ -418,7 +429,7 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
     }
     if model_input["profile"]:
         model_input["profile"]["missing_fields"] = profile.get("missing_fields", [])
-    selected = compact(model_input, candidates, redact, role_materials=role_materials)
+    selected = compact(model_input, candidates, redact, role_materials=role_materials, routes=routes)
     if selected is None:
         return "clarify", "Сократите сообщение, пожалуйста. Какую задачу вы хотите решать?", []
     # Local recovery uses the original retrieval order, limited to visible IDs.
@@ -429,6 +440,10 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
             for item in model_input[field]:
                 item["description"] = item["description"][:48 if mode == "economy" else 100]
     prompt = EXPLORE if explore else DECIDE
+    if routes:
+        prompt += ("\nlearning — темы для развития по графу. Учитывай их при выборе шагов. "
+                   "ЛЭТИ — учебная дисциплина. Условия записи и оплаты OpenEdu проверяются на сайте. "
+                   "Используй только ID из materials. Не выдавай платный курс за бесплатный.")
     if focus:
         prompt += ("\nНа этом ходу верни только clarify без гипотез. Адаптируй вопрос к последнему "
                    "ответу студента, избегай повторов. Пример вопроса: " + focus)
@@ -440,16 +455,19 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
             return focus
         return next_question(history, message)
 
-    def offline():
+    def offline(preview=False):
         if focus:
             return "clarify", next_question(history, message), []
-        plan = matched_plan(message, candidates, role_materials)
+        plan = graph_plan(routes, candidates, query, role_materials) if preview else None
+        plan = plan or matched_plan(message, candidates, role_materials)
         if plan:
             rows, _ = resolve_hypotheses(plan, candidates, catalog, excluded, role_materials)
             if len(rows) >= 2:
-                return "ready", plan.message, rows
+                return "ready", plan.message, attach_learning(rows, routes)
         return "clarify", next_question(history, message), []
 
+    if os.getenv("CAREER_LOCAL_GUIDE") == "1" and build_routes:
+        return offline(preview=True)
     if mode == "local":
         turn = budget.current.get()
         await run_in_threadpool(turn.ledger.local_limit, turn.sid)
@@ -534,7 +552,7 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
         intro += " Часть шагов не удалось подтвердить по доступному каталогу."
     if "?" not in intro:
         intro += " Какой из этих вариантов хочется разобрать подробнее?"
-    return "ready", intro, hypotheses
+    return "ready", intro, attach_learning(hypotheses, routes)
 
 
 def map_review(model_input, hypotheses, candidates, intro):
@@ -597,7 +615,7 @@ def related_material(card, role_text, terms):
                for topic in SPECIALIZED_MATERIALS)
 
 
-def retrieve_role_materials(candidates, search, types, excluded):
+def retrieve_role_materials(candidates, search, types, excluded, routes=None):
     roles = [card for card in candidates.values() if card.type == "role"][:4]
     general = [card for card in candidates.values() if card.type != "role"]
     shortlists = {}
@@ -608,7 +626,15 @@ def retrieve_role_materials(candidates, search, types, excluded):
         eligible = {card.id: card for card in [*general, *found]
                     if card.type in types and related_material(card, query, terms)
                     and not conflicts_with_preferences(card.title, excluded)}
-        shortlists[role.id] = list(eligible.values())[:3]
+        # Keep graph matches scoped to the originating role, never the general pool.
+        linked = {}
+        for branch in (routes or {}).get(role.id, ()):
+            for raw in ([branch["course"]] if "course" in branch else []) + branch["materials"]:
+                card = CatalogRecord.model_validate(raw)
+                linked[card.id] = card
+        # Reserve space for both retrieval methods before filling the remaining slot.
+        ranked = [*list(linked.values())[:1], *eligible.values(), *linked.values()]
+        shortlists[role.id] = list({card.id: card for card in ranked}.values())[:3]
 
     # Give each role a slot before adding more materials for any one role.
     selected = {role.id: role for role in roles}
