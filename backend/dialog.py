@@ -294,6 +294,26 @@ DEFER_MAP = re.compile(
     r"без рекомендаций|не спеши)\b", re.I)
 
 
+TRADER = re.compile(r"\b(?:трейдер(?:ом|а|у)?|трейдинг(?:ом|а)?|trader|trading)\b", re.I)
+
+
+def trading_goal(history, message):
+    """Keep an explicit goal through short follow-ups, but respect a change of mind."""
+    for text in [message, *(t["user"] for t in reversed(history[-3:]))]:
+        if re.search(r"\b(?:передумал[аи]?|сменить направление|больше не интересует|не хочу)\b", text, re.I):
+            return False
+        if match := TRADER.search(text):
+            prefix = text[:match.start()].strip()
+            if re.search(r"\b(?:не|кроме|исключи|вместо)\b[^,.!?]{0,32}$", prefix, re.I):
+                return False
+            return not prefix or bool(re.search(
+                r"\b(?:хочу|стать|интересу\w*|интересен|нравится|цель|план\w*|карт\w*|junior)\b.{0,60}$",
+                prefix, re.I))
+        if re.search(r"\b(?:хочу (?:стать|быть|работать)|интересует теперь)\b", text, re.I):
+            return False
+    return False
+
+
 def interview_focus(history, message, profile):
     """Choose one missing detail, or allow the model to propose a map."""
     if DEFER_MAP.search(message):
@@ -332,6 +352,12 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
     if refining and refinement.repeated(message) and not test_request:
         return "insufficient_catalog", refinement.reason, []
     focus = "" if last_map or test_request else interview_focus(history, message, profile)
+    trading = not test_request and trading_goal([] if last_map else history, message)
+    if trading and focus and not DEFER_MAP.search(message):
+        if history or profile.get("experience") or profile.get("skills"):
+            focus = ""
+        else:
+            return "clarify", "Что вы уже пробовали в трейдинге, например изучали рынки или разбирали графики цен? Если опыта нет, начнём с основ.", []
     explore = bool(focus and (
         ((history and history[-1]["assistant"] == OPENING)
          or (not history and re.search(r"\b(мне нравится|увлекаюсь|не уверен[а]?|боюсь|теряюсь)\b", message, re.I)))
@@ -355,6 +381,8 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
     after_miss = bool(history and history[-1].get("status") == "insufficient_catalog")
     query = message if refining or after_miss else search_text(profile, reversed(recent), message)
     types = refinement.filters(message)
+    if trading:
+        query = "trader экономика финансы " + query
     build_routes = getattr(catalog, "learning_routes", None)
     routes = {}
     try:
@@ -381,6 +409,12 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
                 return "clarify", discussion, []
         search_start = perf_counter()
         roles = [] if explore else await run_in_threadpool(search, ["role"], 8)
+        if trading and not explore:
+            targets = await run_in_threadpool(search, ["role"], 4, "trader экономика финансы")
+            ranked = sorted(targets, key=lambda r: not TRADER.search(r["title"]))
+            preferred = [r for r in ranked if TRADER.search(r["title"]) or "экономика и финансы" in r["title"].lower()]
+            if preferred and TRADER.search(preferred[0]["title"]):
+                roles = preferred
         steps = [] if explore else await run_in_threadpool(search, types, 18)
         if not explore:
             elapsed = round((perf_counter() - search_start) * 1000)
@@ -440,6 +474,9 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
             for item in model_input[field]:
                 item["description"] = item["description"][:48 if mode == "economy" else 100]
     prompt = EXPLORE if explore else DECIDE
+    target = next((r.id for r in candidates.values() if r.type == "role" and TRADER.search(r.title)), None) if trading else None
+    if target:
+        prompt += "\nЦель студента — трейдинг. Первым укажи Junior Trader, остальные роли только для сравнения."
     if routes:
         prompt += ("\nlearning — темы для развития по графу. Учитывай их при выборе шагов. "
                    "ЛЭТИ — учебная дисциплина. Условия записи и оплаты OpenEdu проверяются на сайте. "
@@ -458,12 +495,16 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
     def offline(preview=False):
         if focus:
             return "clarify", next_question(history, message), []
-        plan = graph_plan(routes, candidates, query, role_materials) if preview else None
+        evidence = "trader экономика финансы" if target else query
+        plan = graph_plan(routes, candidates, evidence, role_materials) if preview or target else None
         plan = plan or matched_plan(message, candidates, role_materials)
         if plan:
             rows, _ = resolve_hypotheses(plan, candidates, catalog, excluded, role_materials)
+            if target and not any(r["role"]["id"] == target for r in rows):
+                return "insufficient_catalog", INSUFFICIENT, []
             if len(rows) >= 2:
-                return "ready", plan.message, attach_learning(rows, routes)
+                intro = "Первым показываю Junior Trader по вашей цели. Второе направление — для сравнения." if target else plan.message
+                return "ready", intro, attach_learning(rows, routes)
         return "clarify", next_question(history, message), []
 
     if os.getenv("CAREER_LOCAL_GUIDE") == "1" and build_routes:
@@ -518,6 +559,10 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
                 "status, message, hypotheses. Для каждой роли один или два шага с item_id, skill, why."
             )
 
+    if target and not focus and not last_map and routes and (
+        decision.status != "ready" or not decision.hypotheses or decision.hypotheses[0].role_id != target
+    ):
+        return offline()
     if model_input["stage"] == "map" and decision.status != "ready":
         return offline()
     if focus and decision.status == "ready":
@@ -541,6 +586,8 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
         resolve_hypotheses, decision, candidates, catalog, excluded, role_materials)
     if dropped:
         count("rag.unconfirmed")
+    if target and not last_map and (len(hypotheses) < 2 or hypotheses[0]["role"]["id"] != target):
+        return offline()
     if len(hypotheses) < 2:
         return "insufficient_catalog", INSUFFICIENT, []
     intro = redact(decision.message) if not dropped and not re.search(r"\w\.\w", decision.message) else ""
