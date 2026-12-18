@@ -1,6 +1,7 @@
 """Run on the local guide preview with the extended SQLite snapshot."""
 from playwright.sync_api import sync_playwright
 import os
+import re
 
 with sync_playwright() as p:
     browser = p.chromium.launch(channel=os.getenv("BROWSER_CHANNEL", "msedge"))
@@ -9,6 +10,14 @@ with sync_playwright() as p:
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(5500)
     page.goto("http://127.0.0.1:5183/")
+    assert page.evaluate("""async () => {
+        const {topicRoute}=await import('/TopicRoute.tsx')
+        const resources=['Java для начинающих','Основы ООП','  ','Коллекции в Java']
+          .map((title,i)=>({title,id:['stepik-1','openedu-2','empty','sber-1'][i]}))
+        const route=topicRoute({key:'java',skill:'Java',discipline:'Программирование',resources})
+        return route.steps.map(s=>s.title).join('|')===
+          'Программирование|Java для начинающих|Основы ООП|Коллекции в Java|Создать класс|Самопроверка'
+    }""")
     # Same URL, different IDs across the map, graph and public job directory.
     assert page.evaluate("""async () => {
         const {splitPlan}=await import('/splitPlan.ts')
@@ -32,6 +41,8 @@ with sync_playwright() as p:
     plan.locator(".planet").first.click()
     assert "Python" not in plan.locator(".routeRows").inner_text()
     assert plan.locator(".lane").count() >= 4
+    labels = plan.locator(".stepTitle").all_text_contents()
+    assert labels and not any(re.fullmatch(r"Материал \d+", label) for label in labels)
     extra=plan.locator(".planMaterials input").count()
     urls=[]
     for node in plan.locator(".tile:not(.aim,.branchToggle)").all():

@@ -98,12 +98,13 @@ export function OrbitPlan({applicant,h,active,tasks,page,show,link}:Props){
      <button {...controls(0,i)} className="tile branchToggle" aria-pressed={branchCount(i)===lengths[i]?true:branchCount(i)?'mixed':false}
        onClick={()=>toggleBranch(i)}><span className="grip" aria-hidden="true"/>{r.name}<small>{branchCount(i)} из {lengths[i]}</small></button>
      {order[i+1].map((j,pos)=><button {...controls(i+1,j)} key={j} className="tile" aria-pressed={!!flags[stepKey(i,j)]} onFocus={()=>pick([i,j])} onClick={()=>{pick([i,j]);toggle(stepKey(i,j))}}>
-      <span className="grip" aria-hidden="true"/><small>Шаг {pos+1}</small>{flags[stepKey(i,j)]?'✓ ':''}{r.steps[j].title}</button>)}
+      <span className="grip" aria-hidden="true"/><small>Шаг {pos+1}</small>
+      <span className="stepTitle" title={r.steps[j].title}>{flags[stepKey(i,j)]?'✓ ':''}{r.steps[j].title}</span></button>)}
      <button className="tile aim" aria-pressed={!!flags[key('goal',i)]} onClick={()=>{toggle(key('goal',i));pick([i,order[i+1][lengths[i]-1]])}}>
       <small>{flags[key('goal',i)]?'✓ Моя цель':'+ Выбрать цель'}</small>{r.goal}</button>
     </div>})}
    </div></div>
-   {selected&&<div className="exercise action"><div><small>{lane.name} · {selected.title}</small><p>{selected.text}</p>
+   {selected&&<div className="exercise action"><div><small>{lane.name}{!selected.topic&&' · '+selected.title}</small><p>{selected.text}</p>
       {selected.topic&&<TopicLinks topic={selected.topic} link={link}/>}
     </div>
    </div>}

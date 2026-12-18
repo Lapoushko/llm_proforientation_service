@@ -85,6 +85,8 @@
 .orbitPlan .lane:before{content:'';position:absolute;left:2%;right:4%;height:2px;top:50%;background:var(--h);opacity:.32;transition:opacity .22s}
 .orbitPlan .lane[data-active=true]:before{opacity:.85}
 .orbitPlan .tile{position:relative;background:white;border:1px solid color-mix(in srgb,var(--h) 24%,white);color:var(--ink);border-radius:16px;min-height:68px;font-size:14px;padding:6px 3px;overflow-wrap:anywhere}
+.orbitPlan .stepTitle{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;min-width:0;hyphens:auto;hyphenate-limit-chars:7 3 3}
+@container(min-width:601px){.orbitPlan .stepTitle{font-size:clamp(12px,1.3cqw,14px)}}
 .orbitPlan .tile small{color:var(--h);font-size:12px;font-weight:bold;margin-bottom:3px}
 .orbitPlan .aim{background:color-mix(in srgb,var(--h) 7%,white)}
 .orbitPlan .tile:hover,.orbitPlan .tile[aria-pressed=true]{box-shadow:0 0 0 2px var(--h)}
