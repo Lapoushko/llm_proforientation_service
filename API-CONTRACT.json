@@ -16,6 +16,362 @@
     }
   ],
   "paths": {
+    "/api/v1/programs/{role_id}": {
+      "get": {
+        "summary": "Профили вузов и учебные планы по профессии",
+        "parameters": [
+          {
+            "name": "role_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "university",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 20
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Страница программ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "universities",
+                    "items",
+                    "total"
+                  ],
+                  "properties": {
+                    "universities": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "items": {
+                      "type": "array",
+                      "maxItems": 6,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "university",
+                          "code",
+                          "specialty",
+                          "profile",
+                          "level",
+                          "form",
+                          "source",
+                          "plans",
+                          "topics",
+                          "subjects"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "university": {
+                            "type": "string"
+                          },
+                          "code": {
+                            "type": "string"
+                          },
+                          "specialty": {
+                            "type": "string"
+                          },
+                          "profile": {
+                            "type": "string"
+                          },
+                          "level": {
+                            "type": "string"
+                          },
+                          "form": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "plans": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "topics": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "subjects": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Неизвестная роль"
+          },
+          "503": {
+            "description": "Каталог недоступен"
+          }
+        }
+      }
+    },
+    "/api/v1/directory/{role_id}": {
+      "get": {
+        "summary": "Курсы вузов, вакансии и код профстандарта для роли",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "role_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Открытые справочные данные",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "courses",
+                    "jobs",
+                    "standard"
+                  ],
+                  "properties": {
+                    "courses": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "title",
+                          "url",
+                          "university",
+                          "related",
+                          "status",
+                          "checked"
+                        ],
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string"
+                          },
+                          "university": {
+                            "type": "string"
+                          },
+                          "related": {
+                            "type": "boolean"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "checked": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "jobs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "title",
+                          "url",
+                          "salary",
+                          "region",
+                          "experience",
+                          "updated"
+                        ],
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string"
+                          },
+                          "salary": {
+                            "type": "string"
+                          },
+                          "region": {
+                            "type": "string"
+                          },
+                          "experience": {
+                            "type": "integer"
+                          },
+                          "updated": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "standard": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Роль не найдена"
+          },
+          "503": {
+            "description": "Источник недоступен"
+          }
+        }
+      }
+    },
+    "/api/v1/map/email": {
+      "post": {
+        "summary": "Отправить текущую карту на почту",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "session_id",
+                  "recipient",
+                  "digest"
+                ],
+                "properties": {
+                  "session_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "recipient": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 254
+                  },
+                  "digest": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$",
+                    "description": "SHA-256 текста карты в UTF-8 с разделителями CRLF."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Письмо принято SMTP-сервером",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "accepted"
+                  ],
+                  "properties": {
+                    "accepted": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Проверьте поля",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Сессия истекла",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Карта изменилась",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Лимит отправок",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Отправка недоступна",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/role-day": {
       "post": {
         "summary": "Примерить роль из текущей карты",
@@ -213,6 +569,46 @@
         }
       }
     },
+    "/api/v1/metrics/presence": {
+      "post": {
+        "operationId": "recordPresence",
+        "description": "Сигнал видимой вкладки с согласием на аналитику. Случайный UUID вкладки используется для подсчёта онлайна.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "tab"
+                ],
+                "properties": {
+                  "tab": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Сигнал принят"
+          },
+          "400": {
+            "description": "Некорректный запрос"
+          },
+          "429": {
+            "description": "Слишком много сигналов"
+          },
+          "503": {
+            "description": "Хранилище метрик временно недоступно"
+          }
+        }
+      }
+    },
     "/api/v1/metrics/events": {
       "post": {
         "operationId": "recordEvents",
@@ -284,7 +680,7 @@
       "post": {
         "operationId": "chat",
         "summary": "Начать или продолжить диалог",
-        "description": "Сохраняйте session_id из ответа. Для нового диалога пропустите session_id. Сессии хранятся в памяти процесса, срок бездействия 3600 секунд.",
+        "description": "Сохраняйте session_id из ответа. Для нового диалога пропустите session_id. Сессии хранятся в памяти процесса, срок бездействия 3600 секунд. Команда «Вызвать оператора» работает с первой реплики и возвращает operator_ticket без вызова модели.",
         "requestBody": {
           "required": true,
           "content": {
@@ -461,6 +857,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Диалог передан оператору",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -622,6 +1028,173 @@
           }
         }
       }
+    },
+    "/api/v1/operator": {
+      "post": {
+        "summary": "Вызвать оператора или продолжить переписку",
+        "description": "start передаёт до 12 последних пар реплик. Для poll, send, close укажите ticket. offset — число полученных сообщений. Для send передайте message и уникальный nonce, при повторе используйте тот же nonce. После ответа оператора и завершения чата действие rate сохраняет последнюю оценку rating от 1 до 5.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "enum": [
+                      "start",
+                      "poll",
+                      "send",
+                      "close",
+                      "rate"
+                    ]
+                  },
+                  "session_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "ticket": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 36
+                  },
+                  "offset": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  },
+                  "nonce": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "rating": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  }
+                },
+                "required": [
+                  "action",
+                  "session_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Новые сообщения",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "ticket": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 36
+                    },
+                    "state": {
+                      "enum": [
+                        "waiting",
+                        "active",
+                        "closed"
+                      ]
+                    },
+                    "messages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "role": {
+                            "enum": [
+                              "student",
+                              "operator"
+                            ]
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "hypotheses": {
+                            "$ref": "#/components/schemas/ChatResponse/properties/hypotheses"
+                          },
+                          "checklist": {
+                            "$ref": "#/components/schemas/ChatResponse/properties/checklist"
+                          },
+                          "status": {
+                            "enum": [
+                              "clarify",
+                              "insufficient_catalog"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "role",
+                          "text"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "ticket",
+                    "state",
+                    "messages"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ошибка запроса",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Беседа завершена",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Конфликт состояния",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Оператор недоступен",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -741,6 +1314,11 @@
                 }
               }
             }
+          },
+          "operator_ticket": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Запрос оператора принят. Для переписки используйте /api/v1/operator с этим ticket и session_id."
           }
         },
         "if": {
@@ -780,6 +1358,21 @@
           },
           "reason": {
             "type": "string"
+          },
+          "learning": {
+            "type": "array",
+            "description": "Темы по графу навыков. Дисциплины ЛЭТИ не предполагают открытой записи.",
+            "items": {
+              "type": "object",
+              "required": ["key","skill","resources"],
+              "properties": {
+                "key": {"type":"string"},
+                "skill": {"type":"string"},
+                "discipline": {"type":"string"},
+                "terms": {"type":"string"},
+                "resources": {"type":"array","items":{"$ref":"#/components/schemas/Material"}}
+              }
+            }
           },
           "skill_gaps": {
             "type": "array",
@@ -1028,7 +1621,11 @@
                   "invalid_request",
                   "session_not_found",
                   "catalog_item_not_found",
-                  "provider_unavailable"
+                  "provider_unavailable",
+                  "operator_active",
+                  "busy",
+                  "closed",
+                  "unavailable"
                 ]
               },
               "message": {

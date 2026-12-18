@@ -55,6 +55,9 @@ def publish(items, provider, path):
                  json.dumps(vector.tolist(), allow_nan=False))
                 for item, vector in zip(items, snapshot.matrix, strict=True)
             ))
+        if db.execute("SELECT to_regclass('career_rag.kg_items')").fetchone()[0]:
+            from .knowledge_db import project
+            project(db, items, pg=True)
 
 
 class PangolinRanker:

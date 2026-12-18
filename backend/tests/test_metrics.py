@@ -31,7 +31,7 @@ def test_funnel_and_privacy(database, monkeypatch):
         clock[0] += 1
         model.decision = dict(status="ready", message="", hypotheses=[
             proposal("role-1", "item-1"), proposal("role-2", "item-2")])
-        for question in ("SQL Excel", "SQL VBA"):
+        for question in ("Дай карту SQL Excel", "SQL VBA"):
             r = c.post(CHAT, json={"session_id": first["session_id"], "message": question})
             assert r.json()["status"] == "ready"
         assert c.get(URL + "?hours=1").json()["converted"] == 0

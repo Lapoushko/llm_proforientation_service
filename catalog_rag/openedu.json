@@ -1,0 +1,443 @@
+{
+  "checked": "2026-12-18",
+  "courses": [
+    {
+      "uni": "urfu",
+      "code": "PYAP",
+      "title": "Прикладное программирование на языке Python",
+      "status": "open"
+    },
+    {
+      "uni": "urfu",
+      "code": "PYDNN",
+      "title": "Программирование глубоких нейронных сетей на Python",
+      "status": "open"
+    },
+    {
+      "uni": "urfu",
+      "code": "DATAINF",
+      "title": "Методы доступа к данным и информационного поиска",
+      "status": "open"
+    },
+    {
+      "uni": "urfu",
+      "code": "DesignBasics",
+      "title": "Основы дизайна",
+      "status": "open"
+    },
+    {
+      "uni": "urfu",
+      "code": "PROJ",
+      "title": "Основы проектной деятельности",
+      "status": "open"
+    },
+    {
+      "uni": "urfu",
+      "code": "SoftSkills",
+      "title": "Soft Skills: навыки 21 века",
+      "status": "open"
+    },
+    {
+      "uni": "urfu",
+      "code": "STUPMARK",
+      "title": "Маркетинг для стартапов",
+      "status": "open"
+    },
+    {
+      "uni": "urfu",
+      "code": "TheorVer",
+      "title": "Теория вероятностей и математическая статистика для инженеров",
+      "status": "open"
+    },
+    {
+      "uni": "urfu",
+      "code": "PRGRMM",
+      "title": "Технологии программирования",
+      "status": "open"
+    },
+    {
+      "uni": "urfu",
+      "code": "CSHARP",
+      "title": "Программирование на C#",
+      "status": "open"
+    },
+    {
+      "uni": "urfu",
+      "code": "EFFCOMDIG",
+      "title": "Эффективные коммуникации в цифровой среде",
+      "status": "open"
+    },
+    {
+      "uni": "msu",
+      "code": "SQL",
+      "title": "Язык SQL",
+      "status": "closed"
+    },
+    {
+      "uni": "msu",
+      "code": "MACHINELEARNING",
+      "title": "Основы машинного обучения",
+      "status": "closed"
+    },
+    {
+      "uni": "msu",
+      "code": "FINANCIALMANAGEMENT",
+      "title": "Финансовый менеджмент компаний высокотехнологичной отрасли",
+      "status": "pending"
+    },
+    {
+      "uni": "msu",
+      "code": "AI_MEDIA",
+      "title": "Искусственный интеллект в мультимедиа",
+      "status": "pending"
+    },
+    {
+      "uni": "msu",
+      "code": "NEURALMARKETING",
+      "title": "Искусственный интеллект в работе маркетолога",
+      "status": "pending"
+    },
+    {
+      "uni": "msu",
+      "code": "DECMAKINGMETHODS",
+      "title": "Методы принятия решений",
+      "status": "closed"
+    },
+    {
+      "uni": "msu",
+      "code": "DIGITALECONOMY",
+      "title": "Лапидус Цифровая экономика: технологии, рынки, бизнес-модели",
+      "status": "pending"
+    },
+    {
+      "uni": "hse",
+      "code": "PYTHONFORALL",
+      "title": "Python для всех: модели мышления и введение в алгоритмы",
+      "status": "open"
+    },
+    {
+      "uni": "hse",
+      "code": "MODERNDA",
+      "title": "Искусственный интеллект: основные шаги Data Science",
+      "status": "open"
+    },
+    {
+      "uni": "hse",
+      "code": "BPM",
+      "title": "Основы проектного управления",
+      "status": "open"
+    },
+    {
+      "uni": "hse",
+      "code": "PRODMARK",
+      "title": "Продуктовый маркетинг",
+      "status": "open"
+    },
+    {
+      "uni": "hse",
+      "code": "PMAIPM",
+      "title": "Продуктовый маркетинг, искусственный интеллект и управление продуктом",
+      "status": "open"
+    },
+    {
+      "uni": "hse",
+      "code": "RISK",
+      "title": "Риск-менеджмент: как подготовить себя и проект к изменениям",
+      "status": "open"
+    },
+    {
+      "uni": "hse",
+      "code": "STATDA",
+      "title": "Статистика для анализа данных",
+      "status": "open"
+    },
+    {
+      "uni": "hse",
+      "code": "FINTECH",
+      "title": "Финансовые технологии",
+      "status": "open"
+    },
+    {
+      "uni": "hse",
+      "code": "STATAN",
+      "title": "Прикладной статистический анализ",
+      "status": "open"
+    },
+    {
+      "uni": "hse",
+      "code": "FINMARKAN",
+      "title": "Анализ финансовых рынков",
+      "status": "open"
+    },
+    {
+      "uni": "hse",
+      "code": "PYTHON",
+      "title": "Python для извлечения и обработки данных",
+      "status": "open"
+    },
+    {
+      "uni": "hse",
+      "code": "machine_learning_big_data",
+      "title": "Машинное обучение на больших данных",
+      "status": "open"
+    },
+    {
+      "uni": "hse",
+      "code": "INST_DATASCIENCE",
+      "title": "Инструменты Data Science: анализ зарплат в IT",
+      "status": "open"
+    },
+    {
+      "uni": "hse",
+      "code": "big_data_processing",
+      "title": "Обработка больших данных",
+      "status": "open"
+    },
+    {
+      "uni": "spbu",
+      "code": "PYTHONBASICS",
+      "title": "Основы Python",
+      "status": "open"
+    },
+    {
+      "uni": "spbu",
+      "code": "JAVABASICS1",
+      "title": "Основы Java. Базовый уровень",
+      "status": "open"
+    },
+    {
+      "uni": "spbu",
+      "code": "MARKETING",
+      "title": "Маркетинг в VUCA-мире",
+      "status": "open"
+    },
+    {
+      "uni": "spbu",
+      "code": "BASMACHLEAR",
+      "title": "Машинное обучение: основы",
+      "status": "open"
+    },
+    {
+      "uni": "spbu",
+      "code": "MLPROJECT",
+      "title": "Введение в машинное обучение и управление ML‑проектами",
+      "status": "open"
+    },
+    {
+      "uni": "spbu",
+      "code": "GRAPH_DESIGN",
+      "title": "Графический дизайн: основы проектирования",
+      "status": "open"
+    },
+    {
+      "uni": "spbu",
+      "code": "HRDIGITAL",
+      "title": "Цифровизация в управлении человеческими ресурсами",
+      "status": "open"
+    },
+    {
+      "uni": "spbu",
+      "code": "PSYSTATISTICS",
+      "title": "Статистический анализ данных с использованием свободного программного обеспечения в психологии и смежных науках",
+      "status": "open"
+    },
+    {
+      "uni": "mephi",
+      "code": "mephi_python",
+      "title": "Обработка данных на языке Python. Часть 1",
+      "status": "open"
+    },
+    {
+      "uni": "mephi",
+      "code": "mephi_python2",
+      "title": "Обработка данных на языке Python. Часть 2",
+      "status": "open"
+    },
+    {
+      "uni": "mephi",
+      "code": "mephi_stat_data",
+      "title": "Статистические методы обработки данных",
+      "status": "open"
+    },
+    {
+      "uni": "mephi",
+      "code": "data_mining",
+      "title": "Инженерия данных и Data mining",
+      "status": "open"
+    },
+    {
+      "uni": "mephi",
+      "code": "mephi_webprogr",
+      "title": "Веб-программирование",
+      "status": "open"
+    },
+    {
+      "uni": "mephi",
+      "code": "mephi_011_machinelearning",
+      "title": "Математические и инструментальные методы машинного обучения. Часть 1",
+      "status": "open"
+    },
+    {
+      "uni": "misis",
+      "code": "DBSQL",
+      "title": "Введение в базы данных. Обзор основных возможностей SQL и СУБД PostgreSQL",
+      "status": "open"
+    },
+    {
+      "uni": "misis",
+      "code": "PTHN",
+      "title": "Основы программирования на языке Python для интеллектуального анализа данных",
+      "status": "open"
+    },
+    {
+      "uni": "misis",
+      "code": "EXL",
+      "title": "Комплекс инструментов для бизнес-анализа. MS Excel",
+      "status": "open"
+    },
+    {
+      "uni": "misis",
+      "code": "MLRN",
+      "title": "Машинное обучение и искусственный интеллект",
+      "status": "open"
+    },
+    {
+      "uni": "misis",
+      "code": "INFSYSDESIGN",
+      "title": "Практика проектирования информационных систем",
+      "status": "open"
+    },
+    {
+      "uni": "misis",
+      "code": "NETABCS",
+      "title": "Азбука сетевых технологий",
+      "status": "open"
+    },
+    {
+      "uni": "misis",
+      "code": "PROJECT",
+      "title": "Управление проектами в современной компании",
+      "status": "open"
+    },
+    {
+      "uni": "spbstu",
+      "code": "BIGDATA",
+      "title": "Наука о данных и аналитика больших объемов данных",
+      "status": "pending"
+    },
+    {
+      "uni": "spbstu",
+      "code": "DATAM",
+      "title": "Управление данными",
+      "status": "open"
+    },
+    {
+      "uni": "spbstu",
+      "code": "DATANON",
+      "title": "Анонимизация данных",
+      "status": "pending"
+    },
+    {
+      "uni": "spbstu",
+      "code": "FINANALYSIS",
+      "title": "Финансовый анализ",
+      "status": "pending"
+    },
+    {
+      "uni": "spbstu",
+      "code": "MARKET",
+      "title": "Маркетинг",
+      "status": "pending"
+    },
+    {
+      "uni": "spbstu",
+      "code": "WEBDEVEL",
+      "title": "Web Development with Java Spring Framework",
+      "status": "pending"
+    },
+    {
+      "uni": "spbstu",
+      "code": "WEBPYT",
+      "title": "Web 2.0 программирование на языке Python",
+      "status": "pending"
+    },
+    {
+      "uni": "spbstu",
+      "code": "DIGMARK",
+      "title": "Цифровой маркетинг и социальные сети",
+      "status": "pending"
+    },
+    {
+      "uni": "nsu",
+      "code": "DATA_ANALYSES_1",
+      "title": "Анализ данных 1",
+      "status": "closed"
+    },
+    {
+      "uni": "nsu",
+      "code": "DATA_ANALYSES_2",
+      "title": "Анализ данных 2",
+      "status": "closed"
+    },
+    {
+      "uni": "nsu",
+      "code": "GRAPHS",
+      "title": "Алгебраическая теория графов",
+      "status": "closed"
+    },
+    {
+      "uni": "nsu",
+      "code": "Management",
+      "title": "Основы проектной деятельности",
+      "status": "closed"
+    },
+    {
+      "uni": "nsu",
+      "code": "COMP_LING",
+      "title": "Методы и алгоритмы компьютерной лингвистики",
+      "status": "closed"
+    },
+    {
+      "uni": "rudn",
+      "code": "Emotional_intelligence",
+      "title": "Эмоциональный интеллект: управляй эмоциями, пока технологии управляют тобой",
+      "status": "open"
+    },
+    {
+      "uni": "rudn",
+      "code": "P06_8",
+      "title": "Адаптация в сфере цифровизации",
+      "status": "open"
+    },
+    {
+      "uni": "rudn",
+      "code": "jurisprudence_p06_2024",
+      "title": "История юриспруденции в лицах: известные криминалисты",
+      "status": "open"
+    },
+    {
+      "uni": "ssau",
+      "code": "project_management",
+      "title": "Управление проектами как основа воплощения мечты в реальность",
+      "status": "closed"
+    },
+    {
+      "uni": "ssau",
+      "code": "COMMUNICATION",
+      "title": "Основы теории коммуникации",
+      "status": "closed"
+    },
+    {
+      "uni": "ssau",
+      "code": "Startap",
+      "title": "Социальный стартап как тренд предпринимательской деятельности",
+      "status": "closed"
+    },
+    {
+      "uni": "ssau",
+      "code": "PHOTO",
+      "title": "Как читать фотографию",
+      "status": "closed"
+    }
+  ]
+}

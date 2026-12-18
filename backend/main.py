@@ -16,14 +16,15 @@ from pathlib import Path
 from uuid import uuid4
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from . import role_day, admin, budget, demo, metrics, next_step, observability
+from . import map_email, role_day, admin, handoff, budget, demo, metrics, next_step, observability
+from .operator_stats import OperatorStats
 from .observability import event
 from .quick_replies import STARTERS, choose
 from .guidance import study
@@ -31,7 +32,7 @@ from .analytics import SQLiteStorage, Snapshot, persist
 from .context import update_profile
 from .search_cache import SearchCache, Searches
 from .catalog import CatalogRecord
-from .dialog import Refinement, answer, redact
+from .dialog import Refinement, answer, is_test_request, redact
 from .gigachat import GigaChat, ProviderUnavailable
 
 load_dotenv(Path(__file__).with_name('.env'), interpolate=False, encoding='utf-8-sig')
@@ -40,6 +41,7 @@ SESSION_TTL = 3600
 SESSION_LIMIT = 1024
 TURN_TIMEOUT = 25
 MAX_ACTIVE_TURNS = 4
+MAX_PENDING_CHAT = 4
 CHANGE_TOPIC = re.compile(
     r"\b(?:передумал[аи]?|сменить (?:направление|профессию|сферу)|"
     r"теперь (?:мне интересн\w*|хочу заниматься|интересует)|вместо этого|давай (?:заново|о другом))\b",
@@ -65,6 +67,7 @@ class Session:
     turns: int = 0
     mapped: bool = False
     durable: bool = False
+    ticket: handoff.Ticket | None = None
     history: list = field(default_factory=list)
     scenes: dict = field(default_factory=dict)
     recommendations: dict = field(default_factory=dict)
@@ -72,6 +75,14 @@ class Session:
     refinement: Refinement = field(default_factory=Refinement)
     updated: float = field(default_factory=time.monotonic)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+    def set_map(self, hypotheses):
+        current = {h["role"]["id"]: h for h in hypotheses}
+        if current != self.recommendations:
+            self.scenes.clear()
+        self.recommendations = current
+        self.last_map = [[h["role"]["id"], *[step["item"]["id"] for step in h["steps"]]]
+                         for h in hypotheses]
 
 
 def checkpoint_key(sid):
@@ -117,6 +128,31 @@ def unavailable():
     return error(503, "provider_unavailable", "Сервис временно недоступен. Попробуйте ещё раз.")
 
 
+class ChatAdmission:
+    """Bound in-flight chat requests before reading the body or opening a session."""
+
+    def __init__(self, app, capacity):
+        self.app = app
+        self.capacity = capacity
+        self.in_flight = 0
+
+    async def __call__(self, scope, receive, send):
+        if (scope["type"] != "http" or scope["method"] != "POST"
+                or scope["path"].rstrip("/") != "/api/v1/chat"):
+            await self.app(scope, receive, send)
+            return
+        if self.in_flight >= self.capacity:
+            response = error(503, "provider_unavailable", "Сейчас много запросов. Попробуйте чуть позже.")
+            response.headers["Retry-After"] = "5"
+            await response(scope, receive, send)
+            return
+        self.in_flight += 1
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            self.in_flight -= 1
+
+
 def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     if demo_enabled is None:
         demo_enabled = os.getenv("CAREER_DEMO_MODE") == "1"
@@ -142,18 +178,31 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                 if backlog.get(sid) is row:
                     backlog.pop(sid)
 
+        async def write_support():
+            while True:
+                await asyncio.sleep(1)
+                if app.state.operator_stats.pending:
+                    await run_in_threadpool(app.state.operator_stats.flush)
+
         async def retry():
             while True:
                 await asyncio.sleep(10)
+                for entry in list(sessions.values()):
+                    if entry.ticket and time.monotonic() - entry.updated >= SESSION_TTL:
+                        app.state.operator_stats.finish(entry.ticket, "expired")
+                        entry.ticket = None
                 await flush()
 
         worker = asyncio.create_task(retry())
+        writer = asyncio.create_task(write_support())
         event("service.started")
         try:
             yield
         finally:
             worker.cancel()
-            await asyncio.gather(worker, return_exceptions=True)
+            writer.cancel()
+            await asyncio.gather(worker, writer, return_exceptions=True)
+            await run_in_threadpool(app.state.operator_stats.flush)
             await flush()
             event("service.stopping")
             if app.state.ledger:
@@ -167,7 +216,9 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     metrics.install(app)
     next_step.install(app, demo_enabled)
     store = analytics if analytics is not None else SQLiteStorage()
-    admin.install(app, store, SESSION_TTL)
+    app.state.operator_stats = OperatorStats(getattr(store, "path", ":memory:"))
+    sessions: dict[str, Session] = {}
+    operator_authorized = admin.install(app, store, SESSION_TTL, sessions)
     cache = SearchCache()
     contract = Path(__file__).resolve().parents[1] / "API-CONTRACT.json"
     schema = json.loads(contract.read_text(encoding="utf-8"))
@@ -176,14 +227,16 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     app.openapi = lambda **kwargs: schema
     capacity = max(1, int(os.getenv("CAREER_SESSION_LIMIT", SESSION_LIMIT)))
     backlog: dict[str, Snapshot] = {}
-    sessions: dict[str, Session] = {}
     limit = os.getenv("CAREER_MAX_TURNS")
-    active_turns = asyncio.Semaphore(max(1, int(limit)) if limit else MAX_ACTIVE_TURNS)
+    active_limit = max(1, int(limit)) if limit else MAX_ACTIVE_TURNS
+    active_turns = asyncio.Semaphore(active_limit)
+    pending_limit = max(0, int(os.getenv("CAREER_MAX_PENDING_CHAT", MAX_PENDING_CHAT)))
+    app.add_middleware(ChatAdmission, capacity=active_limit + pending_limit)
     origins = os.getenv("CAREER_UI_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
     app.add_middleware(
         CORSMiddleware, allow_origins=[origin.strip() for origin in origins.split(",") if origin.strip()],
         allow_methods=["POST", "GET"], allow_headers=["Content-Type", "X-Metrics-Key"],
-        expose_headers=["X-Request-ID"],
+        expose_headers=["X-Request-ID", "Retry-After"],
     )
     app.add_middleware(observability.RequestLog)
 
@@ -221,6 +274,31 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
             return unavailable()
         return {"catalog": "verified" if probes else "configured", "chat_configured": configured}
 
+    @app.get("/api/v1/programs/{role_id}")
+    def programs(role_id: str, university: str = Query("", max_length=20),
+                 q: str = Query("", max_length=100), offset: int = Query(0, ge=0)):
+        lookup = getattr(catalog, "public_programs", None)
+        if not lookup:
+            return unavailable()
+        try:
+            result = lookup(role_id, university, q, offset)
+        except Exception:
+            event("programs.unavailable", logging.WARNING)
+            return unavailable()
+        return result if result is not None else error(404, "catalog_item_not_found", "Нет такой роли.")
+
+    @app.get("/api/v1/directory/{role_id}")
+    def directory(role_id: str):
+        lookup = getattr(catalog, "public_directory", None)
+        if not lookup:
+            return unavailable()
+        try:
+            result = lookup(role_id)
+        except Exception:
+            event("directory.unavailable", logging.WARNING)
+            return unavailable()
+        return result if result is not None else error(404, "catalog_item_not_found", "Нет такой роли.")
+
     @app.get("/api/v1/catalog/{item_id}", response_model=CatalogRecord)
     def catalog_item(item_id: str):
         if catalog is None:
@@ -242,7 +320,8 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
     def make_room():
         if len(sessions) < capacity:
             return True
-        idle = [(s.updated, key) for key, s in sessions.items() if s.durable and not s.lock.locked()]
+        idle = [(s.updated, key) for key, s in sessions.items() if s.durable and not s.lock.locked()
+                and (not s.ticket or s.ticket.closed)]
         if not idle:
             metrics.count("sessions.at_capacity")
             return False
@@ -261,6 +340,8 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                 session = sessions.setdefault(session_id, restored)
         return session
 
+    handoff.install(app, sessions, SESSION_TTL, operator_authorized, error, catalog)
+    map_email.install(app, get_session, SESSION_TTL, error)
     role_day.install(app, get_session, store, catalog, SESSION_TTL)
 
     @app.post("/api/v1/chat")
@@ -273,6 +354,8 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
         now = time.monotonic()
         for session_id, entry in list(sessions.items()):
             if not entry.lock.locked() and now - entry.updated >= SESSION_TTL:
+                if entry.ticket:
+                    app.state.operator_stats.finish(entry.ticket, "expired")
                 del sessions[session_id]
 
         first_turn = request.session_id is None
@@ -298,6 +381,21 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
             if session is None:
                 return error(404, "session_not_found", "Начните новую сессию.")
 
+        if handoff.requested(request.message):
+            if not app.state.operator_enabled or not app.state.ledger:
+                if first_turn:
+                    sessions.pop(session_id, None)
+                return error(503, "unavailable", "Оператор сейчас недоступен.")
+            if session.lock.locked():
+                return error(409, "busy", "Дождитесь ответа и повторите попытку.")
+            if not session.ticket or session.ticket.closed:
+                handoff.open_ticket(session, app.state.operator_stats, redact(request.message))
+                session.refinement = Refinement()
+            return dict(session_id=session_id, status="clarify", hypotheses=[],
+                        operator_ticket=session.ticket.id,
+                        message="Чат передан в очередь. Напишите свой вопрос оператору.")
+        if session.ticket and not session.ticket.closed:
+            return error(409, "operator_active", "Беседа передана оператору.")
         message = redact(request.message)
         searches = Searches()
         budget_token = None
@@ -335,14 +433,16 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                         history = [] if revised else session.history
                         scope = uuid4().hex if profile != session.profile or revised else session.scope
                         refinement = Refinement() if revised else session.refinement
+                        if len(refinement.messages) >= 3 and not refinement.repeated(message):
+                            refinement = Refinement()
                         question = study(profile, message)
                         status, reply, hypotheses = ("clarify", question, []) if question else await answer(
                             app.state.model, catalog, history, message, profile,
                             [] if revised else session.last_map,
                             cache=cache, scope=scope, searches=searches, refinement=refinement,
                         )
-                        if status == "insufficient_catalog":
-                            session.refinement, status, reply = refinement.ask(message, reply, profile)
+                        if status == "insufficient_catalog" and not is_test_request(message):
+                            session.refinement, status, reply = refinement.ask(message, reply, profile, history)
                         else:
                             session.refinement = Refinement()
                 # Count a delivery only after the entire ready payload can be built.
@@ -373,10 +473,7 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                     session.scope = scope
                     issued = status == "ready" and bool(hypotheses)
                 if issued:
-                    current = {h["role"]["id"]: h for h in hypotheses}
-                    if current != session.recommendations:
-                        session.scenes.clear()
-                    session.recommendations = current
+                    session.set_map(hypotheses)
                     if not session.mapped:
                         session.mapped = True
                         metrics.count("first_map", at=session.cohort)
@@ -389,10 +486,6 @@ def create_app(*, model=None, catalog=None, demo_enabled=None, analytics=None):
                         metrics.count("skill_gaps", len(h["skill_gaps"]))
                         for step in h["steps"]:
                             metrics.count("link." + step["item"]["link_kind"])
-                    session.last_map = [
-                        [h["role"]["id"], *[step["item"]["id"] for step in h["steps"]]]
-                        for h in hypotheses
-                    ]
                 session.history = [*history[-11:], {"user": message, "assistant": reply, "status": status}]
                 session.updated = time.monotonic()
                 outcome = status

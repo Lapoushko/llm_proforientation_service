@@ -1,18 +1,24 @@
+import {Guide, GuideSettings} from './Guide'
+import {OrbitPlan} from './OrbitPlan'
+import {Resume, FileCard, useResume} from './Resume'
+import {ApplicantResources, InternshipLink} from './ApplicantResources'
+import {createPortal} from 'react-dom'
+import {EmailResults} from './EmailResults'
 import {NextEvent} from './NextEvent'
 import {bindTasks,type Tasks} from './nextStep'
 import {RoleDay} from './RoleDay'
-import {Metrics} from './Metrics'
 import {consent,track,actionTracker} from './events'
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {mock, chat, details, labels, ApiError, type Entry, type Hypothesis} from './api'
+import {mock, chat, details, labels, ApiError, type Entry, type Hypothesis, type Task} from './api'
 import {Description} from './Description'
 import './style.css'
 import './nextStep.css'
 import './panel.css'
 import {Gift, matchTheme, savedTheme, themes} from './Gift'
-import {Access, StudentGuide, type Stage, Consent, AnalyticsChoice, simpleReply} from './Access'
+import {CareerTitle, Access, type Stage, Consent, AnalyticsChoice, simpleReply} from './Access'
 import {healthReference, questionableAdvice} from './privacy'
+import {useOperator} from './operator'
 import {useVoice} from './voice'
 
 function Orbit({minor=false}:{minor?:boolean}) {
@@ -58,7 +64,10 @@ function CatalogLink({entry, open}: {entry:Entry; open:(id:string)=>void}) {
   if (entry.link_kind === 'prototype') {
     return <button onClick={() => {track('card_open');open(entry.id)}}>Карточка прототипа</button>
   }
-  return <a onClick={()=>track('platform_click')} href={entry.url} target="_blank" rel="noopener noreferrer">Открыть в Пульсе ↗</a>
+  return <a onClick={()=>track('platform_click')} href={entry.url} target="_blank" rel="noopener noreferrer">
+    {entry.id.startsWith('openedu-')?'Открыть на OpenEdu':
+     entry.id.startsWith('trudvsem-')?'Посмотреть вакансию':
+     entry.id.startsWith('stepik-')?'Открыть на Stepik':'Открыть в Пульсе'} ↗</a>
 }
 
 const formats = [
@@ -69,36 +78,18 @@ const formats = [
   {name:'DOCX',label:'Документ Word',load:()=>import('./docx')}
 ] as const
 
-function NextStep({tasks,open}:{tasks:Tasks;open:(id:string)=>void}) {
-  const [done,setDone] = useState<string[]>([])
-  return <section className="next-step" aria-labelledby="checklist-title">
-    <div>
-      <h3 id="checklist-title">С чего начать?</h3>
-      <p className="progress" aria-live="polite">Выполнено {done.length} из {tasks.length}</p>
-      <ul>{tasks.map(({key,action,title,item,role})=>
-        <li key={key}>
-          <label>
-            <input type="checkbox" checked={done.includes(key)} onChange={e=>{
-              setDone(e.target.checked ? [...done,key] : done.filter(k=>k!==key))
-            }}/>
-            <span>{title}<small>{role.title}</small></span>
-          </label>
-          {action==='practice' && <p>Практика по материалу «{item.title}»</p>}
-          <CatalogLink entry={item} open={open}/>
-        </li>)}</ul>
-    </div>
-    {!tasks.length && <p>Пока нет связанных заданий.</p>}
-  </section>
-}
-
 type PanelMode = 'split' | 'full' | 'closed'
-const tabs = ['Профессии','План','События']
-function Trajectory({mode,changeMode,session,roles,tasks,version,minor,busy,visible,analytics}: {
+const tabs = ['Профессии','События']
+function Trajectory({applicant,chatActions,mode,changeMode,session,roles,tasks,version,minor,busy,visible,analytics}: {
+  applicant: boolean
+  chatActions:HTMLDivElement|null
   mode:PanelMode; changeMode:(mode:PanelMode)=>void
   session:string; tasks:Tasks; version:number
   visible:boolean; analytics:boolean;
   roles:Hypothesis[]; minor:boolean; busy:boolean
 }) {
+  const [planId,setPlanId]=useState('')
+  const [orbit,setOrbit]=useState(-1)
   const [direction,chooseDirection] = useState('')
   useEffect(()=>chooseDirection(''),[version])
   const practice = tasks.find(t=>t.action==='practice')
@@ -127,7 +118,7 @@ function Trajectory({mode,changeMode,session,roles,tasks,version,minor,busy,visi
     }
   },[version])
   const picker = useRef<HTMLDialogElement>(null)
-  async function save({name:format,load}:typeof formats[number]) {
+  async function save({name:format,load}:typeof formats[number],all=false) {
     const report = actionTracker()
     if (activeExport.current) return
     const controller = new AbortController()
@@ -139,7 +130,7 @@ function Trajectory({mode,changeMode,session,roles,tasks,version,minor,busy,visi
     try {
       const {downloadMap} = await load()
       signal.throwIfAborted()
-      await downloadMap(roles.filter(h=>selected.includes(h.role.id)),signal)
+      await downloadMap(all ? roles : roles.filter(h=>selected.includes(h.role.id)),signal)
       if (signal.aborted) return
       const events = {PDF:'export_pdf',DOCX:'export_docx',CSV:'export_csv',PPTX:'export_pptx',XLSX:'export_xlsx'} as const
       report(events[format])
@@ -158,10 +149,53 @@ function Trajectory({mode,changeMode,session,roles,tasks,version,minor,busy,visi
   const [cardId,setCardId] = useState('')
   const info = useRef<HTMLDialogElement>(null)
   const [tab,setTab] = useState(0)
+  const [inPlan,setInPlan]=useState(false)
+  const launchPlan=useRef<HTMLButtonElement|null>(null)
+  const backPlan=useRef<HTMLButtonElement>(null)
+  // Keep the plan mounted so browser navigation preserves exercises and the chat draft.
+  useEffect(()=>{
+    const sync=()=>{
+      const active=location.hash==='#plan' && history.state?.planVersion===version && roles.some(h=>h.role.id===history.state?.planRole)
+      setInPlan(active)
+      if(active) {
+        setTab(0)
+        setPlanId(history.state.planRole)
+        setOrbit(-1)
+      }
+      else if(location.hash==='#plan') history.replaceState(null,'',location.pathname+location.search)
+    }
+    const escape=(e:KeyboardEvent)=>{
+      if(e.key==='Escape' && !document.querySelector('.guide-panel') && location.hash==='#plan' && !document.querySelector('dialog[open]')){
+        e.stopPropagation()
+        history.back()
+      }
+    }
+    sync()
+    window.addEventListener('popstate',sync)
+    window.addEventListener('keydown',escape,true)
+    return ()=>{
+      window.removeEventListener('popstate',sync)
+      window.removeEventListener('keydown',escape,true)
+    }
+  },[version,roles])
+  useLayoutEffect(()=>{
+    if(inPlan) backPlan.current?.focus()
+    else launchPlan.current?.focus({preventScroll:true})
+  },[inPlan])
   const full = mode==='full'
-  return <section className={'trajectory'+(roles.length?' panel':'')} id="trajectory" tabIndex={-1}
+  const topic = inPlan ? 'plan' : roles.length ? 'roles' : 'chat'
+  return <>
+    <Guide key={topic} topic={topic}/>
+    <section className={'trajectory'+(roles.length?' panel':'')} id="trajectory" tabIndex={-1}
     aria-label="Карта развития" hidden={mode==='closed'}>
     {!!roles.length && <>
+      {chatActions && createPortal(<>
+        <button type="button" className="quick-pdf" disabled={saving || busy} onClick={()=>save(formats[0],true)}>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+          Скачать PDF
+        </button>
+        {mode==='closed' && notice && <span role="status">{notice}</span>}
+      </>,chatActions)}
       <div className="export-bar">
         <h2>Карта развития</h2>
         <button className="panel-icon about" aria-label="О рекомендациях" aria-haspopup="dialog" onClick={()=>info.current?.showModal()}>
@@ -187,17 +221,25 @@ function Trajectory({mode,changeMode,session,roles,tasks,version,minor,busy,visi
         {tabs.map((name,i)=><button key={name} id={'tab-'+i} role="tab" aria-selected={tab===i}
           aria-controls={'pane-'+i} tabIndex={tab===i?0:-1} onClick={()=>setTab(i)}
           onKeyDown={e=>{
-            const next = ({ArrowRight:(i+1)%3,ArrowLeft:(i+2)%3,Home:0,End:2} as Record<string,number>)[e.key]
+            const next = ({ArrowRight:1-i,ArrowLeft:1-i,Home:0,End:1} as Record<string,number>)[e.key]
             if (next===undefined) return
             e.preventDefault()
             setTab(next)
             document.getElementById('tab-'+next)?.focus()
           }}>{name}</button>)}
       </div>
+      {createPortal(<div className="planPage" hidden={!inPlan} role="main" aria-label="План развития">
+        <button ref={backPlan} className="backPlan" onClick={()=>orbit>=0?setOrbit(-1):history.back()}>
+          {orbit>=0?'← К обзору плана':'← К карте развития'}
+        </button>
+        <h1>План развития</h1>
+        {roles.map(h=><OrbitPlan applicant={applicant} key={JSON.stringify([h.role.id,h.learning,h.steps])} h={h} active={inPlan && planId===h.role.id}
+          page={orbit} show={setOrbit} tasks={tasks.filter(t=>t.role.id===h.role.id)}
+          link={item=><CatalogLink entry={item} open={setCardId}/>} />)}
+        {inPlan && applicant && orbit===2 && <ApplicantResources/>}
+        {inPlan && cardId && <Card cardId={cardId} close={()=>setCardId("")}/>}
+      </div>,document.body)}
       <div id="pane-1" role="tabpanel" aria-labelledby="tab-1" hidden={tab!==1}>
-        <NextStep tasks={tasks} open={setCardId}/>
-      </div>
-      <div id="pane-2" role="tabpanel" aria-labelledby="tab-2" hidden={tab!==2}>
         <NextEvent/>
       </div>
       <dialog ref={picker} className="formats" aria-labelledby="format-title">
@@ -241,6 +283,7 @@ function Trajectory({mode,changeMode,session,roles,tasks,version,minor,busy,visi
           {practice && practice.role.id===hypothesis.role.id && practice.item.id===item.id &&
             <p className="practice"><b>Практика по материалу</b>{practice.title}</p>}
         </div>)}
+        {applicant && <InternshipLink title={hypothesis.role.title}/>}
         <RoleDay key={version+':'+hypothesis.role.id} session={session} h={hypothesis} busy={busy}
           chosen={direction===hypothesis.role.id} choose={()=>{
             chooseDirection(hypothesis.role.id)
@@ -248,59 +291,112 @@ function Trajectory({mode,changeMode,session,roles,tasks,version,minor,busy,visi
             track('role_select')
           }}/>
         </details>
+        <button className="openPlan" aria-label={'План развития · '+hypothesis.role.title} onClick={e=>{
+          launchPlan.current=e.currentTarget
+          const planRole=hypothesis.role.id
+          history.pushState({planVersion:version,planRole},'','#plan')
+          setPlanId(planRole)
+          setOrbit(-1)
+          setInPlan(true)
+        }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><path d="M12 8v4M5 16v-4h14v4"/></svg>
+          План развития
+        </button>
       </article>)}
     </div>
-    {!!roles.length && <div className="feedback" role="group" aria-label="Карта полезна?">
-      Карта полезна?
+    {!!roles.length && <div className="feedback" role="group" aria-label="Карта была полезна?">
+      <span role="status">{vote ? 'Ваш выбор — '+vote : !analytics && 'Выбор останется только на экране.'}</span>
+      <p>Карта была полезна?</p>
       {['Да','Нет'].map(value=><button key={value} disabled={!!vote} aria-pressed={vote===value}
         onClick={()=>{if (!vote) {setVote(value);track(value==='Да'?'feedback_up':'feedback_down')}}}>{value}</button>)}
-      <span role="status">{vote ? 'Ваш выбор — '+vote : !analytics && 'Выбор останется только на экране.'}</span>
     </div>}
     </div>
-    {cardId && <Card cardId={cardId} close={() => setCardId('')}/>}
-  </section>
+    {!!roles.length && !minor && <EmailResults key={version} roles={roles} session={session}/>}
+    {!inPlan && cardId && <Card cardId={cardId} close={() => setCardId('')}/>}
+  </section></>
 }
 
 function App() {
   const [stage,setStage] = useState<Stage>('')
   const [minor,start] = useState<boolean>()
-  const [stats,show] = useState(false)
   const [analytics,allow] = useState(false)
-  const toggle = useRef<HTMLButtonElement>(null)
-  const close = useCallback(()=>{show(false);toggle.current?.focus()},[])
   function change(on:boolean) {
     consent(on)
     allow(on)
   }
   const [paused,pause] = useState(false)
   const [large,enlarge] = useState(false)
-  return <div className={large ? 'large' : ''} data-paused={paused}>
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const settings = useRef<HTMLDivElement>(null)
+  const toggleSettings = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!settingsOpen) return
+    const desktop = matchMedia('(min-width: 851px)')
+    const close = () => setSettingsOpen(false)
+    function outside(event: PointerEvent) {
+      if (!settings.current?.contains(event.target as Node)) close()
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        close()
+        toggleSettings.current?.focus()
+      }
+    }
+    desktop.addEventListener('change', close)
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      desktop.removeEventListener('change', close)
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [settingsOpen])
+  return <GuideSettings.Provider value={{paused,large}}><div className={large ? 'large' : ''} data-paused={paused}>
     <header>
-      <div className="brand">пульс<small>для студентов</small></div>
-      <button ref={toggle} id="statistics" onClick={()=>stats?close():show(true)}>
-        {stats ? (minor===undefined?'К началу':'Вернуться в чат') : 'Статистика'}
-      </button>
-      <button aria-pressed={large} onClick={()=>enlarge(!large)}>Крупный текст</button>
-      <button aria-pressed={paused} onClick={()=>pause(!paused)}>Без движения</button>
+      <a className="brand" href="/" aria-label="Пульс для студентов — на главную"
+        onClick={event=>{
+          if (minor!==undefined && !window.confirm('Вернуться на главную? Текущая беседа закроется.')) event.preventDefault()
+        }}>пульс<small>для студентов</small></a>
+      <div className="access-settings" ref={settings}
+        onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setSettingsOpen(false)
+        }}>
+        <button type="button" className="access-toggle" ref={toggleSettings}
+          aria-expanded={settingsOpen} aria-controls="access-options"
+          onClick={() => setSettingsOpen(!settingsOpen)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="4" r="2"/>
+            <path d="M3 8q9 3 18 0M12 10v4m-5 7 5-7 5 7"/>
+          </svg>
+          Доступность
+        </button>
+        <div id="access-options" className="accessibility-controls" role="group" aria-label="Настройки доступности">
+          <button type="button" role="switch" aria-checked={large} onClick={()=>enlarge(!large)}>
+            Крупный текст<i aria-hidden="true"/>
+          </button>
+          <button type="button" role="switch" aria-checked={paused} onClick={()=>pause(!paused)}>
+            Без движения<i aria-hidden="true"/>
+          </button>
+        </div>
+      </div>
     </header>
-    <div hidden={stats}>
-      {minor === undefined ? <main><Access start={(young,level,on)=>{
+    <div>
+      {minor === undefined ? <main><Guide topic="age"/><Access start={(young,level,on)=>{
         setStage(level)
         change(!young && !!on)
         track('chat_open')
         start(young)
       }}/><Orbit/></main> :
-        <Conversation stage={stage} minor={minor} paused={paused} visible={!stats} analytics={analytics} change={change}/>}
+        <Conversation stage={stage} minor={minor} paused={paused} visible={true} analytics={analytics} change={change}/>}
     </div>
-    {stats && <Metrics close={close}/>}
-  </div>
+  </div></GuideSettings.Provider>
 }
 
 const starters = [
-  "Я пока не знаю, кем хочу стать. С чего начать?",
-  "Как подобрать профессию по моим увлечениям?",
-  "Как понять, в чём мои сильные стороны?",
-  "Как сравнить два направления, если мне нравятся оба?"
+  {label: 'С чего начать?', question: 'Я пока не знаю, кем хочу стать. С чего начать?'},
+  {label: 'Профессия по интересам', question: 'Как подобрать профессию по моим увлечениям?'},
+  {label: 'Мои сильные стороны', question: 'Как понять, в чём мои сильные стороны?'},
+  {label: 'Сравнить направления', question: 'Как сравнить два направления, если мне нравятся оба?'}
 ]
 
 function Conversation({stage,minor,paused,visible,analytics,change}:{
@@ -319,13 +415,16 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
     setGift(false)
   }
   const [noMatch,setNoMatch] = useState(false)
+  const [askedAboutTest,setAskedAboutTest] = useState(false)
   const applicant = stage==='applicant'
   const first = stage ? {mine:false,text:applicant
     ? (minor ? 'Какие предметы или занятия тебе нравятся? Что тебе важно при выборе учёбы?' : 'Какие предметы вам нравятся? Что важно при выборе направления учёбы?')
     : (minor ? 'Какое задание или проект тебе понравился? Чему хочешь научиться?' : 'Какие учебные проекты вам понравились? Что для вас важно в будущей работе?')}
     : minor ? {text:'Что тебе нравится делать? Расскажи об одном занятии.',mine:false} : greeting
-  const [messages,setMessages] = useState([first])
+  const [messages,setMessages] = useState<{mine:boolean,text:string,files?:File[]}[]>([first])
   const [text,setText] = useState('')
+  const resume=useResume(text)
+  const [dragging,setDragging]=useState(false)
   const [overflow,setOverflow] = useState(false)
   const voice = useVoice(words => {
     const field = input.current
@@ -350,6 +449,14 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
   const [{roles,tasks,version},setMap] = useState<{roles:Hypothesis[];tasks:Tasks;version:number}>({
     roles:[],tasks:[],version:0
   })
+  function showMap(hypotheses:Hypothesis[], checklist?:Task[]) {
+    const tasks = bindTasks(hypotheses,checklist)
+    setMode('split')
+    setMap(prev=>({roles:hypotheses,tasks,version:prev.version+1}))
+  }
+  const operator = useOperator(session,setMessages,setError,showMap)
+  const filesDisabled=busy || expired || voice.blocked || operator.working || !!operator.state
+  const [chatActions,setChatActions] = useState<HTMLDivElement|null>(null)
   const log = useRef<HTMLDivElement>(null)
   const lock = useRef(false)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -377,8 +484,10 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
   }, [busy])
 
   function reset() {
+    operator.reset()
     voice.clear()
     setNoMatch(false)
+    setAskedAboutTest(false)
     setSession('')
     setMessages([first])
     setMode('split')
@@ -390,10 +499,12 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
     input.current?.focus()
   }
 
-  async function send(starter?:number) {
+  async function send(starter?:number, callOperator=false) {
     if (starter && (text || session || messages.length!==1)) return
-    const message = starter ? starters[starter-1] : text.trim()
-    if (!message || lock.current || voice.blocked || expired) return
+    const attachment = !callOperator && !operator.state && resume.items.length ? resume.items : undefined
+    if (attachment && (resume.blocked || starter)) return
+    const message = attachment ? resume.message : callOperator ? 'Вызвать оператора' : starter ? starters[starter-1]?.question : text.trim()
+    if (!message || operator.working || lock.current || voice.blocked || expired) return
     voice.clear()
     setOverflow(false)
     if (healthReference(message)) {
@@ -405,7 +516,21 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
     setBusy(true)
     setError(undefined)
     try {
+      if (operator.state) {
+        if (await operator.act('send',message)) setText('')
+        return
+      }
+      const mine = {mine:true,text:attachment ? text.trim() : message,files:attachment?.map(item=>item.file)}
       const reply = await chat(message, session, demo, starter)
+      if (reply.operator_ticket) {
+        setSession(reply.session_id)
+        operator.join(reply.operator_ticket)
+        setNoMatch(false)
+        setMessages(prev=>[...prev,mine,{mine:false,text:'Пульс\n'+reply.message}])
+        if (attachment) resume.remove()
+        if (!callOperator) setText('')
+        return
+      }
       const tasks = bindTasks(reply.hypotheses,reply.checklist)
       const advice = [reply.message, ...reply.hypotheses.flatMap(h =>
         [h.role.title,h.reason, ...h.skill_gaps, ...h.steps.flatMap(s=>[s.item.title,s.skill,s.why])]),
@@ -415,13 +540,14 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
         return
       }
       setNoMatch(reply.status==='insufficient_catalog')
+      if (/(?:^|[^\p{L}])тест(?:ы|а|ов|ах|ам|ами|е|ом|у)?(?!\p{L})/iu.test(message)) setAskedAboutTest(true)
       setSession(reply.session_id)
-      setMessages(prev => [...prev, {text:message,mine:true},
+      if (attachment) resume.remove()
+      setMessages(prev => [...prev, mine,
         {text:(minor ? (reply.status === 'clarify' ? 'Вопрос' : 'Пульс') : labels[reply.status]) + '\n' +
           (minor ? simpleReply(reply.status,reply.message) : reply.message),mine:false}])
       if (reply.status!=='clarify') {
-        setMode('split')
-        setMap(prev=>({roles:reply.hypotheses,tasks,version:prev.version+1}))
+        showMap(reply.hypotheses,reply.checklist)
       }
       setText('')
     } catch (e) {
@@ -452,19 +578,63 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
 
   return <>
     <main data-panel={roles.length?mode:undefined}>
-      <section className="chat" hidden={mode==='full'} style={{'--accent':themes[theme][1]} as React.CSSProperties}>
-        <h1>Карьерный помощник</h1>
-        <StudentGuide/>
+      <section className={dragging ? 'chat drop-active' : 'chat'}
+        onDragOver={e=>{
+          if (!e.dataTransfer.types.includes('Files')) return
+          e.preventDefault()
+          e.dataTransfer.dropEffect=filesDisabled?'none':'copy'
+          setDragging(!filesDisabled)
+        }}
+        onDragLeave={e=>{
+          if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setDragging(false)
+        }}
+        onDrop={e=>{
+          setDragging(false)
+          if (!e.dataTransfer.types.includes('Files')) return
+          e.preventDefault()
+          if (!filesDisabled && e.dataTransfer.files.length) resume.attach(Array.from(e.dataTransfer.files))
+        }}
+        hidden={mode==='full'} style={{'--accent':themes[theme][1]} as React.CSSProperties}>
+        <CareerTitle/>
         {(mock || demo) && <p className="sample-note">{mock ? 'Учебный режим. Ответы и каталог синтетические.' : 'Учебный профиль с примером результата теста.'}</p>}
-        {roles.length > 0 && <button className="jump" ref={launch} aria-controls="trajectory"
-          onClick={()=>changeMode(matchMedia('(max-width:850px)').matches?'full':'split')}>Открыть карту развития →</button>}
+        <div ref={setChatActions} className="chat-actions">
+          {roles.length > 0 && <button type="button" className="jump" ref={launch} aria-controls="trajectory"
+            onClick={()=>changeMode(matchMedia('(max-width:850px)').matches?'full':'split')}>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17M15 5v17"/></svg>
+            Открыть карту развития
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h20m-7-7 7 7-7 7"/></svg>
+          </button>}
+        </div>
         <div id="log" ref={log} role="log" tabIndex={0} aria-label="История беседы">{messages.map((m,i) =>
           <p key={i} className={m.mine ? 'mine' : ''}>
+            {m.files && <span className="file-list">{m.files.map((file,j)=><FileCard key={j} file={file}/>)}</span>}
             {!m.mine && <strong>{i ? m.text.split('\n')[0] : 'Пульс'}</strong>}
             {m.mine || !i ? m.text : m.text.slice(m.text.indexOf('\n')+1)}</p>)}</div>
-        {!expired && noMatch && <div className="suggestion">
-          <p>Пока данных мало. Можно уточнить интересы или спросить, есть ли в каталоге дополнительный тест.</p>
-          <button type="button" disabled={busy || voice.blocked || !!text} onClick={()=>{
+        {!expired && !minor && analytics && operator.feedback && <div className="operator-rating" role="group" aria-label="Оценка оператора">
+          {operator.feedback==='saved' ? <span role="status">Спасибо за оценку оператора!</span> : <>
+            <span>Как вам помощь оператора? От 1 до 5</span>
+            <div>{[1,2,3,4,5].map(score=><button type="button" key={score}
+              aria-label={score+' из 5'} disabled={operator.feedback==='saving'}
+              onClick={()=>void operator.rate(score)}>{score}</button>)}
+              <button type="button" onClick={operator.dismiss}>Пропустить</button>
+            </div>
+            {operator.feedback==='failed' && <span role="alert">Оценку не удалось сохранить. Попробуйте ещё раз.</span>}
+          </>}
+        </div>}
+        {!expired && !mock && <div className="operator">
+          {operator.state ? <>
+            <span role="status">{operator.offline ? 'Восстанавливаем связь…' :
+              operator.state==='active' ? 'Оператор в чате' : 'Ждём оператора. Уже можно писать.'}</span>
+            <button disabled={busy || operator.working} onClick={()=>void operator.act('close')}>Вернуться к боту</button>
+          </> : <>
+            <button className="call-operator" disabled={busy || operator.working || voice.blocked}
+              onClick={()=>void send(undefined,true)}>Вызвать оператора</button>
+            {session && <small>При вызове оператор увидит до 12 последних сообщений и ответы помощника.</small>}
+          </>}
+        </div>}
+        {!expired && noMatch && !askedAboutTest && <div className="suggestion">
+          <p>Можно уточнить интересы или спросить, есть ли в каталоге дополнительный тест.</p>
+          <button type="button" disabled={busy || voice.blocked || !!text || !!resume.items.length} onClick={()=>{
             setText('Есть ли в каталоге тест, который поможет уточнить мои интересы?')
             input.current?.focus()
           }}>Спросить о тесте · в черновик</button>
@@ -475,11 +645,24 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
         </button>}
         {gift && <Gift paused={paused} close={() => setGift(false)} apply={applyTheme}
           color={matchTheme(messages.filter(m => m.mine).map(m => m.text), roles.map(h => h.role.title))}/>}
-        <p id="privacy" className="hint">{minor ? 'Не пиши имя, контакты и сведения о здоровье.' :
+        {!session && messages.length===1 && !expired && <div className="starters" role="group" aria-label="Начать с вопроса">
+          {starters.map(({label,question},i)=><button key={label} title={question} type="button"
+            disabled={busy || voice.blocked || !!text || !!resume.items.length} onClick={()=>send(i+1)}>{label}</button>)}
+        </div>}
+        <p id="privacy" hidden={!minor} className="hint">{minor ? 'Не пиши имя, контакты и сведения о здоровье.' :
           'Не указывайте имя, контакты и сведения о здоровье. При диктовке браузер может передавать звук сервису распознавания.'}</p>
+        {!minor && <AnalyticsChoice enabled={analytics} change={change}/>}
         <form onSubmit={e => {e.preventDefault(); send()}}>
+          {dragging && <span className="drop-hint">Отпустите файлы, чтобы прикрепить их</span>}
+          {resume.warning && !operator.state && <small role="alert">{resume.warning}</small>}
+          {!!resume.items.length && !operator.state && <>
+            <span className="file-list">{resume.items.map(({file,status,error},i)=>
+              <FileCard key={i} file={file} status={error||status} remove={busy?undefined:()=>resume.remove(file)}/>
+            )}</span>
+            {resume.tooLong && <small className="file-note" role="alert">Сократите сообщение.</small>}
+          </>}
           <textarea ref={input} value={text} disabled={busy} onChange={e => {setOverflow(false);setText(e.target.value)}}
-            aria-label="Сообщение" aria-describedby="privacy" placeholder={minor ? 'Напиши ответ' : 'Напишите сообщение'} required maxLength={4000}
+            aria-label="Сообщение" aria-describedby="privacy" placeholder={minor ? 'Напиши ответ' : 'Напишите сообщение'} required={!resume.items.length || !!operator.state} maxLength={4000}
             onKeyDown={e => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
@@ -510,27 +693,25 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
             </>}
           </div>}
           <footer>
+            {!operator.state && <Resume disabled={filesDisabled} attach={resume.attach}/>}
             {!minor && voice.listening && <button type="button" className="cancel-voice" onClick={cancelVoice}>Отменить</button>}
             {!minor && server.state === 'idle' && <button type="button" className="mic" disabled={busy || expired}
               aria-pressed={voice.listening} aria-label={voice.listening ? 'Остановить запись' : 'Голосовой ввод'}
+              aria-describedby="privacy" title="При диктовке браузер может передавать звук сервису распознавания."
               onClick={voice.toggle}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 {voice.listening ? <rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/> :
                   <><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></>}
               </svg>
             </button>}
-            <button disabled={busy || expired || voice.blocked || !text.trim()} className="primary"
+            <button disabled={busy || operator.working || expired || voice.blocked || (resume.items.length && !operator.state ? resume.blocked : !text.trim())} className="primary"
               aria-busy={busy} aria-label={busy ? 'Ждём ответ' : 'Отправить'}>
               {!busy && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>}
             </button>
           </footer>
         </form>
-        {!session && messages.length===1 && !expired && <div className="starters" role="group" aria-label="Начать с вопроса">
-          {starters.map((question,i)=><button key={question} type="button"
-            disabled={busy || voice.blocked || !!text} onClick={()=>send(i+1)}>{question}</button>)}
-        </div>}
         <p id="status" role="status">{busy ? 'Ждём ответ…' : error &&
-          <>{error.message} {text ? 'Сообщение сохранено.' : 'Попробуйте снова.'}</>}</p>
+          <>{error.message} {text || (resume.items.length && !operator.state) ? 'Сообщение сохранено.' : 'Попробуйте снова.'}</>}</p>
         {renew ? <div className="access">
           <h2>Согласие представителя на новую беседу</h2>
           <Consent accept={reset} decline={()=>{setRenew(false);input.current?.focus()}}/>
@@ -540,9 +721,8 @@ function Conversation({stage,minor,paused,visible,analytics,change}:{
         }}>
           Начать новую беседу с этим текстом
         </button>}
-        {!minor && <AnalyticsChoice enabled={analytics} change={change}/>}
       </section>
-      <Trajectory key={version} mode={mode} changeMode={changeMode} session={session} tasks={tasks} version={version} analytics={analytics} visible={visible} roles={roles} minor={minor} busy={busy}/>
+      <Trajectory applicant={applicant} key={version} chatActions={chatActions} mode={mode} changeMode={changeMode} session={session} tasks={tasks} version={version} analytics={analytics} visible={visible} roles={roles} minor={minor} busy={busy}/>
     </main>
   </>
 }

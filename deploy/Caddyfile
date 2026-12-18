@@ -1,14 +1,20 @@
 {$SITE_HOST} {
-    basic_auth {
-        team {$TEAM_HASH}
-    }
     header {
         Permissions-Policy "microphone=(self), camera=()"
         X-Content-Type-Options nosniff
         Referrer-Policy no-referrer
         X-Frame-Options DENY
     }
-    handle /admin/analytics* {
+    @admin path /admin /admin/* /operator /operator/*
+    handle @admin {
+        basic_auth {
+            team {$TEAM_HASH}
+        }
+        reverse_proxy backend:8000 {
+            header_up -Authorization
+        }
+    }
+    handle /health/ready {
         reverse_proxy backend:8000
     }
     handle /api/v1/* {

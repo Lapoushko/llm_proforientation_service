@@ -23,7 +23,7 @@ def test_all_paths_and_ratings(tmp_path, monkeypatch):
         proposal("role-1","item-1"),proposal("role-2","item-2")])
     with TestClient(create_app(model=model, catalog=demo)) as c:
         def chat(sid=None):
-            return c.post("/api/v1/chat", json=dict(session_id=sid,message="SQL VBA")).json()
+            return c.post("/api/v1/chat", json=dict(session_id=sid,message="Дай карту SQL VBA")).json()
         first = chat()
         sid = first["session_id"]
         url = "/api/v1/role-day"
@@ -72,7 +72,7 @@ def test_open_role_after_dialog_eviction(tmp_path, monkeypatch):
     model.decision = dict(status="ready", message="", hypotheses=[
         proposal("role-1", "item-1"), proposal("role-2", "item-2")])
     with TestClient(create_app(model=model, catalog=demo)) as client:
-        first = client.post("/api/v1/chat", json={"message": "SQL VBA"}).json()
+        first = client.post("/api/v1/chat", json={"message": "Дай карту SQL VBA"}).json()
         assert client.post("/api/v1/chat", json={"message": "Java"}).status_code == 200
         response = client.post("/api/v1/role-day", json={
             "session_id": first["session_id"], "role_id": "role-1"})

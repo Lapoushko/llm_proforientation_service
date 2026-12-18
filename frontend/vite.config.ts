@@ -1,9 +1,10 @@
+import {ocrAssets} from './ocrAssets'
 import {defineConfig} from 'vite'
 import contract from '../API-CONTRACT.json' with { type: 'json' }
 
 export default defineConfig(({mode, command}) => ({
   server:{proxy:{'^/api/v1/voice/transcribe$':'http://127.0.0.1:18091'}},
-  plugins: mode === 'mock' && command === 'serve' ? [{
+  plugins: [ocrAssets(), mode === 'mock' && command === 'serve' ? [{
     name: 'synthetic-catalog',
     configureServer(server) {
       const chat = contract.paths['/api/v1/chat'].post.responses
@@ -31,6 +32,7 @@ export default defineConfig(({mode, command}) => ({
           res.writeHead(status, {'Content-Type':'application/json'})
           res.end(JSON.stringify(body))
         }
+        if (req.url==='/api/v1/map/email') return send(503,{error:{code:'unavailable',message:'В деморежиме отправка писем отключена.'}})
         const path = req.url ?? ''
         if (req.method==='GET' && path==='/api/v1/events/next') return send(200,{demo:true,event})
         if (req.method==='GET' && path==='/api/v1/events/'+event.id+'.ics') {
@@ -58,5 +60,5 @@ export default defineConfig(({mode, command}) => ({
         }
       })
     }
-  }] : []
+  }] : []]
 }))

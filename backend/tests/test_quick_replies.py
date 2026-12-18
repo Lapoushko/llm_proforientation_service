@@ -156,7 +156,7 @@ def test_map_and_profile_survive_local_turns(db, monkeypatch):
     model.decision = dict(status="ready", message="", hypotheses=[
         proposal("role-1", "item-1"), proposal("role-2", "item-2")])
     with TestClient(create_app(model=model, catalog=demo)) as client:
-        first = post(client, "Люблю SQL и VBA")
+        first = post(client, "Дай карту. Люблю SQL и VBA")
         sid = first["session_id"]
         before, = rows(db)
         assert before["first_map_at"] and first["status"] == "ready"
@@ -218,7 +218,7 @@ def test_explanation_then_command(db, monkeypatch):
         search.assert_not_called()
         post(client, "Покажи мою карту", first["session_id"])
         data, = model.inputs
-        assert data["message"] == "Покажи мою карту" and search.call_count == 2
+        assert data["message"] == "Покажи мою карту" and search.call_count == 4
         row, = rows(db)
         assert row["first_map_at"] is None and row["quick_replies"] == 1
         assert row["user_messages"] == row["assistant_messages"] == 2

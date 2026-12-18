@@ -129,7 +129,7 @@ def test_neutral_phrases():
     model = Fixture()
     model.decision["hypotheses"][0]["reason"] = "Диагностика ошибок и анализ данных"
     with TestClient(create_app(model=model, catalog=demo)) as c:
-        assert send(c, "Проверяю поля таблицы и ограничения SQL")["status"] == "ready"
+        assert send(c, "Проверяю поля таблицы и ограничения SQL. Покажи карту.")["status"] == "ready"
         assert model.reviewed[0]["plans"][0]["reason"] == "Диагностика ошибок и анализ данных"
 
 
@@ -146,7 +146,7 @@ def test_promise_delivery_and_optional_view(monkeypatch):
         assert counts()["chat.map_promised"] == counts()["chat.map_requested"] == 1
         assert "first_map" not in counts()
         model.decision = ready
-        for text in ("SQL и VBA", "Покажи ещё варианты SQL"):
+        for text in ("SQL и VBA. Покажи карту.", "Покажи карту по SQL"):
             assert send(c, text, session_id=sid)["status"] == "ready"
         assert counts()["first_map"] == 1 and counts()["chat.ready"] == 2
         assert "ui.map_view" not in counts()

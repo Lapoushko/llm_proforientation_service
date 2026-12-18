@@ -11,6 +11,67 @@ responses = contract["paths"]["/api/v1/chat"]["post"]["responses"]
 def example(status, name):
     return responses[str(status)]["content"]["application/json"]["examples"][name]["value"]
 
+def check_resume(browser, url):
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    page = browser.new_page(viewport={"width":390,"height":840})
+    page.set_default_timeout(12000)
+    posts = []
+    def capture(route):
+        posts.append(route.request.post_data_json)
+        route.continue_()
+    page.route("**/chat", capture)
+    page.goto(url)
+    page.click("#adult")
+    page.fill("textarea", "Мой вопрос")
+    source = browser.new_page()
+    source.set_content("<p>SQL Excel</p>")
+    pdf = source.pdf()
+    source.close()
+    doc = BytesIO()
+    with ZipFile(doc, "w") as archive:
+        archive.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>SQL Excel</w:t></w:r></w:p></w:document>')
+    for name, data in [("bad.pdf", b"broken"), ("cv.pdf", pdf), ("cv.docx", doc.getvalue()),
+                       ("cv.txt", b"SQL Excel test@example.org +79991234567")]:
+        with page.expect_file_chooser() as picker:
+            page.click(".clip")
+        picker.value.set_files({"name":name, "mimeType":"application/octet-stream", "buffer":data})
+        assert page.inner_text(".file-card bdi") == name
+        assert page.input_value("form textarea") == "Мой вопрос"
+        assert not posts
+        if name == "bad.pdf":
+            page.wait_for_selector("text=Не удалось прочитать файл")
+            assert page.is_disabled("footer .primary")
+        else:
+            page.wait_for_selector("footer .primary:enabled")
+        if name == "cv.pdf":
+            page.click("form .file-open")
+            page.wait_for_selector(".file-preview iframe")
+            assert page.get_attribute(".file-preview a","download")==name
+            page.click(".file-preview button")
+        elif name != "bad.pdf":
+            with page.expect_download() as download:
+                page.click("form .file-open")
+            assert download.value.suggested_filename == name
+            assert download.value.path().read_bytes() == data
+            assert not page.locator(".file-preview").count() and not posts
+        if name == "cv.txt":
+            page.press("form textarea", "Enter")
+            page.wait_for_selector("#log .file-card")
+            assert len(posts)==1 and posts[0]["message"].startswith("Мой вопрос")
+            assert posts[0]["message"].endswith("SQL Excel")
+            assert "SQL Excel" not in page.inner_text("#log")
+            with page.expect_download() as download:
+                page.click("#log .file-open")
+            assert download.value.path().read_bytes() == data
+            assert len(posts)==1
+        else:
+            page.click(".file-card .file-remove")
+            assert page.input_value("form textarea") == "Мой вопрос"
+    page.close()
+
+
 server = subprocess.Popen(["node", "node_modules/vite/bin/vite.js", "--mode", "mock", "--host", "127.0.0.1", "--port", "5187", "--strictPort"], cwd=root)
 try:
     with sync_playwright() as pw:
@@ -40,6 +101,21 @@ try:
         page.goto("http://127.0.0.1:5187/?profile=partial-data-profile")
         assert page.locator("button").filter(has_text="демо").count() == 0
         assert page.locator("h1").evaluate("e => getComputedStyle(e).fontSize") == "32px"
+        def text_size(selector):
+            return page.locator(selector).first.evaluate("e => parseFloat(getComputedStyle(e).fontSize)")
+
+        page.set_viewport_size({"width":1440,"height":850})
+        brand = page.locator(".brand")
+        original_logo = brand.screenshot()
+        title_size = text_size(".career-title")
+        hint_size = text_size(".hint")
+        large_text = page.get_by_text("Крупный текст", exact=True)
+        large_text.click()
+        assert brand.screenshot() == original_logo
+        assert text_size(".career-title") >= title_size
+        assert text_size(".hint") > hint_size
+        large_text.click()
+        page.set_viewport_size({"width":1280,"height":850})
         tracks = page.locator(".track")
         assert tracks.count() == 4
         page.wait_for_function("getComputedStyle(document.querySelector('.rings')).opacity === '1'")
@@ -76,6 +152,9 @@ try:
         field.fill("")
         assert field.bounding_box()["height"] == initial
         page.screenshot(path="start.png", full_page=True)
+        check_resume(browser, page.url)
+        from resume_smoke import check_formats
+        check_formats(browser, page.url)
         unsupported = browser.new_page()
         unsupported.add_init_script("window.SpeechRecognition = window.webkitSpeechRecognition = undefined")
         unsupported.goto(page.url)
@@ -185,6 +264,17 @@ try:
         assert "Сервис временно недоступен" in page.inner_text("#status")
         page.click(".primary")
         page.wait_for_selector("#map article")
+        feedback = page.get_by_role("group", name="Карта была полезна?")
+        original_size = page.viewport_size
+        for width in (1440, 375):
+            page.set_viewport_size({"width":width,"height":850})
+            feedback.wait_for()
+            assert feedback.evaluate("""el => {
+                const [note, question, yes, no] = Array.from(el.children, child => child.getBoundingClientRect())
+                return note.height > 0 && note.bottom <= question.top &&
+                    no.left - yes.right >= 15 && yes.top === no.top && el.scrollWidth <= el.clientWidth
+            }""")
+        page.set_viewport_size(original_size)
         assert posts[1] == posts[2] and "demo_profile_id" not in posts[2]
         assert page.locator("#map article").count() == 2
         page.fill("textarea", "Черновик")
@@ -204,6 +294,29 @@ try:
         page.wait_for_selector(".mic[aria-pressed=false]",state="attached")
         page.keyboard.press("Escape")
         page.screenshot(path="map.png", full_page=True)
+        mails = []
+        def accept_mail(route):
+            mails.append(route.request.post_data_json)
+            route.fulfill(json={"accepted": True})
+        page.route("**/map/email", accept_mail)
+        page.click(".email-results")
+        address = page.locator(".email-dialog input")
+        address.fill("invalid")
+        page.click(".compose")
+        assert not mails
+        address.fill("student+test@example.org")
+        page.click(".compose")
+        page.wait_for_selector("text=Письмо отправлено")
+        assert len(mails)==1 and mails[0]["recipient"]=="student+test@example.org"
+        assert set(mails[0])=={"recipient","session_id","digest"}
+        body = page.locator(".letter-preview").text_content()
+        import hashlib
+        assert mails[0]["digest"] == hashlib.sha256(body.encode()).hexdigest()
+        assert "Data Analyst" in body and "VBA" in body and message not in body
+        page.keyboard.press("Escape")
+        page.click(".email-results")
+        assert not address.input_value()
+        page.keyboard.press("Escape")
         page.click(".about")
         assert "гипотезы" in page.inner_text(".map-note")
         page.keyboard.press("Escape")
@@ -279,6 +392,37 @@ try:
                 for i in range(2)])
             route.fulfill(json=dict(id="example", tree=tree, path=body.get("path", []), rating=body.get("rating")))
         page.route("**/role-day", scene)
+        assert page.locator(".map-tabs button").count()==2
+        page.locator(".openPlan").first.click()
+        plan = page.locator(".orbitPlan")
+        assert plan.locator(".planet").count() == 3
+        plan.locator(".planet").first.click()
+        for goal in plan.locator(".aim").all():
+            goal.click()
+        assert plan.locator(".aim[aria-pressed=true]").count() == 4
+        assert page.locator(".planMaterials").is_visible()
+        task = plan.locator(".tile:not(.aim):not(.branchToggle)").first
+        task.click()
+        assert task.get_attribute("data-done") == "false"
+        plan.get_by_text("Отметить выполненным",exact=True).click()
+        assert task.get_attribute("data-done") == "true"
+        branch = plan.locator(".branchToggle").first
+        assert branch.get_attribute("aria-pressed") == "mixed"
+        branch.click()
+        assert branch.get_attribute("aria-pressed") == "true"
+        branch.click()
+        assert task.get_attribute("data-done") == "false"
+        page.click(".backPlan")
+        plan.locator(".planet").nth(1).click()
+        assert plan.locator(".jobs article").count()==4
+        assert not page.locator(".jobs button[aria-pressed]").count()
+        page.click(".backPlan")
+        plan.locator(".planet").last.click()
+        assert not page.locator(".planMaterials").count()
+        assert "Дополнительные ресурсы" in plan.inner_text()
+        page.get_by_text("← К обзору плана",exact=True).click()
+        page.get_by_text("← К карте развития",exact=True).click()
+        page.click("#tab-0")
         assert page.locator(".tryRole").count() == len(example(200, "ready")["hypotheses"])
         for width in (320, 375, 768, 1024, 1440, 1280):
             page.set_viewport_size({"width":width,"height":850})
@@ -388,8 +532,11 @@ try:
                     icon.y + icon.height/2 - box.y - box.height/2) - radius) < 1
             }""")
         page.goto("http://127.0.0.1:5187/")
+        page.click(".access-toggle")
         page.click("text=Крупный текст")
         page.click("text=Без движения")
+        page.keyboard.press("Escape")
+        assert page.locator(".accessibility-controls").is_hidden()
         page.click("#minor")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.check("input[type=checkbox]")
