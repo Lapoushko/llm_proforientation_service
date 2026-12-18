@@ -11,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from time import perf_counter
 
 from . import budget
+from .career_goal import career_goal, goal_cards
 from .metrics import count
 from .quick_replies import OPENING, STARTERS, choose
 from .context import compact, conflicts_with_preferences, search_text
@@ -294,26 +295,6 @@ DEFER_MAP = re.compile(
     r"без рекомендаций|не спеши)\b", re.I)
 
 
-TRADER = re.compile(r"\b(?:трейдер(?:ом|а|у)?|трейдинг(?:ом|а)?|trader|trading)\b", re.I)
-
-
-def trading_goal(history, message):
-    """Keep an explicit goal through short follow-ups, but respect a change of mind."""
-    for text in [message, *(t["user"] for t in reversed(history[-3:]))]:
-        if re.search(r"\b(?:передумал[аи]?|сменить направление|больше не интересует|не хочу)\b", text, re.I):
-            return False
-        if match := TRADER.search(text):
-            prefix = text[:match.start()].strip()
-            if re.search(r"\b(?:не|кроме|исключи|вместо)\b[^,.!?]{0,32}$", prefix, re.I):
-                return False
-            return not prefix or bool(re.search(
-                r"\b(?:хочу|стать|интересу\w*|интересен|нравится|цель|план\w*|карт\w*|junior)\b.{0,60}$",
-                prefix, re.I))
-        if re.search(r"\b(?:хочу (?:стать|быть|работать)|интересует теперь)\b", text, re.I):
-            return False
-    return False
-
-
 def interview_focus(history, message, profile):
     """Choose one missing detail, or allow the model to propose a map."""
     if DEFER_MAP.search(message):
@@ -352,12 +333,7 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
     if refining and refinement.repeated(message) and not test_request:
         return "insufficient_catalog", refinement.reason, []
     focus = "" if last_map or test_request else interview_focus(history, message, profile)
-    trading = not test_request and trading_goal([] if last_map else history, message)
-    if trading and focus and not DEFER_MAP.search(message):
-        if history or profile.get("experience") or profile.get("skills"):
-            focus = ""
-        else:
-            return "clarify", "Что вы уже пробовали в трейдинге, например изучали рынки или разбирали графики цен? Если опыта нет, начнём с основ.", []
+    goal = None if test_request else career_goal([] if last_map else history, message)
     explore = bool(focus and (
         ((history and history[-1]["assistant"] == OPENING)
          or (not history and re.search(r"\b(мне нравится|увлекаюсь|не уверен[а]?|боюсь|теряюсь)\b", message, re.I)))
@@ -381,8 +357,6 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
     after_miss = bool(history and history[-1].get("status") == "insufficient_catalog")
     query = message if refining or after_miss else search_text(profile, reversed(recent), message)
     types = refinement.filters(message)
-    if trading:
-        query = "trader экономика финансы " + query
     build_routes = getattr(catalog, "learning_routes", None)
     routes = {}
     try:
@@ -408,13 +382,19 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
             if discussion and (not history or history[-1]["assistant"] != discussion):
                 return "clarify", discussion, []
         search_start = perf_counter()
-        roles = [] if explore else await run_in_threadpool(search, ["role"], 8)
-        if trading and not explore:
-            targets = await run_in_threadpool(search, ["role"], 4, "trader экономика финансы")
-            ranked = sorted(targets, key=lambda r: not TRADER.search(r["title"]))
-            preferred = [r for r in ranked if TRADER.search(r["title"]) or "экономика и финансы" in r["title"].lower()]
-            if preferred and TRADER.search(preferred[0]["title"]):
-                roles = preferred
+        preferred = goal_cards(catalog, goal)
+        if not preferred and build_routes and not test_request and re.fullmatch(
+            r"(?:я )?хочу (?:стать|быть) [а-яёa-z-]+(?: [а-яёa-z-]+){0,2}[.!]?", message.strip(), re.I
+        ) and not re.search(r"\b(?:или|и|не)\b", message, re.I):
+            return "clarify", "Не удалось точно сопоставить профессию с каталогом. Как ещё называется эта роль? Можно описать задачи для поиска смежных профессий.", []
+        if preferred:
+            explore = False
+            if focus and not DEFER_MAP.search(message):
+                if not history and not profile.get("experience") and not profile.get("skills"):
+                    return "clarify", f"Вы выбрали направление «{goal}». Что вы уже пробовали в этой области? Если опыта нет, начнём с основ.", []
+                focus = ""
+            query = goal + " " + query
+        roles = [] if explore else preferred or await run_in_threadpool(search, ["role"], 8)
         steps = [] if explore else await run_in_threadpool(search, types, 18)
         if not explore:
             elapsed = round((perf_counter() - search_start) * 1000)
@@ -474,9 +454,9 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
             for item in model_input[field]:
                 item["description"] = item["description"][:48 if mode == "economy" else 100]
     prompt = EXPLORE if explore else DECIDE
-    target = next((r.id for r in candidates.values() if r.type == "role" and TRADER.search(r.title)), None) if trading else None
+    target = preferred[0]["id"] if preferred else None
     if target:
-        prompt += "\nЦель студента — трейдинг. Первым укажи Junior Trader, остальные роли только для сравнения."
+        prompt += f"\nСтудент выбрал «{goal}». Поставь эту роль первой, вторую предложи для сравнения."
     if routes:
         prompt += ("\nlearning — темы для развития по графу. Учитывай их при выборе шагов. "
                    "ЛЭТИ — учебная дисциплина. Условия записи и оплаты OpenEdu проверяются на сайте. "
@@ -495,16 +475,18 @@ async def answer(model, catalog, history, message, profile, last_map=(), *, cach
     def offline(preview=False):
         if focus:
             return "clarify", next_question(history, message), []
-        evidence = "trader экономика финансы" if target else query
+        evidence = " ".join(r["title"] for r in preferred) if target else query
         plan = graph_plan(routes, candidates, evidence, role_materials) if preview or target else None
         plan = plan or matched_plan(message, candidates, role_materials)
         if plan:
             rows, _ = resolve_hypotheses(plan, candidates, catalog, excluded, role_materials)
-            if target and not any(r["role"]["id"] == target for r in rows):
+            if target and (not rows or rows[0]["role"]["id"] != target):
                 return "insufficient_catalog", INSUFFICIENT, []
             if len(rows) >= 2:
-                intro = "Первым показываю Junior Trader по вашей цели. Второе направление — для сравнения." if target else plan.message
+                intro = f"Сначала рассмотрим «{goal}». Второе направление — для сравнения." if target else plan.message
                 return "ready", intro, attach_learning(rows, routes)
+        if target:
+            return "insufficient_catalog", f"Для роли «{goal}» пока не удалось собрать проверенный план с альтернативой.", []
         return "clarify", next_question(history, message), []
 
     if os.getenv("CAREER_LOCAL_GUIDE") == "1" and build_routes:
@@ -680,7 +662,9 @@ def retrieve_role_materials(candidates, search, types, excluded, routes=None):
                 card = CatalogRecord.model_validate(raw)
                 linked[card.id] = card
         # Reserve space for both retrieval methods before filling the remaining slot.
-        ranked = [*list(linked.values())[:1], *eligible.values(), *linked.values()]
+        reserved = {cards[0].id for cards in shortlists.values() if cards}
+        distinct = [card for card in linked.values() if card.id not in reserved]
+        ranked = [*(distinct or list(linked.values()))[:1], *eligible.values(), *linked.values()]
         shortlists[role.id] = list({card.id: card for card in ranked}.values())[:3]
 
     # Give each role a slot before adding more materials for any one role.

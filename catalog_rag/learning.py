@@ -43,6 +43,22 @@ def course_card(ref):
                 url=f"https://stepik.org/course/{number}/promo")
 
 
+# Curated links for skills that cannot be inferred reliably from overlapping words.
+# Resolve only against the current catalog. Missing materials never become synthetic links.
+ROLE_READINGS = {
+    "Клиентский менеджер-стажер": ("client", "Работа с клиентами", "Портфель клиента"),
+    "Стажер Клиентский менеджер": ("client", "Работа с клиентами", "Передача клиента"),
+    "Стажер HR": ("onboarding", "Адаптация сотрудников", "Адаптация сотрудников в малом бизнесе"),
+    "Стажер Копирайтер": ("storytelling", "Сторителлинг", "Эпоха сторителлинга. Почему истории запоминаются лучше цифр"),
+    "Стажер Право": ("law", "Международное право", "Международное право: основы взыскания"),
+    "Стажер Кибербезопасность: SOC и реагирование на инциденты":
+        ("soc", "Мониторинг угроз", "SOC – операционный центр кибербезопасности"),
+    "Стажер Network Security: анализ событий":
+        ("detection", "Анализ событий", "Выявление компрометации учетных записей"),
+    "Стажер Защита баз данных": ("data-security", "Контроль доступа", "Защита инсайда – дело каждого!"),
+}
+
+
 def routes(catalog, roles, profile, query):
     """Build one branch per missing skill, preserving prerequisite order."""
     service = Knowledge(catalog, [Resources("stepik"), Resources("openedu"), Resources("leti")])
@@ -78,4 +94,11 @@ def routes(catalog, roles, profile, query):
         by_key = {b["key"]: b for b in rows}
         ordered = catalog.graph.learning_order(by_key, {v for v in PREREQUISITES.values() if v not in by_key})
         result[ref] = [by_key[k] for k in ordered]
+        reading = ROLE_READINGS.get(role["title"])
+        if reading:
+            key, label, prefix = reading
+            matches = [item for item in catalog.items.values()
+                       if item.type != "role" and item.title.startswith(prefix)]
+            if len(matches) == 1 and label.casefold() not in {v.casefold() for v in known}:
+                result[ref].insert(0, dict(key=key, skill=label, materials=[matches[0].card()]))
     return result
