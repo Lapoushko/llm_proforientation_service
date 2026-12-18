@@ -4,7 +4,7 @@ import {Courses,JobSources,useDirectory} from './Directory'
 import {usePlanOrder} from './usePlanOrder'
 import {OpportunityFeed} from './OpportunityFeed'
 import type {Tasks} from './nextStep'
-import {useState, type CSSProperties, type ReactNode} from 'react'
+import {useEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react'
 import type {Hypothesis} from './api'
 import './orbitPlan.css'
 import {topicRoute,TopicLinks} from './TopicRoute'
@@ -30,8 +30,22 @@ type Props={applicant:boolean; h:Hypothesis; active:boolean; tasks:Tasks; page:n
   link:(item:Hypothesis['steps'][number]['item'])=>ReactNode
 }
 
+function StepDialog({children,done,toggle,close}:{children:ReactNode;done:boolean;toggle:()=>void;close:()=>void}){
+ const ref=useRef<HTMLDialogElement>(null)
+ useEffect(()=>{ref.current?.showModal()},[])
+ return <dialog ref={ref} className="stepDialog" aria-labelledby="planStepTitle" onClose={close}>
+   {children}
+   <div className="stepActions">
+     <button type="button" className="finishStep" onClick={()=>{toggle();ref.current?.close()}}>
+       {done?'Снять отметку':'Отметить выполненным'}
+     </button>
+     <button type="button" onClick={()=>ref.current?.close()}>Закрыть</button>
+   </div>
+ </dialog>
+}
+
 export function OrbitPlan({applicant,h,active,tasks,page,show,link}:Props){
- const [step,pick]=useState([0,0])
+ const [step,pick]=useState<number[]>([])
  const [flags,setFlags]=useState<Record<string,boolean>>({})
  const {topics,remaining,work,used}=splitPlan(h)
  const practiceFor=(itemId:string)=>tasks.find(t=>t.action==='practice'&&t.item.id===itemId)
@@ -63,7 +77,6 @@ export function OrbitPlan({applicant,h,active,tasks,page,show,link}:Props){
  function toggleBranch(i:number){
    const checked=branchCount(i)!==lengths[i]
    setFlags(prev=>({...prev,...Object.fromEntries(order[i+1].map(j=>[stepKey(i,j),checked]))}))
-   pick([i,order[i+1][0]])
  }
  const completed=extraKeys.filter(k=>flags[k]).length+routes.reduce((n,_,i)=>n+branchCount(i),0)
  const goals=routes.filter((_,i)=>flags[key('goal',i)])
@@ -82,7 +95,7 @@ export function OrbitPlan({applicant,h,active,tasks,page,show,link}:Props){
    </div>
   </div>:<h3>{pages[page]}</h3>}
   {page===0&&<>
-   <p>Нажмите на шаг или ветку, чтобы отметить выполнение. Задание и материалы — под схемой. Меняйте порядок за точки или клавишами Alt и стрелками.</p>
+   <p>Откройте шаг, чтобы посмотреть задание и отметить его выполненным. Нажмите на название ветки, чтобы отметить все её шаги. Меняйте порядок за точки или клавишами Alt и стрелками.</p>
    <span className="orderStatus" role="status">{message}</span>
    <div className="fork"><div className="origin">Основы</div>
     {/* Equal grid rows keep the curves aligned as labels wrap. */}
@@ -97,17 +110,19 @@ export function OrbitPlan({applicant,h,active,tasks,page,show,link}:Props){
     {order[0].map(i=>{const r=routes[i];return <div key={i} className="lane" data-active={row===i} style={{'--h':colors[i%4],'--steps':lengths[i]} as CSSProperties}>
      <button {...controls(0,i)} className="tile branchToggle" aria-pressed={branchCount(i)===lengths[i]?true:branchCount(i)?'mixed':false}
        onClick={()=>toggleBranch(i)}><span className="grip" aria-hidden="true"/>{r.name}<small>{branchCount(i)} из {lengths[i]}</small></button>
-     {order[i+1].map((j,pos)=><button {...controls(i+1,j)} key={j} className="tile" aria-pressed={!!flags[stepKey(i,j)]} onFocus={()=>pick([i,j])} onClick={()=>{pick([i,j]);toggle(stepKey(i,j))}}>
+     {order[i+1].map((j,pos)=><button {...controls(i+1,j)} key={j} className="tile" aria-haspopup="dialog" data-done={!!flags[stepKey(i,j)]} onClick={()=>pick([i,j])}>
       <span className="grip" aria-hidden="true"/><small>Шаг {pos+1}</small>
       <span className="stepTitle" title={r.steps[j].title}>{flags[stepKey(i,j)]?'✓ ':''}{r.steps[j].title}</span></button>)}
-     <button className="tile aim" aria-pressed={!!flags[key('goal',i)]} onClick={()=>{toggle(key('goal',i));pick([i,order[i+1][lengths[i]-1]])}}>
+     <button className="tile aim" aria-pressed={!!flags[key('goal',i)]} onClick={()=>toggle(key('goal',i))}>
       <small>{flags[key('goal',i)]?'✓ Моя цель':'+ Выбрать цель'}</small>{r.goal}</button>
     </div>})}
    </div></div>
-   {selected&&<div className="exercise action"><div><small>{lane.name}{!selected.topic&&' · '+selected.title}</small><p>{selected.text}</p>
-      {selected.topic&&<TopicLinks topic={selected.topic} link={link}/>}
-    </div>
-   </div>}
+   {selected&&<StepDialog done={!!flags[stepKey(row,col)]} toggle={()=>toggle(stepKey(row,col))} close={()=>pick([])}>
+     <small>{lane.name} · Шаг {order[row+1].indexOf(col)+1} из {lengths[row]}{flags[stepKey(row,col)]?' · Выполнено':''}</small>
+     <h3 id="planStepTitle">{selected.title}</h3>
+     <p>{selected.text}</p>
+     {selected.topic&&<TopicLinks topic={selected.topic} link={link}/>}
+   </StepDialog>}
     {remaining.length>0&&<div className="planMaterials"><h4>Задания из карты</h4>
     {remaining.map(({item,skill,why})=>{
       const practice=practiceFor(item.id)

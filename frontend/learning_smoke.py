@@ -46,24 +46,35 @@ with sync_playwright() as p:
     extra=plan.locator(".planMaterials input").count()
     urls=[]
     for node in plan.locator(".tile:not(.aim,.branchToggle)").all():
-        node.focus()
+        node.click()
+        plan.locator(".stepDialog").wait_for()
+        assert node.get_attribute("data-done") == "false"
         urls.extend(plan.locator(".topicLinks a").evaluate_all("a=>a.map(x=>x.href)"))
+        page.keyboard.press("Escape")
+        plan.locator(".stepDialog").wait_for(state="detached")
     urls.extend(plan.locator(".planMaterials a").evaluate_all("a=>a.map(x=>x.href)"))
     assert len(urls)==len(set(urls)), urls
     assert any("openedu.ru" in u for u in urls) and any("stepik.org" in u for u in urls)
     print("steps",len(urls),"unique links",extra,"extra actions")
     tile = plan.locator(".tile[data-order='1']").first
     tile.click()
-    assert tile.get_attribute("aria-pressed") == "true"
+    assert tile.get_attribute("data-done") == "false"
+    plan.get_by_text("Отметить выполненным",exact=True).click()
+    assert tile.get_attribute("data-done") == "true"
+    tile.click()
+    plan.get_by_text("Снять отметку",exact=True).click()
+    assert tile.get_attribute("data-done") == "false"
+    tile.press("Enter")
+    plan.get_by_text("Отметить выполненным",exact=True).click()
     tile.press("Alt+ArrowRight")
-    assert plan.locator(".tile[data-order='1']").nth(1).get_attribute("aria-pressed") == "true"
+    assert plan.locator(".tile[data-order='1']").nth(1).get_attribute("data-done") == "true"
     sizes=plan.locator(".lane").evaluate_all("rows=>rows.map(r=>r.querySelectorAll('.tile:not(.aim,.branchToggle)').length)")
     assert len(set(sizes)) > 1, sizes
     for lane in plan.locator(".lane").all():
         lane.locator(".branchToggle").click()
-        assert lane.locator(".tile:not(.aim)[aria-pressed=false]").count()==0
+        assert lane.locator(".tile[data-done=false]").count()==0
         lane.locator(".branchToggle").click()
-        assert lane.locator(".tile[aria-pressed=true]").count()==0
+        assert lane.locator(".tile[data-done=true]").count()==0
     plan.locator(".branchToggle").first.click()
     page.get_by_text("← К обзору плана",exact=True).click()
     progress=plan.locator("progress")
@@ -122,7 +133,7 @@ with sync_playwright() as p:
     page.locator(".openPlan").nth(1).click()
     plan.locator(".planet").first.click()
     assert plan.locator(".lane").count() > 0
-    assert not plan.locator(".tile[aria-pressed=true]").count()
+    assert not plan.locator(".tile[data-done=true]").count()
     assert not errors, errors
     print("OK")
     browser.close()

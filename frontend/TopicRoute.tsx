@@ -41,10 +41,10 @@ export function TopicLinks({topic,link}:{topic:Topic;link:(item:Topic['resources
  return <div className="topicLinks">
   {topic.resources.map(item=><div key={item.id}>
     <small>{item.id.startsWith('openedu-')?'Открытое образование':item.id.startsWith('stepik-')?topic.terms||'Stepik':'Каталог Сбера'}</small>
-    <span>{item.title}</span>{link(item)}
+    {link(item)}
   </div>)}
   {topic.discipline&&<div><small>ЛЭТИ · дисциплина учебного плана</small>
-    <span>{topic.discipline}</span></div>}
+    </div>}
   {!topic.discipline&&!topic.resources.length&&<small>Материал пока не найден</small>}
  </div>
 }
